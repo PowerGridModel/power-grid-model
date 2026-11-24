@@ -8,6 +8,7 @@
 #include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/calculation_parameters.hpp>
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/eigen_adapters.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/common/three_phase_tensor.hpp>
@@ -135,10 +136,10 @@ TEST_CASE("Test transformer") {
     ComplexTensor<asymmetric_t> y3;
     y3 << -y, y, 0.0, 0.0, -y, y, y, 0.0, -y;
     y3 = y3 / sqrt3;
-    ComplexTensor<asymmetric_t> y3t = (y3.matrix().transpose()).array();
+    ComplexTensor<asymmetric_t> y3t = eigen_matrix(y3).transpose().array();
     ComplexTensor<asymmetric_t> y4;
     y4 << 0.0, y, 0.0, 0.0, 0.0, y, y, 0.0, 0.0;
-    ComplexTensor<asymmetric_t> y4t = (y4.matrix().transpose()).array();
+    ComplexTensor<asymmetric_t> y4t = eigen_matrix(y4).transpose().array();
 
     // YNyn12
     vec_asym.push_back({{y1, -y1, -y1, y1}});

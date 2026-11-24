@@ -5,10 +5,7 @@
 #pragma once
 
 #include "common.hpp"
-
-// eigen properties
-#include <Eigen/Core>
-#include <Eigen/Dense>
+#include "fixed_array.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -27,101 +24,24 @@ concept scalar_value = std::same_as<T, double> || std::same_as<T, DoubleComplex>
 
 namespace three_phase_tensor {
 
-template <class T> using EigenVector3 = Eigen::Array<T, 3, 1>;
-template <class T> using EigenTensor3 = Eigen::Array<T, 3, 3, Eigen::ColMajor>;
-template <class T> using EigenTensor4 = Eigen::Array<T, 4, 4, Eigen::ColMajor>;
-template <class T> using EigenDiagonalTensor3 = Eigen::DiagonalMatrix<T, 3>;
+template <scalar_value T> using Vector = Array<T, 3, 1>;
+template <scalar_value T> using Tensor = Array<T, 3, 3>;
+template <scalar_value T> using Tensor4 = Array<T, 4, 4>;
 
-template <scalar_value T> class Vector : public EigenVector3<T> {
+template <scalar_value T> class DiagonalTensor {
   public:
-    Vector() { this->setConstant(T{}); };
-    // eigen expression
-    template <typename OtherDerived> Vector(Eigen::ArrayBase<OtherDerived> const& other) : EigenVector3<T>{other} {}
-    template <typename OtherDerived> Vector& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
-        this->EigenVector3<T>::operator=(other);
-        return *this;
-    }
-    // constructor of single value
-    // for complex number, rotate the single value by 120 and 240 degrees for 1st and 2nd entry
-    // this will create a symmetric phasor based on one phasor
-    explicit Vector(T const& x) {
-        if constexpr (std::floating_point<T>) {
-            (*this) << x, x, x;
-        } else {
-            (*this) << x, (x * a2), (x * a);
-        }
-    }
-    // piecewise constructor of single value
-    // for both real and complex number, the value is repeated three times (without rotation)
-    explicit Vector(std::piecewise_construct_t /* tag */, T const& x) { (*this) << x, x, x; }
-    // constructor of three values
-    Vector(T const& x1, T const& x2, T const& x3) { (*this) << x1, x2, x3; }
-    // for complex, it is possible to construct from real part and imaginary part
-    template <std::floating_point U>
-        requires std::same_as<T, std::complex<U>>
-    Vector(Vector<U> real_part, Vector<U> imag_part)
-        : Vector{{real_part(0), imag_part(0)}, {real_part(1), imag_part(1)}, {real_part(2), imag_part(2)}} {}
-};
+    using Scalar = T;
+    using custom_array_tag = void;
+    using diagonal_tag = void;
+    static constexpr int RowsAtCompileTime = 3;
+    static constexpr int ColsAtCompileTime = 3;
+    constexpr DiagonalTensor() = default;
+    explicit constexpr DiagonalTensor(T const& x) : diagonal_{std::piecewise_construct, x} {}
+    explicit constexpr DiagonalTensor(Vector<T> const& v) : diagonal_{v} {}
+    constexpr T operator()(Idx r, Idx c) const { return r == c ? diagonal_(r) : T{}; }
 
-template <scalar_value T> class Tensor : public EigenTensor3<T> {
-  public:
-    Tensor() { (*this) = EigenTensor3<T>::Zero(); }
-    // additional constructors
-    explicit Tensor(T const& x) { (*this) << x, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, x; }
-    explicit Tensor(T const& s, T const& m) { (*this) << s, m, m, m, s, m, m, m, s; }
-    explicit Tensor(T const& s1, T const& s2, T const& s3, T const& m12, T const& m13, T const& m23) {
-        (*this) << s1, m12, m13, m12, s2, m23, m13, m23, s3;
-    }
-    explicit Tensor(Vector<T> const& v) {
-        assert(v.size() == 3);
-        (*this) << v(0), T{0}, T{0}, T{0}, v(1), T{0}, T{0}, T{0}, v(2);
-    }
-    // eigen expression
-    template <typename OtherDerived> Tensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor3<T>{other} {}
-    template <typename OtherDerived> Tensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
-        this->EigenTensor3<T>::operator=(other);
-        return *this;
-    }
-};
-
-template <scalar_value T> class Tensor4 : public EigenTensor4<T> {
-  public:
-    Tensor4() { (*this) = EigenTensor4<T>::Zero(); }
-    // additional constructors
-    explicit Tensor4(T const& x) {
-        (*this) << x, T{0}, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, T{0}, x;
-    }
-    explicit Tensor4(T const& s, T const& m) { (*this) << s, m, m, m, m, s, m, m, m, m, s, m, m, m, m, s; }
-    explicit Tensor4(T const& s1, T const& s2, T const& s3, T const& s4, T const& m12, T const& m13, T const& m14,
-                     T const& m23, T const& m24, T const& m34) {
-        (*this) << s1, m12, m13, m14, m12, s2, m23, m24, m13, m23, s3, m34, m14, m24, m34, s4;
-    }
-    explicit Tensor4(Vector<T> const& v) {
-        assert(v.size() == 4);
-        (*this) << v(0), T{0}, T{0}, T{0}, T{0}, v(1), T{0}, T{0}, T{0}, T{0}, v(2), T{0}, T{0}, T{0}, T{0}, v(3);
-    }
-    // eigen expression
-    template <typename OtherDerived> Tensor4(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor4<T>{other} {}
-    template <typename OtherDerived> Tensor4& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
-        this->EigenTensor4<T>::operator=(other);
-        return *this;
-    }
-};
-
-template <scalar_value T> class DiagonalTensor : public EigenDiagonalTensor3<T> {
-  public:
-    DiagonalTensor() { (*this).setZero(); }
-    // additional constructors
-    explicit DiagonalTensor(T const& x) : EigenDiagonalTensor3<T>{x, x, x} {}
-    explicit DiagonalTensor(Vector<T> const& v) : EigenDiagonalTensor3<T>{v(0), v(1), v(2)} {}
-    // eigen expression
-    template <typename OtherDerived>
-    DiagonalTensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenDiagonalTensor3<T>{other} {}
-
-    template <typename OtherDerived> DiagonalTensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
-        this->EigenDiagonalTensor3<T>::operator=(other);
-        return *this;
-    }
+  private:
+    Vector<T> diagonal_{};
 };
 } // namespace three_phase_tensor
 
@@ -170,7 +90,7 @@ template <class T>
 concept column_vector_or_tensor = column_vector<T> || rk2_tensor<T>;
 
 // piecewise factory construction for complex vector
-template <symmetry_tag sym = asymmetric_t> inline ComplexValue<sym> piecewise_complex_value(DoubleComplex const& x) {
+template <symmetry_tag sym = asymmetric_t> constexpr ComplexValue<sym> piecewise_complex_value(DoubleComplex const& x) {
     if constexpr (is_symmetric_v<sym>) {
         return x;
     } else {
@@ -178,60 +98,49 @@ template <symmetry_tag sym = asymmetric_t> inline ComplexValue<sym> piecewise_co
     }
 }
 
-template <column_vector Derived, template <typename> typename T>
-    requires std::convertible_to<T<Derived>, Eigen::ArrayBase<Derived>>
-inline ComplexValue<asymmetric_t> piecewise_complex_value(T<Derived> const& x) {
-    return x;
-}
+template <column_vector A> constexpr ComplexValue<asymmetric_t> piecewise_complex_value(A const& x) { return x; }
 
 // piecewise factory construction for complex vector
-inline ComplexValue<asymmetric_t> piecewise_complex_value(ComplexValue<asymmetric_t> const& x) { return x; }
+constexpr ComplexValue<asymmetric_t> piecewise_complex_value(ComplexValue<asymmetric_t> const& x) { return x; }
 
 // basic operations
-using Eigen::arg;
-using Eigen::conj;
-using Eigen::imag;
-using Eigen::real;
 using std::arg;
 using std::conj;
 using std::imag;
 using std::real;
+using three_phase_tensor::arg;
+using three_phase_tensor::conj;
+using three_phase_tensor::imag;
+using three_phase_tensor::real;
 
 // abs
-template <std::floating_point Float> inline Float cabs(Float x) { return std::abs(x); }
-template <std::floating_point Float> inline Float abs2(Float x) { return x * x; }
-template <std::floating_point Float> inline Float cabs(std::complex<Float> const& x) { return std::sqrt(std::norm(x)); }
-template <std::floating_point Float> inline Float abs2(std::complex<Float> const& x) { return std::norm(x); }
-
-template <column_vector_or_tensor DerivedA>
-inline auto cabs(Eigen::ArrayBase<DerivedA> const& m)
-    requires(std::same_as<typename DerivedA::Scalar, DoubleComplex>)
-{
-    return sqrt(abs2(m));
+template <std::floating_point Float> constexpr Float cabs(Float x) { return std::abs(x); }
+template <std::floating_point Float> constexpr Float abs2(Float x) { return x * x; }
+template <std::floating_point Float> constexpr Float cabs(std::complex<Float> const& x) {
+    return std::sqrt(std::norm(x));
 }
-template <column_vector_or_tensor DerivedA>
-inline auto cabs(Eigen::ArrayBase<DerivedA> const& m)
-    requires(std::floating_point<typename DerivedA::Scalar>)
-{
-    return m.abs();
+template <std::floating_point Float> constexpr Float abs2(std::complex<Float> const& x) { return std::norm(x); }
+
+template <three_phase_tensor::custom_array A> constexpr auto cabs(A const& x) {
+    return three_phase_tensor::transform(x, [](auto const& value) { return cabs(value); });
 }
 
 // phase_shift(x) = e^{i arg(x)} = x / |x| // NOSONAR(S125)
-template <std::floating_point Float> inline std::complex<Float> phase_shift(std::complex<Float> const x) {
+template <std::floating_point Float> constexpr std::complex<Float> phase_shift(std::complex<Float> const x) {
     if (auto const abs_x = cabs(x); abs_x > 0.0) {
         return x / abs_x;
     }
     return std::complex<Float>{1.0};
 }
-inline ComplexValue<asymmetric_t> phase_shift(ComplexValue<asymmetric_t> const& m) {
+constexpr ComplexValue<asymmetric_t> phase_shift(ComplexValue<asymmetric_t> const& m) {
     return {phase_shift(m(0)), phase_shift(m(1)), phase_shift(m(2))};
 }
 
 // arg(e^(i * phase)) = phase (mod 2pi). By convention restrict to [-pi, pi].
-template <std::floating_point Float> inline auto phase_mod_2pi(Float phase) {
+template <std::floating_point Float> constexpr auto phase_mod_2pi(Float phase) {
     return RealValue<symmetric_t>{arg(std::complex<Float>{exp(std::complex<Float>{Float{0.0}, phase})})};
 }
-inline auto phase_mod_2pi(RealValue<asymmetric_t> const& phase) {
+constexpr auto phase_mod_2pi(RealValue<asymmetric_t> const& phase) {
     return RealValue<asymmetric_t>{arg(ComplexValue<asymmetric_t>{exp(1.0i * phase)})};
 }
 
@@ -241,22 +150,18 @@ template <std::floating_point Float>
 constexpr std::complex<Float> vector_outer_product(std::complex<Float> x, std::complex<Float> y) {
     return x * y;
 }
-template <column_vector DerivedA, column_vector DerivedB>
-inline auto vector_outer_product(Eigen::ArrayBase<DerivedA> const& x, Eigen::ArrayBase<DerivedB> const& y) {
-    return (x.matrix() * y.matrix().transpose()).array();
+template <column_vector A, column_vector B>
+    requires(three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B>)
+constexpr auto vector_outer_product(A const& x, B const& y) {
+    using T = std::remove_cvref_t<decltype(x(0) * y(0))>;
+    three_phase_tensor::Array<T, A::RowsAtCompileTime, B::RowsAtCompileTime> result;
+    for (int c = 0; c != B::RowsAtCompileTime; ++c) {
+        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+            result(r, c) = x(r) * y(c);
+        }
+    }
+    return result;
 }
-
-namespace detail {
-template <column_vector_or_tensor Derived> inline auto const& dot_prepare(Eigen::DiagonalBase<Derived> const& x) {
-    return x;
-}
-template <column_vector_or_tensor Derived> inline auto const& dot_prepare(Eigen::MatrixBase<Derived> const& x) {
-    return x;
-}
-template <column_vector_or_tensor Derived> inline auto dot_prepare(Eigen::ArrayBase<Derived> const& x) {
-    return x.matrix();
-}
-} // namespace detail
 
 // calculate matrix multiply, dot
 template <std::floating_point Float> constexpr Float dot(Float x, Float y) { return x * y; }
@@ -267,23 +172,54 @@ constexpr std::complex<Float> dot(std::complex<Float> const& x, std::complex<Flo
 
 template <scalar_value... T> constexpr auto dot(T const&... x) { return (... * x); }
 
-template <column_vector_or_tensor... Derived> inline auto dot(Derived const&... x) {
-    using detail::dot_prepare;
-    return (... * dot_prepare(x)).array();
+template <column_vector_or_tensor A, column_vector_or_tensor B>
+    requires(three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B>)
+constexpr auto dot(A const& x, B const& y) {
+    static_assert(A::ColsAtCompileTime == B::RowsAtCompileTime);
+    using T = std::remove_cvref_t<decltype(x(0, 0) * y(0, 0))>;
+    three_phase_tensor::Array<T, A::RowsAtCompileTime, B::ColsAtCompileTime> result;
+    for (int c = 0; c != B::ColsAtCompileTime; ++c) {
+        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+            if constexpr (requires { typename A::diagonal_tag; }) {
+                result(r, c) = x(r, r) * y(r, c);
+            } else if constexpr (requires { typename B::diagonal_tag; }) {
+                result(r, c) = x(r, c) * y(c, c);
+            } else {
+                auto value = x(r, 0) * y(0, c);
+                for (int k = 1; k != A::ColsAtCompileTime; ++k) {
+                    value += x(r, k) * y(k, c);
+                }
+                result(r, c) = value;
+            }
+        }
+    }
+    return result;
 }
 
-template <column_vector_or_tensor... Derived>
-    requires(std::derived_from<Derived, Eigen::DiagonalBase<Derived>> && ...)
-inline auto dot(Derived const&... x) {
-    return (... * detail::dot_prepare(x));
+template <column_vector_or_tensor A, column_vector_or_tensor B, column_vector_or_tensor... Rest>
+    requires(sizeof...(Rest) > 0 && (three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B> ||
+                                     (three_phase_tensor::custom_array<Rest> || ...)))
+constexpr auto dot(A const& x, B const& y, Rest const&... rest) {
+    return dot(dot(x, y), rest...);
 }
 
 // max of a vector
 template <std::floating_point Float> constexpr Float max_val(Float val) { return val; }
-template <column_vector DerivedA> inline auto max_val(Eigen::ArrayBase<DerivedA> const& val) { return val.maxCoeff(); }
+template <three_phase_tensor::custom_array A> constexpr auto max_val(A const& value) { return value.maxCoeff(); }
 
 // function to sum rows of tensor
-template <rk2_tensor DerivedA> inline auto sum_row(Eigen::ArrayBase<DerivedA> const& m) { return m.rowwise().sum(); }
+template <three_phase_tensor::custom_array A>
+    requires rk2_tensor<A>
+constexpr auto sum_row(A const& value) {
+    three_phase_tensor::Array<typename A::Scalar, A::RowsAtCompileTime, 1> result;
+    for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+        result(r) = value(r, 0);
+        for (int c = 1; c != A::ColsAtCompileTime; ++c) {
+            result(r) += value(r, c);
+        }
+    }
+    return result;
+}
 template <typename T>
     requires std::floating_point<T> || std::same_as<T, DoubleComplex>
 constexpr T sum_row(T d) {
@@ -291,17 +227,17 @@ constexpr T sum_row(T d) {
 }
 
 // function to sum vector
-template <column_vector DerivedA> inline auto sum_val(Eigen::ArrayBase<DerivedA> const& m) { return m.sum(); }
+template <three_phase_tensor::custom_array A> constexpr auto sum_val(A const& value) { return value.sum(); }
 // overload for floating-point and complex
 template <std::floating_point Float> constexpr Float sum_val(Float d) { return d; }
 template <std::floating_point Float> constexpr std::complex<Float> sum_val(std::complex<Float> const& z) { return z; }
 
 // function to mean vector
-template <column_vector DerivedA> inline auto mean_val(Eigen::ArrayBase<DerivedA> const& m) { return m.mean(); }
+template <three_phase_tensor::custom_array A> constexpr auto mean_val(A const& value) { return value.mean(); }
 template <std::floating_point Float> constexpr std::complex<Float> mean_val(std::complex<Float> const& z) { return z; }
 template <std::floating_point Float> constexpr Float mean_val(Float z) { return z; }
 
-template <symmetry_tag sym, class T> inline auto process_mean_val(T const& m) {
+template <symmetry_tag sym, class T> constexpr auto process_mean_val(T const& m) {
     if constexpr (is_symmetric_v<sym>) {
         return mean_val(m);
     } else {
@@ -309,49 +245,67 @@ template <symmetry_tag sym, class T> inline auto process_mean_val(T const& m) {
     }
 }
 
-template <column_vector Derived> inline auto as_diag(Eigen::ArrayBase<Derived> const& x) {
-    return x.matrix().asDiagonal();
-}
 constexpr auto as_diag(std::floating_point auto x) { return x; }
+template <three_phase_tensor::custom_array A>
+    requires column_vector<A>
+constexpr auto as_diag(A const& x) {
+    return three_phase_tensor::DiagonalTensor<typename A::Scalar>{three_phase_tensor::Vector<typename A::Scalar>{x}};
+}
 
 // diagonal multiply
-template <column_vector DerivedA, rk2_tensor DerivedB, column_vector DerivedC>
-inline auto diag_mult(Eigen::ArrayBase<DerivedA> const& x, Eigen::ArrayBase<DerivedB> const& y,
-                      Eigen::ArrayBase<DerivedC> const& z) {
-    return (as_diag(x) * y.matrix() * as_diag(z)).array();
+template <column_vector A, rk2_tensor B, column_vector C>
+    requires(three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B> ||
+             three_phase_tensor::custom_array<C>)
+constexpr auto diag_mult(A const& x, B const& y, C const& z) {
+    static_assert(A::RowsAtCompileTime == B::RowsAtCompileTime && C::RowsAtCompileTime == B::ColsAtCompileTime);
+    using T = std::remove_cvref_t<decltype(x(0) * y(0, 0) * z(0))>;
+    three_phase_tensor::Array<T, B::RowsAtCompileTime, B::ColsAtCompileTime> result;
+    for (int c = 0; c != B::ColsAtCompileTime; ++c) {
+        for (int r = 0; r != B::RowsAtCompileTime; ++r) {
+            result(r, c) = x(r) * y(r, c) * z(c);
+        }
+    }
+    return result;
 }
 // floating-point overload
 template <std::floating_point Float> constexpr auto diag_mult(Float x, Float y, Float z) { return x * y * z; }
 
 // calculate positive sequence
-template <column_vector Derived> inline DoubleComplex pos_seq(Eigen::ArrayBase<Derived> const& val) {
+constexpr auto pos_seq(DoubleComplex const& val) { return val; }
+template <three_phase_tensor::custom_array A> constexpr DoubleComplex pos_seq(A const& val) {
     return (val(0) + a * val(1) + a2 * val(2)) / 3.0;
 }
-
-constexpr auto pos_seq(DoubleComplex const& val) { return val; }
 
 // inverse of tensor
 template <std::floating_point Float> constexpr auto inv(Float val) { return Float{1.0} / val; }
 template <std::floating_point Float> constexpr auto inv(std::complex<Float> const& val) { return Float{1.0} / val; }
-inline auto inv(ComplexTensor<asymmetric_t> const& val) { return val.matrix().inverse().array(); }
+constexpr auto inv(ComplexTensor<asymmetric_t> const& val) {
+    ComplexTensor<asymmetric_t> result;
+    for (int c = 0; c != 3; ++c) {
+        for (int r = 0; r != 3; ++r) {
+            result(r, c) = val((c + 1) % 3, (r + 1) % 3) * val((c + 2) % 3, (r + 2) % 3) -
+                           val((c + 1) % 3, (r + 2) % 3) * val((c + 2) % 3, (r + 1) % 3);
+        }
+    }
+    auto const determinant = val(0, 0) * result(0, 0) + val(0, 1) * result(1, 0) + val(0, 2) * result(2, 0);
+    return result * (1.0 / determinant);
+}
 
 // add_diag
 template <std::floating_point Float> constexpr void add_diag(Float& x, Float y) { x += y; }
 template <std::floating_point Float> constexpr void add_diag(std::complex<Float>& x, std::complex<Float> const& y) {
     x += y;
 }
-template <rk2_tensor DerivedA, column_vector DerivedB>
-inline void add_diag(Eigen::ArrayBase<DerivedA>& x, Eigen::ArrayBase<DerivedB> const& y) {
-    x.matrix().diagonal() += y.matrix();
-}
-template <rk2_tensor DerivedA, column_vector DerivedB>
-// NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
-inline void add_diag(Eigen::ArrayBase<DerivedA>&& x, Eigen::ArrayBase<DerivedB> const& y) { // NOSONAR
-    x.matrix().diagonal() += y.matrix();
+template <class A, column_vector B>
+    requires three_phase_tensor::custom_array<std::remove_cvref_t<A>>
+constexpr void add_diag(A&& x, B const& y) {
+    for (int i = 0; i != std::remove_cvref_t<A>::RowsAtCompileTime; ++i) {
+        x(i, i) += y(i);
+    }
 }
 
 // zero tensor
-template <symmetry_tag sym> inline const ComplexTensor<sym> zero_tensor = ComplexTensor<sym>{0.0};
+template <symmetry_tag sym> inline constexpr ComplexTensor<sym> zero_tensor = ComplexTensor<sym>{0.0};
 
 // inverse symmetric param
 template <std::floating_point Float>
@@ -362,9 +316,9 @@ constexpr std::pair<std::complex<Float>, std::complex<Float>> inv_sym_param(std:
 }
 
 // is nan
-template <class Derived> inline bool is_nan(Eigen::ArrayBase<Derived> const& x) { return x.isNaN().all(); }
-inline bool is_nan(std::floating_point auto x) { return std::isnan(x); }
-template <std::floating_point Float> inline bool is_nan(std::complex<Float> const& x) {
+template <three_phase_tensor::custom_array A> constexpr bool is_nan(A const& x) { return x.isNaN().all(); }
+constexpr bool is_nan(std::floating_point auto x) { return std::isnan(x); }
+template <std::floating_point Float> constexpr bool is_nan(std::complex<Float> const& x) {
     return is_nan(x.real()) || is_nan(x.imag());
 }
 constexpr bool is_nan(ID x) { return x == na_IntID; }
@@ -377,8 +331,8 @@ constexpr bool is_nan(Enum x) {
 constexpr bool is_nan(Idx x) { return x == na_Idx; }
 
 // is normal
-inline auto is_normal(std::floating_point auto value) { return std::isnormal(value); }
-template <std::floating_point Float> inline auto is_normal(std::complex<Float> const& value) {
+constexpr auto is_normal(std::floating_point auto value) { return std::isnormal(value); }
+template <std::floating_point Float> constexpr auto is_normal(std::complex<Float> const& value) {
     if (value.real() == Float{0}) {
         return is_normal(value.imag());
     }
@@ -387,23 +341,23 @@ template <std::floating_point Float> inline auto is_normal(std::complex<Float> c
     }
     return is_normal(value.real()) && is_normal(value.imag());
 }
-template <class Derived> inline auto is_normal(Eigen::ArrayBase<Derived> const& value) {
+template <three_phase_tensor::custom_array A> constexpr bool is_normal(A const& value) {
     return is_normal(value(0)) && is_normal(value(1)) && is_normal(value(2));
 }
 
 // isinf
-inline auto is_inf(std::floating_point auto value) { return std::isinf(value); }
-inline auto is_inf(RealValue<asymmetric_t> const& value) {
+constexpr auto is_inf(std::floating_point auto value) { return std::isinf(value); }
+constexpr auto is_inf(RealValue<asymmetric_t> const& value) {
     return is_inf(value(0)) || is_inf(value(1)) || is_inf(value(2));
 }
 
 // any_zero
 template <std::floating_point Float> constexpr auto any_zero(Float value) { return value == Float{0}; }
-inline auto any_zero(RealValue<asymmetric_t> const& value) { return (value == RealValue<asymmetric_t>{0.0}).any(); }
+constexpr auto any_zero(RealValue<asymmetric_t> const& value) { return (value == RealValue<asymmetric_t>{0.0}).any(); }
 
 // all_zero
 template <std::floating_point Float> constexpr auto all_zero(Float value) { return value == Float{0}; }
-inline auto all_zero(RealValue<asymmetric_t> const& value) { return (value == RealValue<asymmetric_t>{0.0}).all(); }
+constexpr auto all_zero(RealValue<asymmetric_t> const& value) { return (value == RealValue<asymmetric_t>{0.0}).all(); }
 
 // update boolean values
 //
@@ -439,7 +393,8 @@ constexpr bool update_bool(IntS new_value, bool& value) {
 // The function assumes that the current value is normalized and new value should be normalized with scalar
 template <symmetry_tag sym, class Proxy>
 // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
-inline void update_real_value(RealValue<sym> const& new_value, Proxy&& current_value, RealValue<symmetric_t> scalar) {
+constexpr void update_real_value(RealValue<sym> const& new_value, Proxy&& current_value,
+                                 RealValue<symmetric_t> scalar) {
     if constexpr (is_symmetric_v<sym>) {
         if (!is_nan(new_value)) {
             current_value = scalar * new_value;
@@ -456,24 +411,24 @@ inline void update_real_value(RealValue<sym> const& new_value, Proxy&& current_v
 // update a value if the existing value is not nan
 //
 // contrary to update_real_value, this function retains nan in the target
-template <typename T> inline void set_if_not_nan(T& target, T const& value) {
+template <typename T> constexpr void set_if_not_nan(T& target, T const& value) {
     if (!is_nan(target)) {
         target = value;
     }
 };
-inline void set_if_not_nan(RealValue<asymmetric_t>& target, RealValue<asymmetric_t> const& value) {
+constexpr void set_if_not_nan(RealValue<asymmetric_t>& target, RealValue<asymmetric_t> const& value) {
     for (Idx i = 0; i != 3; ++i) {
         set_if_not_nan(target(i), value(i));
     }
 };
 
 // symmetric component matrix
-inline ComplexTensor<asymmetric_t> get_sym_matrix() {
+constexpr ComplexTensor<asymmetric_t> get_sym_matrix() {
     ComplexTensor<asymmetric_t> m;
     m << 1.0, 1.0, 1.0, 1.0, a2, a, 1.0, a, a2;
     return m;
 }
-inline ComplexTensor<asymmetric_t> get_sym_matrix_inv() {
+constexpr ComplexTensor<asymmetric_t> get_sym_matrix_inv() {
     ComplexTensor<asymmetric_t> m;
     m << 1.0, 1.0, 1.0, 1.0, a, a2, 1.0, a2, a;
     m = m / 3.0;
@@ -485,8 +440,16 @@ template <std::floating_point Float> constexpr std::complex<Float> hermitian_tra
     return conj(z);
 }
 template <std::floating_point Float> constexpr Float hermitian_transpose(Float x) { return x; }
-template <rk2_tensor Derived> inline auto hermitian_transpose(Eigen::ArrayBase<Derived> const& x) {
-    return x.matrix().adjoint().array();
+template <three_phase_tensor::custom_array A>
+    requires rk2_tensor<A>
+constexpr auto hermitian_transpose(A const& x) {
+    three_phase_tensor::Array<typename A::Scalar, A::ColsAtCompileTime, A::RowsAtCompileTime> result;
+    for (int c = 0; c != A::ColsAtCompileTime; ++c) {
+        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+            result(c, r) = hermitian_transpose(x(r, c));
+        }
+    }
+    return result;
 }
 
 // vector of values

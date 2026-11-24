@@ -8,6 +8,7 @@
 // the name of block matrix getter can be overwritten by sub matrix
 
 #include "../common/common.hpp"
+#include "../common/eigen_adapters.hpp"
 #include "../common/three_phase_tensor.hpp"
 
 #include <Eigen/Core>
@@ -39,6 +40,15 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
         this->ArrayType::operator=(other);
         return *this;
     }
+    template <three_phase_tensor::custom_array A> Block& operator=(A const& other) {
+        static_assert(A::RowsAtCompileTime == block_traits::n_row && A::ColsAtCompileTime == block_traits::n_col);
+        for (int c = 0; c != block_traits::n_col; ++c) {
+            for (int r = 0; r != block_traits::n_row; ++r) {
+                (*this)(r, c) = other(r, c);
+            }
+        }
+        return *this;
+    }
 
     template <int start, int size, int n_total> static auto get_sequence() {
         static_assert(start >= 0);
@@ -65,14 +75,19 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
     template <int c> static auto get_col_idx() { return Block::get_block_col_idx<c, 1>(); }
 
     template <int r, int c>
-    using GetterType = std::conditional_t<is_symmetric_v<sym>, T&,
-                                          decltype(std::declval<ArrayType>()(get_row_idx<r>(), get_col_idx<c>()))>;
+    using GetterType = std::conditional_t<
+        is_symmetric_v<sym>, T&,
+        three_phase_tensor::ArrayView<T, block_traits::sub_block_size, is_tensor ? block_traits::sub_block_size : 1,
+                                      block_traits::n_row>>;
 
     template <int r, int c> GetterType<r, c> get_val() {
+        static_assert(r >= 0 && r < n_sub_block);
+        static_assert(c >= 0 && c < (is_tensor ? n_sub_block : 1));
         if constexpr (is_symmetric_v<sym>) {
             return (*this)(r, c);
         } else {
-            return (*this)(get_row_idx<r>(), get_col_idx<c>());
+            return GetterType<r, c>{this->data() + r * block_traits::sub_block_size +
+                                    c * (is_tensor ? block_traits::sub_block_size : 1) * block_traits::n_row};
         }
     }
 

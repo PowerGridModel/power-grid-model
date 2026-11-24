@@ -7,6 +7,7 @@
 #pragma once
 
 #include <power_grid_model/calculation_parameters.hpp>
+#include <power_grid_model/common/eigen_adapters.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/common/three_phase_tensor.hpp>
 
@@ -175,7 +176,7 @@ template <symmetry_tag sym_type> struct SteadyStateSolverTestGrid {
             ComplexTensor<asymmetric_t> y1_3;
             y1_3 << -y1, y1, 0.0, 0.0, -y1, y1, y1, 0.0, -y1;
             y1_3 /= sqrt3;
-            ComplexTensor<asymmetric_t> y1_3t = (y1_3.matrix().transpose()).array();
+            ComplexTensor<asymmetric_t> y1_3t = eigen_matrix(y1_3).transpose().array();
             result.branch_param = {{y0a + ys0a, -y0a, -y0a, y0a + ys0a}, {y1_1, y1_3, y1_3t, y1_1}};
 
             // shunt

@@ -7,20 +7,152 @@
 #include <power_grid_model/auxiliary/output.hpp>
 #include <power_grid_model/common/common.hpp>
 
-#include <Eigen/Core>
-#include <Eigen/Dense>
-
 #include <doctest/doctest.h>
 
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <type_traits>
 
 namespace power_grid_model {
 
 using namespace std::complex_literals;
 
+namespace {
+constexpr bool close(auto const& x, auto const& y) { return abs2(x - y) < 1e-20; }
+
+constexpr bool real_tensor_case(double scale) {
+    RealValue<asymmetric_t> const x{scale, 2.0 * scale, 3.0 * scale};
+    RealValue<asymmetric_t> const repeated{scale};
+    RealTensor<asymmetric_t> m;
+    m << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0;
+    auto const product = dot(m, x);
+    auto const outer = vector_outer_product(x, repeated);
+    auto const diagonal = dot(as_diag(x), m, as_diag(repeated));
+    auto const scaled = diag_mult(x, m, repeated);
+    auto copy = m;
+    copy = hermitian_transpose(copy);
+    copy.col(0) += copy.col(1);
+    add_diag(copy, -x);
+    return (RealValue<asymmetric_t>{} == 0.0).all() && (repeated == scale).all() && product(0) == 14.0 * scale &&
+           product(1) == 32.0 * scale && product(2) == 50.0 * scale && outer(2, 1) == 3.0 * scale * scale &&
+           (diagonal == scaled).all() && copy(0, 0) == 5.0 - scale && copy(2, 0) == 9.0 &&
+           copy(1, 1) == 5.0 - 2.0 * scale && m.data()[1] == 4.0 && m.data()[3] == 2.0 && sum_val(x) == 6.0 * scale &&
+           mean_val(x) == 2.0 * scale && max_val(x) == 3.0 * scale &&
+           (RealTensor<asymmetric_t>{x}(1, 1) == 2.0 * scale) &&
+           (sum_row(m) == RealValue<asymmetric_t>{6.0, 15.0, 24.0}).all() && (x * repeated / scale == x).all() &&
+           any_zero(RealValue<asymmetric_t>{0.0, scale, scale}) && !all_zero(x);
+}
+
+constexpr bool complex_tensor_case(double scale) {
+    ComplexValue<asymmetric_t> const rotated{DoubleComplex{scale, 0.0}};
+    auto const repeated = piecewise_complex_value<asymmetric_t>(DoubleComplex{scale, scale});
+    ComplexValue<asymmetric_t> const combined{real(repeated), imag(repeated)};
+    ComplexTensor<asymmetric_t> m;
+    m << 4.0 + 1.0i, 1.0 - 2.0i, 2.0, 0.5i, 5.0 - 1.0i, 0.5, 1.0, 0.25i, 6.0 + 2.0i;
+    auto const identity = dot(m, inv(m));
+    auto const adjoint = hermitian_transpose(m);
+    for (Idx r = 0; r != 3; ++r) {
+        for (Idx c = 0; c != 3; ++c) {
+            if (!close(identity(r, c), DoubleComplex{r == c ? 1.0 : 0.0}) || adjoint(r, c) != conj(m(c, r))) {
+                return false;
+            }
+        }
+    }
+    auto const sequences = dot(get_sym_matrix_inv(), rotated);
+    return close(rotated(1), scale * a2) && close(rotated(2), scale * a) && (combined == repeated).all() &&
+           (real(repeated) == scale).all() && close(sequences(0), DoubleComplex{}) &&
+           close(sequences(1), DoubleComplex{scale}) && close(sequences(2), DoubleComplex{}) &&
+           close(pos_seq(rotated), DoubleComplex{scale}) &&
+           (abs2(RealValue<asymmetric_t>{scale}) == scale * scale).all() &&
+           (conj(RealValue<asymmetric_t>{scale}) == scale).all();
+}
+
+constexpr bool tensor4_case(double scale) {
+    ComplexTensor4 const m{scale,       2.0 * scale, 3.0 * scale, 4.0 * scale, 5.0 * scale,
+                           6.0 * scale, 7.0 * scale, 8.0 * scale, 9.0 * scale, 10.0 * scale};
+    auto const product = dot(m, ComplexTensor4{DoubleComplex{2.0}});
+    auto const adjoint = hermitian_transpose(m);
+    return (product == 2.0 * m).all() && (adjoint == m).all() && m(0, 3) == 7.0 * scale && m(2, 3) == 10.0 * scale &&
+           m.data()[4] == 5.0 * scale && (ComplexTensor4{} == 0.0).all();
+}
+
+constexpr bool sqrt_tensor_case(double scale) {
+    auto const roots = sqrt(RealValue<asymmetric_t>{scale * scale});
+    return (roots == scale).all();
+}
+
+constexpr bool real_math_tensor_case(double scale) {
+    RealValue<asymmetric_t> const angles{0.0, scale, -scale};
+    auto const cosines = cos(angles);
+    auto const sines = sin(angles);
+    return (cabs(cosines * cosines + sines * sines - 1.0) < 1e-12).all();
+}
+
+constexpr bool complex_math_tensor_case(double scale) {
+    RealValue<asymmetric_t> const angles{0.0, scale, -scale};
+    auto const phasors = exp(1.0i * angles);
+    auto const magnitudes = cabs(phasors);
+    auto const cosines = cos(angles);
+    auto const sines = sin(angles);
+    for (Idx i = 0; i != 3; ++i) {
+        if (!close(magnitudes(i), 1.0) || !close(real(phasors)(i), cosines(i)) || !close(imag(phasors)(i), sines(i)) ||
+            !close(arg(phasors)(i), angles(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+constexpr bool nan_tensor_case(double scale) {
+    RealValue<asymmetric_t> x{scale, nan, nan};
+    update_real_value<asymmetric_t>(RealValue<asymmetric_t>{nan, 2.0, nan}, x, scale);
+    return !is_nan(x) && is_nan(RealValue<asymmetric_t>{nan}) && x(0) == scale && x(1) == 2.0 * scale && is_nan(x(2)) &&
+           imag(piecewise_complex_value(DoubleComplex{scale, nan})).isNaN().all();
+}
+
+template <auto Test> constexpr void check_constexpr_if_supported() {
+    if constexpr (requires { typename std::bool_constant<Test(1.0)>; }) {
+        static_assert(Test(1.0));
+    }
+}
+
+static_assert(real_tensor_case(1.0) && real_tensor_case(2.0));
+static_assert(complex_tensor_case(1.0) && complex_tensor_case(2.0));
+static_assert(tensor4_case(1.0) && tensor4_case(2.0));
+static_assert([] {
+    check_constexpr_if_supported<sqrt_tensor_case>();
+    check_constexpr_if_supported<real_math_tensor_case>();
+    check_constexpr_if_supported<complex_math_tensor_case>();
+    check_constexpr_if_supported<nan_tensor_case>();
+    return true;
+}());
+} // namespace
+
+TEST_CASE("Three phase tensor constexpr and runtime") {
+    auto const scale = GENERATE(1.0, 2.0);
+    CHECK(real_tensor_case(scale));
+    CHECK(complex_tensor_case(scale));
+    CHECK(tensor4_case(scale));
+    CHECK(sqrt_tensor_case(scale));
+    CHECK(real_math_tensor_case(scale));
+    CHECK(complex_math_tensor_case(scale));
+    CHECK(nan_tensor_case(scale));
+}
+
 TEST_CASE("Three phase tensor") {
+    SUBCASE("Negative-zero reductions") {
+        RealValue<asymmetric_t> const vector{-0.0, -0.0, -0.0};
+        RealTensor<asymmetric_t> matrix;
+        matrix << -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0;
+        CHECK(std::signbit(sum_val(vector)));
+        CHECK(std::signbit(mean_val(vector)));
+        auto const rows = sum_row(matrix);
+        for (Idx r = 0; r != 3; ++r) {
+            CHECK(std::signbit(rows(r)));
+        }
+    }
+
     SUBCASE("Test vectors") {
         RealValue<asymmetric_t> vec1;
         vec1 << 1, 2, 3;
@@ -190,6 +322,9 @@ TEST_CASE("Three phase tensor") {
         ComplexValue<asymmetric_t> const va = (v1 + v2 + v3) / 3.0;
         CHECK((real(va) == 2.0).all());
         CHECK(is_nan(imag(va)));
+        auto const mean = mean_val(va);
+        CHECK(is_nan(real(mean)));
+        CHECK(is_nan(imag(mean)));
     }
 
     SUBCASE("Test bool update") {
