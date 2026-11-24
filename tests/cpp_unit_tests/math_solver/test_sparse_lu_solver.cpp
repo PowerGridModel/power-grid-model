@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
+#include <power_grid_model/math_solver/block_matrix.hpp>
 #include <power_grid_model/math_solver/sparse_lu_solver.hpp>
 
 #include <power_grid_model/common/common.hpp>
@@ -19,6 +20,65 @@
 #include <vector>
 
 namespace power_grid_model::math_solver {
+TEST_CASE_TEMPLATE("Custom tensor solver boundary", Scalar, double, DoubleComplex) {
+    using PhaseTensor = three_phase_tensor::Tensor<Scalar>;
+    using PhaseVector = three_phase_tensor::Vector<Scalar>;
+    Block<Scalar, asymmetric_t, true, 2> block;
+    PhaseTensor matrix;
+    matrix << 0.0, 2.0, 1.0, 3.0, 1.0, 0.0, 1.0, 0.0, 4.0;
+    block.template get_val<1, 1>() = matrix;
+    block.template get_val<0, 1>() = hermitian_transpose(matrix);
+    add_diag(block.template get_val<1, 1>(), PhaseVector{Scalar{2.0}});
+    CHECK(block(3, 4) == Scalar{2.0});
+    CHECK(block(4, 3) == Scalar{3.0});
+    CHECK(block(3, 3) == Scalar{2.0});
+    CHECK(block(0, 4) == Scalar{3.0});
+    CHECK(block(0, 0) == Scalar{});
+
+    auto mapped = eigen_matrix(matrix);
+    mapped(0, 0) = Scalar{1.0};
+    CHECK(matrix(0, 0) == Scalar{1.0});
+    assign_eigen(matrix, eigen_matrix(matrix).transpose().array());
+    CHECK(matrix(0, 1) == Scalar{3.0});
+    CHECK(matrix(1, 0) == Scalar{2.0});
+    PhaseTensor const& const_matrix = matrix;
+    static_assert(std::is_const_v<std::remove_pointer_t<decltype(eigen_matrix(const_matrix).data())>>);
+    PhaseVector const expected{Scalar{1.0}, Scalar{2.0}, Scalar{3.0}};
+    std::vector<PhaseVector> const rhs{dot(matrix, expected)};
+    std::vector<PhaseTensor> data{matrix};
+    IdxVector const row_indptr{0, 1};
+    IdxVector const columns{0};
+    IdxVector const diagonal{0};
+    SparseLUSolver<PhaseTensor, PhaseVector, PhaseVector> solver{row_indptr, columns, diagonal};
+    typename decltype(solver)::BlockPermArray permutations(1);
+    std::vector<PhaseVector> solution(1);
+    solver.prefactorize_and_solve(data, permutations, rhs, solution);
+    CHECK((cabs(solution[0] - expected) < numerical_tolerance).all());
+}
+
+TEST_CASE_TEMPLATE("Custom tensor solver refinement", Scalar, double, DoubleComplex) {
+    using PhaseTensor = three_phase_tensor::Tensor<Scalar>;
+    using PhaseVector = three_phase_tensor::Vector<Scalar>;
+    std::vector<PhaseTensor> data(4);
+    data[0] << 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0;
+    data[1] << 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0;
+    data[2] << 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0;
+    data[3] << 5.0, 1.0, 0.0, 1.0, -9.0, 0.0, 0.0, 0.0, 1.0;
+    std::vector<PhaseVector> const rhs{{Scalar{0.0}, Scalar{0.0}, Scalar{3.0}},
+                                       {Scalar{50.0}, Scalar{2.0}, Scalar{7.0}}};
+    IdxVector const row_indptr{0, 2, 4};
+    IdxVector const columns{0, 1, 0, 1};
+    IdxVector const diagonal{0, 3};
+    SparseLUSolver<PhaseTensor, PhaseVector, PhaseVector> solver{row_indptr, columns, diagonal};
+    typename decltype(solver)::BlockPermArray permutations(2);
+    std::vector<PhaseVector> solution(2);
+    solver.prefactorize_and_solve(data, permutations, rhs, solution, true);
+    PhaseVector const expected0{Scalar{8.0}, Scalar{0.0}, Scalar{3.0}};
+    PhaseVector const expected1{Scalar{10.0}, Scalar{0.0}, Scalar{7.0}};
+    CHECK((cabs(solution[0] - expected0) < numerical_tolerance).all());
+    CHECK((cabs(solution[1] - expected1) < numerical_tolerance).all());
+}
+
 namespace {
 using lu_trait_double = math_solver::sparse_lu_entry_trait<double, double, double>;
 static_assert(!lu_trait_double::is_block);

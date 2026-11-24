@@ -6,6 +6,7 @@
 
 #include "../common/common.hpp"
 #include "../common/counting_iterator.hpp"
+#include "../common/eigen_adapters.hpp"
 #include "../common/exception.hpp"
 #include "../common/three_phase_tensor.hpp"
 #include "../common/typing.hpp"
@@ -175,6 +176,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
                  ((side == TriangularSolveSide::left && RHSDerived::RowsAtCompileTime == size) ||
                   (side == TriangularSolveSide::right && RHSDerived::ColsAtCompileTime == size)))
     {
+        decltype(auto) rhs_matrix = eigen_matrix(rhs);
         static constexpr bool forward_traversal =
             (side == TriangularSolveSide::left) == (factor == TriangularFactor::lower);
 
@@ -184,16 +186,16 @@ template <rk2_tensor Matrix> class DenseLUFactor {
                 auto const previous_index =
                     static_cast<int8_t>(forward_traversal ? previous_step : size - 1 - previous_step);
                 if constexpr (side == TriangularSolveSide::left) {
-                    rhs.row(index) -= lu_matrix(index, previous_index) * rhs.row(previous_index);
+                    rhs_matrix.row(index) -= lu_matrix(index, previous_index) * rhs_matrix.row(previous_index);
                 } else {
-                    rhs.col(index) -= lu_matrix(previous_index, index) * rhs.col(previous_index);
+                    rhs_matrix.col(index) -= lu_matrix(previous_index, index) * rhs_matrix.col(previous_index);
                 }
             }
             if constexpr (factor == TriangularFactor::upper) {
                 if constexpr (side == TriangularSolveSide::left) {
-                    rhs.row(index) /= lu_matrix(index, index);
+                    rhs_matrix.row(index) /= lu_matrix(index, index);
                 } else {
-                    rhs.col(index) /= lu_matrix(index, index);
+                    rhs_matrix.col(index) /= lu_matrix(index, index);
                 }
             }
         }
@@ -235,7 +237,8 @@ concept scalar_value_lu = scalar_value<Tensor> && std::same_as<Tensor, RHSVector
 // TODO(mgovers) improve this concept
 template <class Derived> int check_array_base(Eigen::ArrayBase<Derived> const& /* array_base */) { return 0; }
 template <class ArrayLike>
-concept eigen_array = std::same_as<decltype(check_array_base(ArrayLike{})), int>; // should be an eigen array
+concept eigen_array =
+    three_phase_tensor::custom_array<ArrayLike> || std::same_as<decltype(check_array_base(ArrayLike{})), int>;
 
 template <class LHSArrayLike, class RHSArrayLike>
 concept matrix_multiplicable =
@@ -370,7 +373,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 if constexpr (is_block) {
                     // use machine precision by default
                     // record block permutation
-                    auto pivot_matrix = lu_matrix[pivot_idx].matrix();
+                    auto pivot_matrix = eigen_matrix(lu_matrix[pivot_idx]);
                     LUFactor::factorize_block_in_place(pivot_matrix, block_perm_array[pivot_row_col], perturb_threshold,
                                                        use_pivot_perturbation, has_pivot_perturbation_);
                     return block_perm_array[pivot_row_col];
@@ -401,14 +404,14 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 // since the matrix is symmetric
                 for (Idx l_idx = row_indptr_[pivot_row_col]; l_idx < pivot_idx; ++l_idx) {
                     // permute rows of L_k,pivot
-                    lu_matrix[l_idx] = (block_perm.p * lu_matrix[l_idx].matrix()).array();
+                    assign_eigen(lu_matrix[l_idx], (block_perm.p * eigen_matrix(lu_matrix[l_idx])).array());
                     // get row and idx of u
                     Idx const u_row = col_indices_[l_idx];
                     Idx const u_idx = col_position_idx[u_row];
                     // we should exactly find the current column
                     assert(col_indices_[u_idx] == pivot_row_col);
                     // permute columns of U_pivot,k
-                    lu_matrix[u_idx] = (lu_matrix[u_idx].matrix() * block_perm.q).array();
+                    assign_eigen(lu_matrix[u_idx], (eigen_matrix(lu_matrix[u_idx]) * block_perm.q).array());
                     // increment column position
                     ++col_position_idx[u_row];
                 }
@@ -421,10 +424,10 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 for (Idx u_idx = pivot_idx + 1; u_idx < row_indptr_[pivot_row_col + 1]; ++u_idx) {
                     Tensor& u = lu_matrix[u_idx];
                     // permutation
-                    u = (block_perm.p * u.matrix()).array();
+                    assign_eigen(u, (block_perm.p * eigen_matrix(u)).array());
                     // forward substitution (left,lower solve), per row in u
                     LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::lower>(
-                        pivot.matrix(), u);
+                        eigen_matrix(pivot), u);
                 }
             }
 
@@ -447,7 +450,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                     // L_k,pivot * U_pivot = A_k_pivot * Q_pivot    k > pivot
                     Tensor& l = lu_matrix[l_idx];
                     // permutation
-                    l = (l.matrix() * block_perm.q).array();
+                    assign_eigen(l, (eigen_matrix(l) * block_perm.q).array());
                     // forward substitution, per column in l
                     // l0 = [l00, l10]^T
                     // l1 = [l01, l11]^T
@@ -459,7 +462,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                     // l0 * u00 = a0
                     // l0 * u01 + l1 * u11 = a1
                     LUFactor::template triangular_solve_inplace<TriangularSolveSide::right, TriangularFactor::upper>(
-                        pivot.matrix(), l);
+                        eigen_matrix(pivot), l);
                 } else {
                     // for scalar matrix, just divide
                     // L_k,pivot = A_k,pivot / U_pivot    k > pivot
@@ -582,7 +585,10 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         auto const& rhs = rhs_.value();
         auto const& residual = residual_.value();
         auto const& dx = dx_.value();
-        using RealValueType = std::conditional_t<is_block, Eigen::Array<double, block_size, 1>, double>;
+        using RealBlock = std::conditional_t<three_phase_tensor::custom_array<Tensor>,
+                                             three_phase_tensor::Array<double, block_size, 1>,
+                                             Eigen::Array<double, block_size, 1>>;
+        using RealValueType = std::conditional_t<is_block, RealBlock, double>;
         std::vector<RealValueType> all_denominators(size_);
         double max_denominator{};
 
@@ -639,7 +645,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                     continue;
                 }
                 if constexpr (is_block) {
-                    row_norm += cabs(data[idx]).rowwise().sum().maxCoeff();
+                    row_norm += max_val(sum_row(cabs(data[idx])));
                 } else {
                     row_norm += cabs(data[idx]);
                 }
@@ -665,8 +671,9 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         // Restore A^-1_ij per sparse entry: Z_ij = Q_i * Z_ij * P_j.
         for (Idx row = 0; row < size_; ++row) {
             for (Idx idx = row_indptr_[row]; idx < row_indptr_[row + 1]; ++idx) {
-                data[idx] =
-                    (block_perm_array[row].q * data[idx].matrix() * block_perm_array[col_indices_[idx]].p).array();
+                assign_eigen(data[idx],
+                             (block_perm_array[row].q * eigen_matrix(data[idx]) * block_perm_array[col_indices_[idx]].p)
+                                 .array());
             }
         }
     }
@@ -726,7 +733,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
             sum += dot(u_row[m_offset], data[l_indices[m_offset]]);
         }
         data[pivot_idx] =
-            LUFactor::inverse_factorized_block(pivot.matrix()).array() - multiply_inverse_upper_left(pivot, sum);
+            LUFactor::inverse_factorized_block(eigen_matrix(pivot)).array() - multiply_inverse_upper_left(pivot, sum);
     }
 
     // Find the data index of entry (row, col), which must exist in the filled LU pattern. Optional bounds restrict
@@ -751,8 +758,8 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     static Tensor multiply_inverse_upper_left(Tensor const& pivot, Tensor block)
         requires is_block
     {
-        LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::upper>(pivot.matrix(),
-                                                                                                        block);
+        LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::upper>(
+            eigen_matrix(pivot), block);
         return block;
     }
 
@@ -761,8 +768,8 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     static Tensor multiply_inverse_unit_lower_right(Tensor const& pivot, Tensor block)
         requires is_block
     {
-        LUFactor::template triangular_solve_inplace<TriangularSolveSide::right, TriangularFactor::lower>(pivot.matrix(),
-                                                                                                         block);
+        LUFactor::template triangular_solve_inplace<TriangularSolveSide::right, TriangularFactor::lower>(
+            eigen_matrix(pivot), block);
         return block;
     }
 
@@ -777,7 +784,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         for (Idx row = 0; row != size_; ++row) {
             // permutation if needed
             if constexpr (is_block) {
-                x[row] = (block_perm_array[row].p * rhs[row].matrix()).array();
+                assign_eigen(x[row], (block_perm_array[row].p * eigen_matrix(rhs[row])).array());
             } else {
                 x[row] = rhs[row];
             }
@@ -794,7 +801,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
             if constexpr (is_block) {
                 Tensor const& pivot = lu_matrix[diag_lu[row]];
                 LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::lower>(
-                    pivot.matrix(), x[row]);
+                    eigen_matrix(pivot), x[row]);
             }
         }
 
@@ -813,7 +820,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 // backward substitution inside block
                 Tensor const& pivot = lu_matrix[diag_lu[row]];
                 LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::upper>(
-                    pivot.matrix(), x[row]);
+                    eigen_matrix(pivot), x[row]);
             } else {
                 x[row] = x[row] / lu_matrix[diag_lu[row]];
             }
@@ -821,7 +828,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         // restore permutation for block matrix
         if constexpr (is_block) {
             for (Idx row = 0; row != size_; ++row) {
-                x[row] = (block_perm_array[row].q * x[row].matrix()).array();
+                assign_eigen(x[row], (block_perm_array[row].q * eigen_matrix(x[row])).array());
             }
         }
     }

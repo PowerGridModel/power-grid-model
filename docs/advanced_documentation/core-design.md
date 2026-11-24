@@ -74,3 +74,28 @@ The sheer size and complexity of the Power Grid Model core implementation makes 
 comprehensive graph of its design.
 For a full overview of the core, it is recommended to build and access the Power Grid Model core documentation by
 following the steps in the [build guide](./build-guide.md#documentation).
+
+### Three-phase values and tensors
+
+Symmetric calculations use scalar `double` and `std::complex<double>` values.
+Asymmetric calculations use fixed-size three-element vectors and column-major 3x3 tensors;
+neutral-line calculations also use a 4x4 tensor.
+These types own zero-initialized `std::array` storage, with no dynamic allocation or Eigen dependency.
+Diagonal tensors store only their three diagonal coefficients.
+
+Arithmetic operators work coefficient-wise; use `dot` for matrix products.
+Comma initialization lists coefficients row by row, independently of the column-major storage order.
+A single complex vector value constructs a balanced phasor with phase rotations;
+`piecewise_complex_value` repeats the value without rotation.
+Operations return owning values, while writable solver-block views retain their parent's stride.
+Assignments to views evaluate the right-hand side before writing, including overlapping views.
+
+Constructors and tensor operations are `constexpr` where possible.
+Constant evaluation of standard math functions still depends on the compiler and standard library;
+there are no separate constexpr math approximations.
+Tests share compile-time and runtime cases, probing constant-evaluation support for library-dependent math.
+Runtime cases always run.
+
+Larger solver blocks and LU factorization continue to use Eigen.
+Explicit adapters map custom storage into Eigen at that boundary; the tensor header itself does not include Eigen.
+The `assign_eigen` adapter evaluates Eigen expressions once before copying, including aliased permutations.
