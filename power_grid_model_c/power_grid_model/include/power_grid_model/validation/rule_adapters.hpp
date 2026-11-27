@@ -68,10 +68,35 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
 
 } // namespace detail
 
-// TODO(figueroa1395): Remove source from the signature, it's not needed anymore
+template <auto InputAttribute> inline RuleDefinition make_required_rule(std::string_view attribute_name) {
+    using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
+    using InputComponentType = typename InputTrait::struct_type;
+    using InputAttributeType = typename InputTrait::value_type;
+
+    auto const apply_to_component = [attribute_name](ValidationContext const& /*context*/, Issues& issues,
+                                                     auto const& component_span, std::string_view component_name) {
+        auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
+        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
+        assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
+        if (attribute_span.size() == 0) {
+            add_issue(issues, rules::Required::code, component_name, attribute_name, ids);
+            return;
+        }
+        std::vector<ID> invalid_ids;
+        for (auto const& [attribute, id] : std::views::zip(attribute_span, ids)) {
+            if (is_nan(attribute)) {
+                invalid_ids.push_back(id);
+            }
+        }
+        add_issue(issues, rules::Required::code, component_name, attribute_name, std::move(invalid_ids));
+    };
+
+    return detail::unary_rule_factory<InputComponentType, decltype(rules::is_required)>(
+        attribute_name, ValidationDatasetType::input, apply_to_component);
+}
+
 template <auto InputAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
-                                      ValidationDatasetType source = ValidationDatasetType::input) {
+inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
     using InputComponentType = typename InputTrait::struct_type;
 
@@ -93,7 +118,8 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
         add_issue(issues, rule.code, component_name, attribute_name, std::move(invalid_ids));
     };
 
-    return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, source, apply_to_component);
+    return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, ValidationDatasetType::input,
+                                                                    apply_to_component);
 }
 
 template <auto UpdateAttribute, class RuleType>
@@ -115,7 +141,7 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
             assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
 
             auto& input_sweep_indices = context.component_to_attribute_to_idx_map[component_name][attribute_name];
-            // defer to input sweep if attribute is not present in the update
+            // Columnar update data not provided. Defer all its ids to input sweep.
             if (attribute_span.size() == 0 && ids.size() > 0) {
                 // "flag" for input sweep
                 for (auto const id : ids) {
