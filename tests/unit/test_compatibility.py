@@ -86,15 +86,15 @@ def test_v1_call_warns_at_callsite(args, kwargs, expected, expected_names):
     assert caught[0].category is DeprecationWarning
     assert Path(caught[0].filename).resolve() == Path(__file__).resolve()
     assert caught[0].lineno == callsite_line
-    assert f"Passing {expected_names} positionally to _function()" in str(caught[0].message)
+    assert f"Passing {expected_names} as positional arguments to _function()" in str(caught[0].message)
 
 
 def test_v1_call_on_methods():
-    with pytest.warns(DeprecationWarning, match=r"'first' positionally to _Class.__init__\(\)"):
+    with pytest.warns(DeprecationWarning, match=r"'first' as positional arguments to _Class.__init__\(\)"):
         instance = _Class("a", "b")
     assert instance.values == ("a", "b")
 
-    with pytest.warns(DeprecationWarning, match=r"'first', 'second' positionally to _Class.method\(\)"):
+    with pytest.warns(DeprecationWarning, match=r"'first', 'second' as positional arguments to _Class.method\(\)"):
         assert instance.method("b", "c") == ("b", "c")
 
 
@@ -174,7 +174,7 @@ def _v1_calls(input_data, update_data, tmp_path: Path) -> list[tuple[Callable[..
 
 def test_public_api_accepts_v1_positional_arguments_with_deprecation_warning(input_data, update_data, tmp_path):
     for function, args in _v1_calls(input_data, update_data, tmp_path):
-        with pytest.warns(DeprecationWarning, match="positionally to") as caught:
+        with pytest.warns(DeprecationWarning, match="as positional arguments to") as caught:
             function(*args)
         assert len(caught) == 1, function
         assert Path(caught[0].filename).resolve() == Path(__file__).resolve(), function
