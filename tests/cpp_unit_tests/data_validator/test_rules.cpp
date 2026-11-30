@@ -6,6 +6,7 @@
 
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/exception.hpp>
+#include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/validation/issues.hpp>
 
 #include <doctest/doctest.h>
@@ -106,6 +107,39 @@ TEST_CASE("Validation rules") {
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().rule == RuleCode::infinity);
         CHECK(issues.front().ids == std::vector<ID>{1, 2});
+    }
+
+    SUBCASE("finite on asymmetric values reports when any of the phases are positive or negative infinity but not NaN "
+            "or finite values") {
+        using AsymValue = power_grid_model::RealValue<asymmetric_t>;
+        auto const values =
+            std::array{AsymValue{std::numeric_limits<double>::infinity(), 0, 0},
+                       AsymValue{-std::numeric_limits<double>::infinity(), 0, 0},
+                       AsymValue{power_grid_model::nan, 0, 0},
+                       AsymValue{5.0, 0, 0},
+                       AsymValue{0, std::numeric_limits<double>::infinity(), 0},
+                       AsymValue{0, -std::numeric_limits<double>::infinity(), 0},
+                       AsymValue{0, power_grid_model::nan, 0},
+                       AsymValue{0, 5.0, 0},
+                       AsymValue{0, 0, std::numeric_limits<double>::infinity()},
+                       AsymValue{0, 0, -std::numeric_limits<double>::infinity()},
+                       AsymValue{0, 0, power_grid_model::nan},
+                       AsymValue{0, 0, 5.0},
+                       AsymValue{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), 0},
+                       AsymValue{-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), 0},
+                       AsymValue{0, std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()},
+                       AsymValue{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                                 std::numeric_limits<double>::infinity()}};
+        constexpr auto ids = std::array{ID{1}, ID{2},  ID{3},  ID{4},  ID{5},  ID{6},  ID{7},  ID{8},
+                                        ID{9}, ID{10}, ID{11}, ID{12}, ID{13}, ID{14}, ID{15}, ID{16}};
+        REQUIRE(values.size() == ids.size());
+
+        Issues issues;
+        rules::apply(rules::is_finite, values, ids, "test", "value", issues);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().rule == RuleCode::infinity);
+        CHECK(issues.front().ids == std::vector<ID>{1, 2, 5, 6, 9, 10, 13, 14, 15, 16});
     }
 
     SUBCASE("greater-than-zero reports zero and negative values, but not NaN or infinity") {

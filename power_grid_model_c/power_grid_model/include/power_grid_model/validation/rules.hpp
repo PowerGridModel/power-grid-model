@@ -10,6 +10,7 @@
 #include "../common/enum_utils.hpp"
 #include "../common/exception.hpp"
 #include "../common/three_phase_tensor.hpp"
+#include "power_grid_model/common/common.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -81,8 +82,9 @@ struct Finite {
     static constexpr RuleCode code{RuleCode::infinity};
 
     template <class Value> constexpr bool operator()(Value const& value) const {
-        static_assert(std::floating_point<std::remove_cvref_t<Value>>);
-        return std::isinf(value);
+        static_assert(std::floating_point<std::remove_cvref_t<Value>> ||
+                      std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>);
+        return is_inf(value);
     }
 };
 inline constexpr Finite is_finite;
