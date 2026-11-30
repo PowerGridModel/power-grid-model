@@ -7,7 +7,7 @@
 #include "issues.hpp"
 #include "rules.hpp"
 
-#include "power_grid_model/common/exception.hpp"
+#include "../common/exception.hpp"
 
 #include "nlohmann/json.hpp"
 
@@ -31,7 +31,7 @@ constexpr std::string_view to_string(RuleCode rule) {
     case not_unique:
         return "not_unique";
     default:
-        throw MissingCaseForEnumError{"validation::to_string", rule};
+        throw BadInternalEnumValueError{"validation::to_string", rule};
     }
 }
 

@@ -6,8 +6,8 @@
 
 #include "options.hpp"
 
-#include "power_grid_model/auxiliary/dataset.hpp"
-#include "power_grid_model/common/common.hpp"
+#include "../auxiliary/dataset.hpp"
+#include "../common/common.hpp"
 
 #include <cassert>
 #include <cstdint>

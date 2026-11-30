@@ -11,9 +11,9 @@
 #include "registry.hpp"
 #include "rule_adapters.hpp"
 
-#include "power_grid_model/auxiliary/dataset.hpp"
-#include "power_grid_model/common/common.hpp"
-#include "power_grid_model/common/counting_iterator.hpp"
+#include "../auxiliary/dataset.hpp"
+#include "../common/common.hpp"
+#include "../common/counting_iterator.hpp"
 
 #include <functional>
 #include <string_view>
