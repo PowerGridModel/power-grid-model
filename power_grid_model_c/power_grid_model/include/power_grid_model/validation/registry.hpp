@@ -7,7 +7,7 @@
 #include "issues.hpp"
 #include "rules.hpp"
 
-#include "power_grid_model/common/common.hpp"
+#include "../common/common.hpp"
 
 #include <functional>
 #include <string_view>

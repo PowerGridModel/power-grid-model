@@ -35,7 +35,7 @@ using ComponentToAttributeToIdxsMap =
 
 struct ValidationContext {
     std::reference_wrapper<ConstDataset const> input;
-    std::optional<std::reference_wrapper<ConstDataset const>> update;
+    std::optional<std::reference_wrapper<ConstDataset const>> update{}; // default is std::nullopt
     DataValidatorOptions options{};
 
     IDToComponentElementMap id_to_component_element_map{};
