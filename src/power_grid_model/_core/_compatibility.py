@@ -56,8 +56,8 @@ def deprecate_positional_arguments[**P, R](function: Callable[P, R]) -> Callable
             if name in kwargs:
                 raise TypeError(f"{function.__qualname__}() got multiple values for argument '{name}'")
         warnings.warn(
-            f"Passing {', '.join(repr(name) for name in names)} positionally to {function.__qualname__}() is "
-            "deprecated and will raise a TypeError in power-grid-model v2. Pass them as keyword arguments instead.",
+            f"Passing {', '.join(repr(name) for name in names)} as positional arguments to {function.__qualname__}() is "
+            "deprecated and will trigger a TypeError in power-grid-model v2. Pass them as keyword arguments instead.",
             DeprecationWarning,
             stacklevel=2,
         )
