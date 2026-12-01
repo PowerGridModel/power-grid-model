@@ -13,7 +13,7 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
-from power_grid_model._core._compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.data_handling import (
     create_output_data,
     get_output_type,

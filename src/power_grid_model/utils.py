@@ -17,7 +17,7 @@ from typing import IO, Any, cast as cast_type, overload
 import numpy as np
 
 from power_grid_model import CalculationMethod, PowerGridModel
-from power_grid_model._core._compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.dataset_definitions import (
     AttributeType,
     ComponentType,

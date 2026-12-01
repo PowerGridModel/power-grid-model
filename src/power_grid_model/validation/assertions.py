@@ -9,7 +9,7 @@ ValidationException if the validation results in one or more errors.
 
 from typing import overload
 
-from power_grid_model._core._compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.enum import CalculationType
 from power_grid_model.data_types import BatchDataset, SingleDataset
 from power_grid_model.validation._validation import validate_batch_data, validate_input_data

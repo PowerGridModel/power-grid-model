@@ -11,7 +11,7 @@ from ctypes import byref
 from enum import IntEnum
 from typing import overload
 
-from power_grid_model._core._compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.data_types import Dataset
 from power_grid_model._core.dataset_definitions import DatasetType, _map_to_component_types, _str_to_datatype
 from power_grid_model._core.error_handling import assert_no_error

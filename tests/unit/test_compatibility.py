@@ -20,7 +20,7 @@ from power_grid_model import (
     attribute_empty_value,
     initialize_array,
 )
-from power_grid_model._core._compatibility import deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments
 from power_grid_model.utils import (
     json_deserialize,
     json_deserialize_from_file,
