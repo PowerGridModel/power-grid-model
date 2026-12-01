@@ -10,11 +10,13 @@
 #include "components/link.hpp"
 #include "components/load_gen.hpp"
 #include "components/node.hpp"
+#include "components/power_sensor.hpp"
 #include "components/shunt.hpp"
 #include "components/source.hpp"
 #include "components/three_winding_transformer.hpp"
 #include "components/transformer.hpp"
 #include "components/voltage_sensor.hpp"
+#include "components/current_sensor.hpp"
 #include "registry.hpp"
 
 namespace power_grid_model::validation {
@@ -37,6 +39,10 @@ inline ValidationRegistry const& default_registry() {
         shunt_rule_table(),
         sym_voltage_sensor_rule_table(),
         asym_voltage_sensor_rule_table(),
+        sym_power_sensor_rule_table(),
+        asym_power_sensor_rule_table(),
+        sym_current_sensor_rule_table(),
+        asym_current_sensor_rule_table(),
     };
     return registry;
 }
