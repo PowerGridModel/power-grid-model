@@ -13,7 +13,7 @@
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& line_rule_table() {
-    using ConditionalValidationType::only_state_estimation;
+    using ConditionalValidationType::only_asymmetric;
 
     static ComponentRules const component_rules{
         .component = "line",
@@ -31,14 +31,14 @@ inline ComponentRules const& line_rule_table() {
                         make_unary_rule<&LineInput::c1>("c1", rules::is_finite),
                         make_unary_rule<&LineInput::tan1>("tan1", rules::is_required),
                         make_unary_rule<&LineInput::tan1>("tan1", rules::is_finite),
-                        make_unary_rule<&LineInput::r0>("r0", rules::is_required, only_state_estimation),
-                        make_unary_rule<&LineInput::r0>("r0", rules::is_finite, only_state_estimation),
-                        make_unary_rule<&LineInput::x0>("x0", rules::is_required, only_state_estimation),
-                        make_unary_rule<&LineInput::x0>("x0", rules::is_finite, only_state_estimation),
-                        make_unary_rule<&LineInput::c0>("c0", rules::is_required, only_state_estimation),
-                        make_unary_rule<&LineInput::c0>("c0", rules::is_finite, only_state_estimation),
-                        make_unary_rule<&LineInput::tan0>("tan0", rules::is_required, only_state_estimation),
-                        make_unary_rule<&LineInput::tan0>("tan0", rules::is_finite, only_state_estimation),
+                        make_unary_rule<&LineInput::r0>("r0", rules::is_required, only_asymmetric),
+                        make_unary_rule<&LineInput::r0>("r0", rules::is_finite, only_asymmetric),
+                        make_unary_rule<&LineInput::x0>("x0", rules::is_required, only_asymmetric),
+                        make_unary_rule<&LineInput::x0>("x0", rules::is_finite, only_asymmetric),
+                        make_unary_rule<&LineInput::c0>("c0", rules::is_required, only_asymmetric),
+                        make_unary_rule<&LineInput::c0>("c0", rules::is_finite, only_asymmetric),
+                        make_unary_rule<&LineInput::tan0>("tan0", rules::is_required, only_asymmetric),
+                        make_unary_rule<&LineInput::tan0>("tan0", rules::is_finite, only_asymmetric),
                         make_unary_rule<&LineInput::i_n>("i_n", rules::is_finite),
                         make_unary_rule<&LineInput::i_n>("i_n", rules::is_greater_than_zero)},
         .batch_rules = {make_unary_rule<&LineInput::from_status>("from_status", rules::is_required),

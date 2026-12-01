@@ -7,6 +7,7 @@
 #include "context.hpp"
 #include "issues.hpp"
 #include "power_grid_model/common/enum.hpp"
+#include "power_grid_model/common/exception.hpp"
 #include "registry.hpp"
 #include "rules.hpp"
 #include "utils.hpp"
@@ -74,7 +75,9 @@ constexpr bool is_applicable(ConditionalValidationType condition, ValidationCont
     case only_short_circuit:
         return context.options.calculation_type == CalculationType::short_circuit;
     default:
-        return true;
+        throw BadInternalEnumValueError{
+            "validation::detail::is_applicable(ConditionalValidationType condition, ValidationContext const& context)",
+            condition};
     }
 }
 

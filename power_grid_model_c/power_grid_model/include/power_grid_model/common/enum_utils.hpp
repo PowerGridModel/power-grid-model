@@ -180,16 +180,15 @@ constexpr std::string to_string(Branch3Side value) {
     };
 }
 
-enum class ControlSide : IntS { from = 0, to = 1, side_1 = 0, side_2 = 1, side_3 = 2 };
 constexpr bool is_valid(ControlSide value) {
     using enum ControlSide;
     switch (value) {
     case from:
         static_assert(from == side_1, "cannot duplicate enum value in switch/case statement");
-        [[fallthrough]];
+        return true;
     case to:
-        static_assert(from == side_1, "cannot duplicate enum value in switch/case statement");
-        [[fallthrough]];
+        static_assert(to == side_2, "cannot duplicate enum value in switch/case statement");
+        return true;
     case side_3:
         return true;
     default:
@@ -203,7 +202,7 @@ constexpr std::string to_string(ControlSide value) {
         static_assert(from == side_1, "cannot duplicate enum value in switch/case statement");
         return "from/side_1"s;
     case to:
-        static_assert(from == side_1, "cannot duplicate enum value in switch/case statement");
+        static_assert(to == side_2, "cannot duplicate enum value in switch/case statement");
         return "to/side_2"s;
     case side_3:
         return "side_3"s;
@@ -261,16 +260,6 @@ constexpr std::string to_string(CalculationSymmetry value) {
         return generic_enum_string(value);
     };
 }
-
-enum class CalculationMethod : IntS {
-    default_method = -128,
-    linear = 0,
-    newton_raphson = 1,
-    iterative_linear = 2,
-    iterative_current = 3,
-    linear_current = 4,
-    iec60909 = 5,
-};
 
 constexpr bool is_valid(CalculationMethod value) {
     using enum CalculationMethod;
@@ -419,14 +408,6 @@ constexpr std::string to_string(ComponentType value) {
     };
 }
 
-enum class FaultType : IntS {
-    three_phase = 0,
-    single_phase_to_ground = 1,
-    two_phase = 2,
-    two_phase_to_ground = 3,
-    nan = na_IntS
-};
-
 constexpr bool is_valid(FaultType value) {
     using enum FaultType;
     switch (value) {
@@ -458,18 +439,6 @@ constexpr std::string to_string(FaultType value) {
         return generic_enum_string(value);
     };
 }
-
-enum class FaultPhase : IntS {
-    abc = 0,
-    a = 1,
-    b = 2,
-    c = 3,
-    ab = 4,
-    ac = 5,
-    bc = 6,
-    default_value = -1,
-    nan = na_IntS
-};
 
 constexpr bool is_valid(FaultPhase value) {
     using enum FaultPhase;
@@ -511,44 +480,6 @@ constexpr std::string to_string(FaultPhase value) {
         return generic_enum_string(value);
     };
 }
-
-// Initialization of the calculation, only applicable if supported by the calculation type and method.
-// For the Newton-Raphson power flow:
-// - linear (default): a linear guess with loads and generators as constant admittances
-// - flat: every bus at 1 p.u. with the source angle and its topological phase shift, source buses at their
-// reference
-//   voltage
-// - average_source: every bus at the average reference voltage of all sources with its topological phase shift, as
-//   used by the iterative current power flow
-enum class CalculationInitialization : IntS { default_initialization = 0, flat = 1, linear = 2, average_source = 3 };
-
-enum class CType : IntS { c_int32 = 0, c_int8 = 1, c_double = 2, c_double3 = 3 };
-
-enum class SerializationFormat : IntS { json = 0, msgpack = 1 };
-
-enum class OptimizerType : IntS {
-    no_optimization = 0,          // do nothing
-    automatic_tap_adjustment = 1, // power flow with automatic tap adjustment
-};
-
-enum class OptimizerStrategy : IntS { // Conventions for optimization strategies
-    any = 0,                          // any = Any{f(x) \in Range} for x \in Domain
-    global_minimum = 1,               // global_minimum = argmin{f(x) \in Range} for x in Domain
-    global_maximum = 2,               // global_maximum = argmax{f(x) \in Range} for x in Domain
-    local_minimum = 3,                // local_minimum = Any{argmin{f(x) \in Range}} for x in Domain
-    local_maximum = 4,                // local_maximum = Any{argmax{f(x) \in Range}} for x in Domain
-    fast_any = 5,                     // fast_any = Any{f(x) \in Range} for x \in Domain, but faster
-};
-
-enum class SearchMethod : IntS { // Which type of tap search method for finite element optimization process
-    linear_search = 0,           // use linear_search method: one step per iteration
-    binary_search = 1,           // use binary search: half a tap range at a time
-};
-
-enum class AngleMeasurementType : IntS { // The type of the angle measurement for current sensors
-    local_angle = 0,                     // local_angle = 0, the angle is relative to the local voltage angle
-    global_angle = 1,                    // global_angle = 1, the angle is relative to the global voltage angle
-};
 
 constexpr bool is_valid(AngleMeasurementType value) {
     using enum AngleMeasurementType;
