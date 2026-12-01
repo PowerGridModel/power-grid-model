@@ -21,6 +21,10 @@
 
   "remoteUser": "vscode",
 
+  "containerEnv": {
+    "UV_CACHE_DIR": "/home/vscode/.cache/uv"
+  },
+
   "remoteEnv": {
     "CC": "gcc",
     "CXX": "g++"

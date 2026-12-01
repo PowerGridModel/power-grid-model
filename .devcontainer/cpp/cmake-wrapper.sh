@@ -17,4 +17,4 @@ else
     export CMAKE_PREFIX_PATH="$pgm_build_prefixes"
 fi
 
-exec /usr/bin/cmake "$@"
+exec /opt/pgm-cmake/bin/cmake "$@"

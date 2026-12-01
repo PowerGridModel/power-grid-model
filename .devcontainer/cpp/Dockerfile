@@ -14,7 +14,7 @@ RUN apt-get update \
         build-essential \
         gcc-16 g++-16 \
         clang-22 lld-22 libclang-rt-22-dev clang-tidy-22 \
-        cmake ninja-build gdb \
+        ninja-build gdb \
         gcovr lcov pkg-config git curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -30,8 +30,18 @@ RUN update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 100 \
 # pre-commit, REUSE and clang-format are installed from uv.lock by the
 # postCreateCommand, so they stay in sync with CI instead of being duplicated
 # as global tools here.
-ENV UV_INSTALL_DIR=/usr/local/bin
+ENV UV_INSTALL_DIR=/usr/local/bin UV_LINK_MODE=copy
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Keep CMake in its own uv tool environment, separate from the wrapper in
+# /usr/local/bin/cmake.
+RUN UV_TOOL_DIR=/opt/pgm-cmake/tools \
+    UV_TOOL_BIN_DIR=/opt/pgm-cmake/bin \
+    uv tool install 'cmake>=4.3' \
+    && chmod -R a+rX /opt/pgm-cmake
+
+# Keep the prefix wrapper first while exposing CMake's other utilities on PATH.
+ENV PATH="${PATH}:/opt/pgm-cmake/bin"
 
 # Match CI's dependency provisioner. The CMake wrapper resolves its package
 # roots at invocation time, independent of the uv-managed Python install path.
