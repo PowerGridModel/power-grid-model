@@ -83,7 +83,8 @@ struct Finite {
 
     template <class Value> constexpr bool operator()(Value const& value) const {
         static_assert(std::floating_point<std::remove_cvref_t<Value>> ||
-                      std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>);
+                          std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>,
+                      "We are providing the wrong data type. This is a bug in PGM.");
         return is_inf(value);
     }
 };
@@ -92,7 +93,15 @@ inline constexpr Finite is_finite;
 struct GreaterThanZero {
     static constexpr RuleCode code{RuleCode::not_greater_than_zero};
 
-    template <class Value> constexpr bool operator()(Value const& value) const { return value <= Value{0}; }
+    template <class Value> constexpr bool operator()(Value const& value) const {
+        if constexpr (std::floating_point<std::remove_cvref_t<Value>>) {
+            return value <= Value{0};
+        } else if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
+            return (value <= Value{0}).any();
+        } else {
+            static_assert(false, "We are providing the wrong data type. This is a bug in PGM.");
+        }
+    }
 };
 inline constexpr GreaterThanZero is_greater_than_zero;
 
