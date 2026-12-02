@@ -147,7 +147,7 @@ inline RuleDefinition make_valid_id_rule(std::string_view attribute_name,
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
         if (attribute_span.size() == 0) {
-            // Attribtue should not be optional and not passing this rule.
+            // Attribute should not be optional and not passing this rule.
             return;
         }
         assert(attribute_span.size() == ids.size());
@@ -181,16 +181,12 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
         rules::FilteredValidId<FilterType> const rule{.id_to_component_element_map =
                                                           context.id_to_component_element_map,
                                                       .filter_to_ref_components = filter_table};
-        auto invalid_ids_view = std::views::zip(attribute_span, filter_span, ids) |
-                                std::views::filter([&rule](auto const& values) {
-                                    auto const& [attribute, filter, id] = values;
-                                    return std::invoke(rule, attribute, filter);
-                                }) |
-                                std::views::transform([](auto const& values) {
-                                    auto const& [attribute, filter, id] = values;
-                                    return id;
-                                });
-        std::vector<ID> invalid_ids(invalid_ids_view.begin(), invalid_ids_view.end());
+        std::vector<ID> invalid_ids;
+        for (auto const& [attribute, filter, id] : std::views::zip(attribute_span, filter_span, ids)) {
+            if (std::invoke(rule, attribute, filter)) {
+                invalid_ids.push_back(id);
+            }
+        }
         add_issue(issues, rule.code, component_name, attribute_name, std::move(invalid_ids));
     };
 

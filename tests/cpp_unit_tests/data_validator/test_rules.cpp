@@ -13,7 +13,6 @@
 #include <doctest/doctest.h>
 
 #include <array>
-#include <concepts>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -75,14 +74,13 @@ static_assert(rule_c<Enum<TestEnum>, TestEnum>);
 static_assert(rule_c<Enum<TestEnumWithNan>, TestEnumWithNan>);
 static_assert(rule_c<Unique, bool>);
 static_assert(!rule_c<NotBothZero, double>);
+
+static_assert(filtered_rule_c<FilteredValidId<int>, ID, int>);
+static_assert(!filtered_rule_c<FilteredValidId<int>, ID, double>);
+
 } // namespace
 } // namespace validation::rules
 } // namespace power_grid_model
-
-static_assert(
-    std::invocable<power_grid_model::validation::rules::FilteredValidId<int> const&, power_grid_model::ID, int const&>);
-static_assert(!std::invocable<power_grid_model::validation::rules::FilteredValidId<int> const&, power_grid_model::ID,
-                              double const&>);
 
 TEST_CASE("Validation rules") {
     using namespace power_grid_model;

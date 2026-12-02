@@ -52,6 +52,13 @@ concept rule_c = requires(RuleType const& rule, ValueType const& value) {
     { rule(value) } -> std::convertible_to<bool>;
 };
 
+template <class RuleType, class ValueType, class FilterType>
+concept filtered_rule_c = std::same_as<ValueType, FilterType> &&
+                          requires(RuleType const& rule, ValueType const& value, FilterType const& filter) {
+                              { RuleType::code } -> std::convertible_to<RuleCode>;
+                              { rule(value, filter) } -> std::convertible_to<bool>;
+                          };
+
 namespace detail {
 
 template <class View>
