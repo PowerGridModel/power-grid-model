@@ -410,7 +410,7 @@ void PGM_calculate_with_state(PGM_Handle* handle, PGM_PowerGridModel* model, PGM
         handle,
         [handle, model, opt, output_dataset, batch_dataset, requests, request_count, state_output] {
             if (get_calculation_type(safe_ptr_get(opt)) != CalculationType::power_flow) {
-                throw BadCalculationRequest{"Model state output is only available for power-flow calculations.\n"};
+                throw BadRequest{"Model state output is only available for power-flow calculations.\n"};
             }
             auto const* cpp_batch_dataset = safe_ptr_maybe_nullptr(cast_to_cpp(batch_dataset));
             Idx const n_scenarios = get_total_scenarios(cpp_batch_dataset);
