@@ -93,6 +93,10 @@ inline RuleDefinition make_unary_rule(std::string_view attribute, RuleType rule,
     auto const apply_to_component = [attribute, rule, condition](ValidationContext const& context, Issues& issues,
                                                                  auto const& component_span,
                                                                  std::string_view component_name) {
+        if (!detail::is_applicable(condition, context)) {
+            return;
+        }
+
         auto const attribute_span = meta_data::get_attribute_span(component_span, Attribute, attribute);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
         assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
@@ -103,9 +107,7 @@ inline RuleDefinition make_unary_rule(std::string_view attribute, RuleType rule,
             }
             return;
         }
-        if (detail::is_applicable(condition, context)) {
-            rules::apply(rule, attribute_span, ids, component_name, attribute, issues);
-        }
+        rules::apply(rule, attribute_span, ids, component_name, attribute, issues);
     };
 
     return detail::unary_rule_factory<InputComponentType, RuleType>(attribute, source, apply_to_component);
