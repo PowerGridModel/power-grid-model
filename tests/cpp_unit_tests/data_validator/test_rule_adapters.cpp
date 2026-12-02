@@ -151,20 +151,24 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     std::array<double, 2> const update_values{1.0, power_grid_model::nan};
 
     SUBCASE("maps one field to an issue") {
-        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+        auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_required);
 
         CHECK(rule.code == RuleCode::missing_value);
         REQUIRE(rule.fields.size() == 1);
         CHECK(rule.fields.front() == TestInput::value_name);
 
         auto const check_formats = [&](bool input_columnar, bool update_columnar) {
+            std::array<TestInput, 2> const mapping_input_rows{
+                {{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = power_grid_model::nan}}};
+            std::array<double, 2> const mapping_input_values{power_grid_model::nan, power_grid_model::nan};
             auto input = make_empty_dataset(false, "input");
             if (input_columnar) {
                 input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
                 input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
-                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, input_values.data());
+                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, mapping_input_values.data());
             } else {
-                input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+                input.add_buffer(TestComponent::name, mapping_input_rows.size(), mapping_input_rows.size(), nullptr,
+                                 mapping_input_rows.data());
             }
             auto update = make_empty_dataset(true, "update");
             if (update_columnar) {
@@ -176,6 +180,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
                                   update_rows.data());
             }
             ValidationContext context{.input = input, .update = update};
+            Issues id_issues;
+            check_input_ids(context, id_issues);
+            CHECK(id_issues.empty());
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, 0);
@@ -204,6 +211,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
             update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
             ValidationContext context{.input = input, .update = update};
+            Issues id_issues;
+            check_input_ids(context, id_issues);
+            CHECK(id_issues.empty());
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, 0);
@@ -219,7 +229,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     }
 
     SUBCASE("missing updates fall back to input values per scenario") {
-        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+        auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_required);
         std::array<Idx, 3> const indptr{0, 1, 2};
         std::array<TestUpdate, 2> const sparse_update_rows{{{.id = 41, .value = 1.0}, {.id = 42, .value = 2.0}}};
         std::array<ID, 2> const sparse_update_ids{41, 42};
@@ -244,6 +254,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
                                   sparse_update_rows.data());
             }
             ValidationContext context{.input = input, .update = update};
+            Issues id_issues;
+            check_input_ids(context, id_issues);
+            CHECK(id_issues.empty());
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, 0);
@@ -270,9 +283,12 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         update.add_buffer(TestComponent::name, -1, update_ids.size(), indptr.data(), nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
         ValidationContext context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(context, id_issues);
+        CHECK(id_issues.empty());
         std::vector<double> evaluated_values;
         auto const rule =
-            make_unary_rule<&TestInput::value>(TestInput::value_name, RecordingRule{evaluated_values, true});
+            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, RecordingRule{evaluated_values, true});
         Issues issues;
 
         rule.apply(TestComponent::name, context, issues, 0);
@@ -302,8 +318,11 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             }
             update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_values.data());
             ValidationContext context{.input = input, .update = update};
+            Issues id_issues;
+            check_input_ids(context, id_issues);
+            CHECK(id_issues.empty());
             Issues issues;
-            auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+            auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_required);
 
             rule.apply(TestComponent::name, context, issues, 0);
 
@@ -314,13 +333,8 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             auto without_ids = apply_rule(input_columnar, false);
             auto with_ids = apply_rule(input_columnar, true);
 
-            REQUIRE(without_ids.size() == 1);
-            CHECK(without_ids.front().ids == std::vector<ID>{42});
-            REQUIRE(with_ids.size() == 1);
-            CHECK(with_ids.front().component == without_ids.front().component);
-            CHECK(with_ids.front().field == without_ids.front().field);
-            CHECK(with_ids.front().rule == without_ids.front().rule);
-            CHECK(with_ids.front().ids == without_ids.front().ids);
+            CHECK(without_ids.empty());
+            CHECK(with_ids.empty());
         }
     }
 
@@ -335,8 +349,12 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, repeated_update_ids.data());
         update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, repeated_update_values.data());
         ValidationContext context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(context, id_issues);
+        CHECK(id_issues.empty());
         int calls{};
-        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, CountingRule{calls, true});
+        auto const rule =
+            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, CountingRule{calls, true});
         Issues issues;
 
         rule.apply(TestComponent::name, context, issues, 0);
