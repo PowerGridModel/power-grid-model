@@ -595,7 +595,7 @@ An example of usage of three-winding transformer is given in
 | `tap_min`       | `int8_t`                                                    | -                | position of tap changer at minimum voltage                                                                |                        &#10004;                         | &#10060; |                                                                        |
 | `tap_max`       | `int8_t`                                                    | -                | position of tap changer at maximum voltage                                                                |                        &#10004;                         | &#10060; |                                                                        |
 | `tap_nom`       | `int8_t`                                                    | -                | nominal position of tap changer                                                                           |                  &#10060; default `0`                   | &#10060; | `(tap_min <= tap_nom <= tap_max)` or `(tap_min >= tap_nom >= tap_max)` |
-| `tap_size`      | `double`                                                    | volt (V)         | size of each tap of the tap changer                                                                       |                        &#10004;                         | &#10060; |                                 `> 0`                                  |
+| `tap_size`      | `double`                                                    | volt (V)         | size of each tap of the tap changer                                                                       |                        &#10004;                         | &#10060; |                                 `>= 0`                                 |
 | `uk_12_min`     | `double`                                                    | -                | relative short circuit voltage at minimum tap, across side 1-2                                            |            &#10060; default same as `uk_12`             | &#10060; |          `>= pk_12_min / min(sn_1, sn_2)` and `> 0` and `< 1`          |
 | `uk_12_max`     | `double`                                                    | -                | relative short circuit voltage at maximum tap, across side 1-2                                            |            &#10060; default same as `uk_12`             | &#10060; |          `>= pk_12_max / min(sn_1, sn_2)` and `> 0` and `< 1`          |
 | `pk_12_min`     | `double`                                                    | watt (W)         | short circuit (copper) loss at minimum tap, across side 1-2                                               |            &#10060; default same as `pk_12`             | &#10060; |                                 `>= 0`                                 |
@@ -1316,8 +1316,8 @@ the regulated object remains specified by the load/generator input, while the re
 voltage magnitude at the node follows `u_ref`.
 
 ```{warning}
-Voltage regulation is supported only by the [Newton-Raphson power flow](./calculations.md#newton-raphson-power-flow)
-method.
+Voltage regulation is supported only by the
+[Newton-Raphson power flow](./calculations.md#power-flow-algorithms) method.
 ```
 
 ```{note}
