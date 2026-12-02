@@ -33,25 +33,25 @@ template <class StructType, class ValueType> struct trait_pointer_to_member<Valu
 // struct type, value type and offset. They must not depend on a pointer-to-member template argument: clang (22.1.3)
 // crashes when mangling such entities if the struct type comes from an imported module.
 template <class StructType, class ValueType, size_t offset> struct meta_attribute_functions {
-    static ValueType const& value_at(RawDataConstPtr ptr, Idx pos) {
+    static inline ValueType const& value_at(RawDataConstPtr ptr, Idx pos) {
         return *reinterpret_cast<ValueType const*>(
             reinterpret_cast<char const*>(static_cast<StructType const*>(ptr) + pos) + offset);
     }
-    static ValueType& value_at(RawDataPtr ptr, Idx pos) {
+    static inline ValueType& value_at(RawDataPtr ptr, Idx pos) {
         return *reinterpret_cast<ValueType*>(reinterpret_cast<char*>(static_cast<StructType*>(ptr) + pos) + offset);
     }
 
-    static bool check_nan(RawDataConstPtr buffer_ptr, Idx pos) { return is_nan(value_at(buffer_ptr, pos)); }
-    static bool check_all_nan(RawDataConstPtr buffer_ptr, Idx size) {
+    static inline bool check_nan(RawDataConstPtr buffer_ptr, Idx pos) { return is_nan(value_at(buffer_ptr, pos)); }
+    static inline bool check_all_nan(RawDataConstPtr buffer_ptr, Idx size) {
         return std::ranges::all_of(IdxRange{size}, [buffer_ptr](Idx i) { return is_nan(value_at(buffer_ptr, i)); });
     }
-    static void set_value(RawDataPtr buffer_ptr, RawDataConstPtr value_ptr, Idx pos) {
+    static inline void set_value(RawDataPtr buffer_ptr, RawDataConstPtr value_ptr, Idx pos) {
         value_at(buffer_ptr, pos) = *reinterpret_cast<ValueType const*>(value_ptr);
     }
-    static void get_value(RawDataConstPtr buffer_ptr, RawDataPtr value_ptr, Idx pos) {
+    static inline void get_value(RawDataConstPtr buffer_ptr, RawDataPtr value_ptr, Idx pos) {
         *reinterpret_cast<ValueType*>(value_ptr) = value_at(buffer_ptr, pos);
     }
-    static bool compare_value(RawDataConstPtr ptr_x, RawDataConstPtr ptr_y, [[maybe_unused]] double atol,
+    static inline bool compare_value(RawDataConstPtr ptr_x, RawDataConstPtr ptr_y, [[maybe_unused]] double atol,
                               [[maybe_unused]] double rtol, Idx pos) {
         ValueType const& x = value_at(ptr_x, pos);
         ValueType const& y = value_at(ptr_y, pos);

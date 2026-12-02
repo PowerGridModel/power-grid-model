@@ -121,7 +121,7 @@ struct YBusStructure {
     IdxVector lu_transpose_entry;
 
     // construct ybus structure
-    explicit YBusStructure(MathModelTopology const& topo) {
+    explicit inline YBusStructure(MathModelTopology const& topo) {
         Idx const n_bus = topo.n_bus();
         Idx const n_branch = topo.n_branch();
         auto const n_fill_in = static_cast<Idx>(topo.fill_in.size());
@@ -307,29 +307,29 @@ template <symmetry_tag sym> class YBus {
     // instance's solvers; they are re-established afterwards (see main_core::MathState). Moving transfers them.
     class ParameterChangeSubscribers {
       public:
-        ParameterChangeSubscribers() = default;
-        ParameterChangeSubscribers(ParameterChangeSubscribers const& /*other*/) {
+        inline ParameterChangeSubscribers() = default;
+        inline ParameterChangeSubscribers(ParameterChangeSubscribers const& /*other*/) {
             // Copy constructor drops the callbacks to avoid notifying solvers of another instance.
         }
-        ParameterChangeSubscribers(ParameterChangeSubscribers&& other) noexcept
+        inline ParameterChangeSubscribers(ParameterChangeSubscribers&& other) noexcept
             : callbacks_{std::move(other.callbacks_)} {}
-        ParameterChangeSubscribers& operator=(ParameterChangeSubscribers const& other) {
+        inline ParameterChangeSubscribers& operator=(ParameterChangeSubscribers const& other) {
             if (this != &other) {
                 // Copy assignment drops the callbacks to avoid notifying solvers of another instance.
             }
             callbacks_.clear();
             return *this;
         }
-        ParameterChangeSubscribers& operator=(ParameterChangeSubscribers&& other) noexcept {
+        inline ParameterChangeSubscribers& operator=(ParameterChangeSubscribers&& other) noexcept {
             if (this != &other) {
                 callbacks_ = std::move(other.callbacks_);
             }
             return *this;
         };
-        ~ParameterChangeSubscribers() { callbacks_.clear(); };
+        inline ~ParameterChangeSubscribers() { callbacks_.clear(); };
 
-        void add(ParamChangedCallback callback) { callbacks_.push_back(std::move(callback)); }
-        void notify(bool param_changed) const {
+        inline void add(ParamChangedCallback callback) { callbacks_.push_back(std::move(callback)); }
+        inline void notify(bool param_changed) const {
             for (auto const& callback : callbacks_) {
                 callback(param_changed);
             }
@@ -340,7 +340,7 @@ template <symmetry_tag sym> class YBus {
     };
 
   public:
-    YBus(MathModelTopology const& topo, MathModelParam<sym> param,
+    inline YBus(MathModelTopology const& topo, MathModelParam<sym> param,
          std::shared_ptr<YBusStructure const> const& y_bus_struct = {})
         : math_topology_{topo} {
         // use existing struct or make new struct
@@ -354,34 +354,34 @@ template <symmetry_tag sym> class YBus {
     }
 
     // getter
-    YBusStructure const& y_bus_structure() const {
+    inline YBusStructure const& y_bus_structure() const {
         assert(y_bus_struct_ != nullptr);
         return *y_bus_struct_;
     }
-    Idx size() const { return static_cast<Idx>(bus_entry().size()); }
-    Idx nnz() const { return row_indptr().back(); }
-    Idx nnz_lu() const { return row_indptr_lu().back(); }
-    IdxVector const& row_indptr() const { return y_bus_structure().row_indptr; }
-    IdxVector const& col_indices() const { return y_bus_structure().col_indices; }
-    IdxVector const& row_indptr_lu() const { return y_bus_structure().row_indptr_lu; }
-    IdxVector const& col_indices_lu() const { return y_bus_structure().col_indices_lu; }
-    IdxVector const& lu_transpose_entry() const { return y_bus_structure().lu_transpose_entry; }
-    std::vector<YBusElement> const& y_bus_element() const { return y_bus_structure().y_bus_element; }
-    IdxVector const& y_bus_entry_indptr() const { return y_bus_structure().y_bus_entry_indptr; }
-    constexpr MathModelTopology const& math_topology() const { return math_topology_.get(); }
-    constexpr MathModelParam<sym> const& math_model_param() const { return math_model_param_; }
+    inline Idx size() const { return static_cast<Idx>(bus_entry().size()); }
+    inline Idx nnz() const { return row_indptr().back(); }
+    inline Idx nnz_lu() const { return row_indptr_lu().back(); }
+    inline IdxVector const& row_indptr() const { return y_bus_structure().row_indptr; }
+    inline IdxVector const& col_indices() const { return y_bus_structure().col_indices; }
+    inline IdxVector const& row_indptr_lu() const { return y_bus_structure().row_indptr_lu; }
+    inline IdxVector const& col_indices_lu() const { return y_bus_structure().col_indices_lu; }
+    inline IdxVector const& lu_transpose_entry() const { return y_bus_structure().lu_transpose_entry; }
+    inline std::vector<YBusElement> const& y_bus_element() const { return y_bus_structure().y_bus_element; }
+    inline IdxVector const& y_bus_entry_indptr() const { return y_bus_structure().y_bus_entry_indptr; }
+    constexpr inline MathModelTopology const& math_topology() const { return math_topology_.get(); }
+    constexpr inline MathModelParam<sym> const& math_model_param() const { return math_model_param_; }
 
-    constexpr ComplexTensorVector<sym> const& admittance() const { return admittance_; }
-    IdxVector const& bus_entry() const { return y_bus_structure().bus_entry; }
-    IdxVector const& lu_diag() const { return y_bus_structure().diag_lu; }
-    IdxVector const& map_lu_y_bus() const { return y_bus_structure().map_lu_y_bus; }
+    constexpr inline ComplexTensorVector<sym> const& admittance() const { return admittance_; }
+    inline IdxVector const& bus_entry() const { return y_bus_structure().bus_entry; }
+    inline IdxVector const& lu_diag() const { return y_bus_structure().diag_lu; }
+    inline IdxVector const& map_lu_y_bus() const { return y_bus_structure().map_lu_y_bus; }
 
-    std::shared_ptr<YBusStructure const> shared_y_bus_structure() const {
+    inline std::shared_ptr<YBusStructure const> shared_y_bus_structure() const {
         assert(y_bus_struct_ != nullptr);
         return y_bus_struct_;
     }
 
-    void update_admittance(MathModelParam<sym> math_model_param) {
+    inline void update_admittance(MathModelParam<sym> math_model_param) {
         assert(y_bus_struct_ != nullptr);
 
         // overwrite the old cached parameters
@@ -400,7 +400,7 @@ template <symmetry_tag sym> class YBus {
      * @param math_model_param Shared pointer to the constant math_model parameters.
      * @param math_model_param_incrmt Shared pointer to the constant mathematical model parameters .
      */
-    void update_admittance_increment(MathModelParamIncrement<sym> const& math_model_param_incrmt) {
+    inline void update_admittance_increment(MathModelParamIncrement<sym> const& math_model_param_incrmt) {
         assert(y_bus_struct_ != nullptr);
 
         assert(std::ssize(math_model_param_incrmt.branch_param) ==
@@ -445,7 +445,7 @@ template <symmetry_tag sym> class YBus {
 
     template <non_owning_view_c Entries>
         requires std::same_as<std::ranges::range_value_t<Entries>, Idx>
-    void update_admittance_entries(Entries y_bus_entries) {
+    inline void update_admittance_entries(Entries y_bus_entries) {
         assert(std::ssize(admittance_) == nnz());
 
         auto const& y_bus_element = y_bus_struct_->y_bus_element;
@@ -478,7 +478,7 @@ template <symmetry_tag sym> class YBus {
         }
     }
 
-    void register_admittance_entries() {
+    inline void register_admittance_entries() {
         y_bus_entries_per_branch_ = std::vector<IdxVector>(std::size(math_model_param_.branch_param));
         y_bus_entries_per_shunt_ = std::vector<IdxVector>(std::size(math_model_param_.shunt_param));
 
@@ -500,7 +500,7 @@ template <symmetry_tag sym> class YBus {
         }
     }
 
-    IdxVector get_affected_admittance_entries(MathModelParamIncrement<sym> const& math_model_param_incrmt) const {
+    inline IdxVector get_affected_admittance_entries(MathModelParamIncrement<sym> const& math_model_param_incrmt) const {
         auto affected_by_branch =
             math_model_param_incrmt.branch_param_to_change |
             std::views::transform([this](Idx idx) -> IdxVector const& { return y_bus_entries_per_branch_[idx]; }) |
@@ -527,7 +527,7 @@ template <symmetry_tag sym> class YBus {
         return affected_entries;
     }
 
-    ComplexValue<sym> calculate_injection(ComplexValueVector<sym> const& u, Idx bus_number) const {
+    inline ComplexValue<sym> calculate_injection(ComplexValueVector<sym> const& u, Idx bus_number) const {
         Idx const begin = row_indptr()[bus_number];
         Idx const end = row_indptr()[bus_number + 1];
         ComplexValue<sym> const i_inj = std::transform_reduce(
@@ -536,7 +536,7 @@ template <symmetry_tag sym> class YBus {
         return conj(i_inj) * u[bus_number];
     }
 
-    ComplexValueVector<sym> calculate_injection(ComplexValueVector<sym> const& u) const {
+    inline ComplexValueVector<sym> calculate_injection(ComplexValueVector<sym> const& u) const {
         ComplexValueVector<sym> s(size());
         std::transform(IdxCount{0}, IdxCount{size()}, s.begin(),
                        [this, &u](Idx bus) { return calculate_injection(u, bus); });
@@ -546,7 +546,7 @@ template <symmetry_tag sym> class YBus {
     // calculate branch flow based on voltage
     template <typename T>
         requires std::same_as<T, BranchSolverOutput<sym>> || std::same_as<T, BranchShortCircuitSolverOutput<sym>>
-    std::vector<T> calculate_branch_flow(ComplexValueVector<sym> const& u) const {
+    inline std::vector<T> calculate_branch_flow(ComplexValueVector<sym> const& u) const {
         return std::views::zip(math_topology_.get().branch_bus_idx, math_model_param_.branch_param) |
                std::views::transform([&u](auto const& branch_idx_params) -> T {
                    auto const& [branch_idx, param] = branch_idx_params;
@@ -578,7 +578,7 @@ template <symmetry_tag sym> class YBus {
     template <typename SolverOutputType>
         requires std::same_as<SolverOutputType, ApplianceSolverOutput<sym>> ||
                  std::same_as<SolverOutputType, ApplianceShortCircuitSolverOutput<sym>>
-    std::vector<SolverOutputType> calculate_shunt_flow(ComplexValueVector<sym> const& u) const {
+    inline std::vector<SolverOutputType> calculate_shunt_flow(ComplexValueVector<sym> const& u) const {
         std::vector<SolverOutputType> shunt_flow(math_topology_.get().n_shunt());
         for (auto const [bus, shunts] : enumerated_zip_sequence(math_topology_.get().shunts_per_bus)) {
             for (Idx const shunt : shunts) {
@@ -602,7 +602,7 @@ template <symmetry_tag sym> class YBus {
     /// A Y-bus may be linked to more than one solver. The callbacks are not carried over when the Y-bus is copied, so
     /// they must be (re-)established after every copy (see main_core::MathState).
     /// @param callback the callback to invoke on a parameter change
-    void add_parameters_changed_callback(ParamChangedCallback callback) {
+    inline void add_parameters_changed_callback(ParamChangedCallback callback) {
         parameters_changed_callbacks_.add(std::move(callback));
     }
 
@@ -624,7 +624,7 @@ template <symmetry_tag sym> class YBus {
 
     ParameterChangeSubscribers parameters_changed_callbacks_;
 
-    void parameters_changed(bool param_changed) const { parameters_changed_callbacks_.notify(param_changed); }
+    inline void parameters_changed(bool param_changed) const { parameters_changed_callbacks_.notify(param_changed); }
 };
 
 } // namespace math_solver

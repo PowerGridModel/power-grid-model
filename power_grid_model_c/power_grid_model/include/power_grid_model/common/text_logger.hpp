@@ -32,22 +32,22 @@ class TextLogger : public Logger {
     FlushHandler flush_handler_;
 
   public:
-    TextLogger() = default;
-    TextLogger(FlushHandler flush_handler) : flush_handler_{std::move(flush_handler)} {}
+    inline TextLogger() = default;
+    inline TextLogger(FlushHandler flush_handler) : flush_handler_{std::move(flush_handler)} {}
 
-    TextLogger(TextLogger const&) = delete;
-    TextLogger(TextLogger&& other) noexcept
+    inline TextLogger(TextLogger const&) = delete;
+    inline TextLogger(TextLogger&& other) noexcept
         : data_(std::exchange(other.data_, {})), flush_handler_(std::exchange(other.flush_handler_, {})) {}
 
-    TextLogger& operator=(TextLogger const&) = delete;
-    TextLogger& operator=(TextLogger&& other) noexcept {
+    inline TextLogger& operator=(TextLogger const&) = delete;
+    inline TextLogger& operator=(TextLogger&& other) noexcept {
         if (this != &other) {
             data_ = std::exchange(other.data_, {});
             flush_handler_ = std::exchange(other.flush_handler_, {});
         }
         return *this;
     }
-    ~TextLogger() override {
+    inline ~TextLogger() override {
         // exception swallowing: we try to flush if possible. If not possible, clear data and ignore log
         try {
             // only flush if there is a handler and there are contents to flush
@@ -61,16 +61,16 @@ class TextLogger : public Logger {
         clear_content();
     };
 
-    void log(LogEvent tag) override { log_impl(tag, ""); }
-    void log(LogEvent tag, double value) override { log_impl(tag, std::to_string(value)); }
-    void log(LogEvent tag, Idx value) override { log_impl(tag, std::to_string(value)); }
-    void log(LogEvent tag, std::string_view message) override { log_impl(tag, message); }
-    [[nodiscard]] bool should_log(LogEvent /*tag*/) const override { return true; }
+    inline void log(LogEvent tag) override { log_impl(tag, ""); }
+    inline void log(LogEvent tag, double value) override { log_impl(tag, std::to_string(value)); }
+    inline void log(LogEvent tag, Idx value) override { log_impl(tag, std::to_string(value)); }
+    inline void log(LogEvent tag, std::string_view message) override { log_impl(tag, message); }
+    [[nodiscard]] inline bool should_log(LogEvent /*tag*/) const override { return true; }
 
     using Logger::log;
 
   private:
-    static auto timestamp() {
+    static inline auto timestamp() {
         using namespace std::chrono;
         const auto now = system_clock::now();
         const auto sec = floor<seconds>(now);
@@ -81,18 +81,18 @@ class TextLogger : public Logger {
         return std::format("{:%F %T}.{:03}Z", sec, ms);
     }
 
-    template <typename T> void log_impl(LogEvent tag, T&& value) {
+    template <typename T> inline void log_impl(LogEvent tag, T&& value) {
         data_ << std::format("[{}] Tag:{}: {}\n", timestamp(), std::to_underlying(tag), std::forward<T>(value));
     }
 
   public:
-    void clear_content() {
+    inline void clear_content() {
         data_.str(""); // clear content
         data_.clear(); // reset error flags
     }
-    std::string report() const { return data_.str(); }
-    std::string_view report_view() const { return data_.view(); }
-    void flush() {
+    inline std::string report() const { return data_.str(); }
+    inline std::string_view report_view() const { return data_.view(); }
+    inline void flush() {
         if (flush_handler_) {
             // exception swallowing: if the handler throws, we leave the logger in valid state and the caller handles it
             try {
@@ -106,7 +106,7 @@ class TextLogger : public Logger {
         clear_content(); // if no handler, discard log content
     }
 
-    TextLogger& merge_into(TextLogger& destination) const {
+    inline TextLogger& merge_into(TextLogger& destination) const {
         if (&destination == this) {
             return destination; // nothing to do
         }
@@ -119,13 +119,13 @@ class MultiThreadedTextLogger : public MultiThreadedLoggerImpl<TextLogger> {
   public:
     using MultiThreadedLoggerImpl<TextLogger>::MultiThreadedLoggerImpl;
 
-    std::string report() const { return get().report(); }
-    std::string_view report_view() const { return get().report_view(); }
-    void flush() { get().flush(); }
+    inline std::string report() const { return get().report(); }
+    inline std::string_view report_view() const { return get().report_view(); }
+    inline void flush() { get().flush(); }
 
   protected:
-    std::string snapshot_thread_unsafe_impl() const override { return get().report(); }
-    void clear_content_thread_unsafe_impl() override { get().clear_content(); }
+    inline std::string snapshot_thread_unsafe_impl() const override { return get().report(); }
+    inline void clear_content_thread_unsafe_impl() override { get().clear_content(); }
 };
 } // namespace common::logging
 

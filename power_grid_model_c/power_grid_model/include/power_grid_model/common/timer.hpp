@@ -30,15 +30,15 @@ class Timer {
     Stopwatch::time_point start_;
 
   public:
-    Timer() : log_{nullptr}, code_{LogEvent::unknown} {};
-    Timer(Logger& log, LogEvent code) : log_{&log}, code_{code}, start_{Stopwatch::now()} {}
+    inline Timer() : log_{nullptr}, code_{LogEvent::unknown} {};
+    inline Timer(Logger& log, LogEvent code) : log_{&log}, code_{code}, start_{Stopwatch::now()} {}
 
-    Timer(Timer const&) = delete;
-    Timer(Timer&& other) noexcept
+    inline Timer(Timer const&) = delete;
+    inline Timer(Timer&& other) noexcept
         : log_{std::exchange(other.log_, nullptr)}, code_{other.code_}, start_{other.start_} {}
-    Timer& operator=(Timer const&) = delete;
+    inline Timer& operator=(Timer const&) = delete;
 
-    Timer& operator=(Timer&& timer) noexcept {
+    inline Timer& operator=(Timer&& timer) noexcept {
         // Stop the current timer
         stop();
 
@@ -54,13 +54,13 @@ class Timer {
         return *this;
     }
 
-    ~Timer() {
+    inline ~Timer() {
         if (log_ != nullptr) {
             stop();
         }
     }
 
-    void stop() {
+    inline void stop() {
         if (log_ != nullptr) {
             auto const now = Stopwatch::now();
             auto const duration = Duration(now - start_);

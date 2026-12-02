@@ -34,9 +34,9 @@ class Source : public Appliance {
     using InputType = SourceInput;
     using UpdateType = SourceUpdate;
     static constexpr char const* name = "source";
-    ComponentType math_model_type() const final { return ComponentType::source; }
+    inline ComponentType math_model_type() const final { return ComponentType::source; }
 
-    explicit Source(SourceInput const& source_input, double u)
+    explicit inline Source(SourceInput const& source_input, double u)
         : Appliance{source_input, u},
           u_ref_{source_input.u_ref},
           u_ref_angle_{is_nan(source_input.u_ref_angle) ? 0.0 : source_input.u_ref_angle},
@@ -44,7 +44,7 @@ class Source : public Appliance {
           rx_ratio_{is_nan(source_input.rx_ratio) ? default_source_rx_ratio : source_input.rx_ratio},
           z01_ratio_{is_nan(source_input.z01_ratio) ? default_source_z01_ratio : source_input.z01_ratio} {}
 
-    template <symmetry_tag sym> SourceCalcParam math_param() const {
+    template <symmetry_tag sym> inline SourceCalcParam math_param() const {
         // calculate y1 y0 ref
         double const z_abs = base_power_3p / sk_;
         double const x1 = z_abs / sqrt(rx_ratio_ * rx_ratio_ + 1.0);
@@ -55,7 +55,7 @@ class Source : public Appliance {
     }
 
     // setter for u_ref
-    bool set_u_ref(double new_u_ref, double new_u_ref_angle) {
+    inline bool set_u_ref(double new_u_ref, double new_u_ref_angle) {
         bool changed = false;
         if (!is_nan(new_u_ref)) {
             u_ref_ = new_u_ref;
@@ -68,7 +68,7 @@ class Source : public Appliance {
         return changed;
     }
     // getter for u_ref for calc_param
-    DoubleComplex calc_param() const { return u_ref_ * std::exp(1.0i * u_ref_angle_); }
+    inline DoubleComplex calc_param() const { return u_ref_ * std::exp(1.0i * u_ref_angle_); }
     // This function receives the nominal voltage of the node and a min/max scaling enum
     // and returns the reference voltage based on the voltage scaling factor c.
     // the scaling factor is determined according to the IEC 60909 standard, which is shown in the table below:
@@ -77,7 +77,7 @@ class Source : public Appliance {
     // Unom > 1kV        |   1.10    |   1.00    |
     // NOTE: for low voltage there is a difference in c for systems with a voltage tolerance of 6% or 10%.
     // Here, a voltage tolerance of 10% is assumed.
-    DoubleComplex calc_param(std::pair<double, ShortCircuitVoltageScaling> const& data) const {
+    inline DoubleComplex calc_param(std::pair<double, ShortCircuitVoltageScaling> const& data) const {
         double const voltage_scaling_c = [&data] {
             if (data.second == ShortCircuitVoltageScaling::maximum) {
                 return 1.1;
@@ -91,7 +91,7 @@ class Source : public Appliance {
     }
 
     // update for source
-    UpdateChange update(SourceUpdate const& update_data) {
+    inline UpdateChange update(SourceUpdate const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         bool const topo_changed = set_status(update_data.status);
         set_u_ref(update_data.u_ref, update_data.u_ref_angle);
@@ -103,7 +103,7 @@ class Source : public Appliance {
         return {.topo = topo_changed, .param = param_changed_impedance || topo_changed};
     }
 
-    SourceUpdate inverse(SourceUpdate update_data) const {
+    inline SourceUpdate inverse(SourceUpdate update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         set_if_not_nan(update_data.status, status_to_int(this->status()));
@@ -116,7 +116,7 @@ class Source : public Appliance {
         return update_data;
     }
 
-    constexpr double u_ref() const { return u_ref_; }
+    constexpr inline double u_ref() const { return u_ref_; }
 
   private:
     double u_ref_;
@@ -126,7 +126,7 @@ class Source : public Appliance {
     double rx_ratio_;
     double z01_ratio_;
 
-    bool set_sk_rx_ratio_z01_ratio(double new_sk, double new_rx_ratio, double new_z01_ratio) {
+    inline bool set_sk_rx_ratio_z01_ratio(double new_sk, double new_rx_ratio, double new_z01_ratio) {
         bool changed = false;
         if (!is_nan(new_sk)) {
             sk_ = std::min(new_sk, ideal_source_sk);
@@ -143,7 +143,7 @@ class Source : public Appliance {
         return changed;
     }
 
-    double injection_direction() const final { return 1.0; }
+    inline double injection_direction() const final { return 1.0; }
 };
 
 } // namespace power_grid_model

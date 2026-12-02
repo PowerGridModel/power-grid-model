@@ -76,7 +76,7 @@ class Topology {
     // dfs visitor for global graph
     class GlobalDFSVisitor : public boost::dfs_visitor<> {
       public:
-        GlobalDFSVisitor(Idx math_group, std::vector<Idx2D>& node_coupling, std::vector<double>& phase_shift,
+        inline GlobalDFSVisitor(Idx math_group, std::vector<Idx2D>& node_coupling, std::vector<double>& phase_shift,
                          std::vector<Idx>& dfs_node, std::vector<GraphIdx>& predecessors,
                          std::vector<std::pair<GraphIdx, GraphIdx>>& back_edges)
             : math_group_{math_group},
@@ -88,7 +88,7 @@ class Topology {
 
         // accumulate phase shift
         // assign predecessor
-        void tree_edge(GlobalGraph::edge_descriptor e, GlobalGraph const& g) {
+        inline void tree_edge(GlobalGraph::edge_descriptor e, GlobalGraph const& g) {
             GraphIdx const source = boost::source(e, g);
             GraphIdx const target = boost::target(e, g);
             phase_shift_[target] = phase_shift_[source] + g[e].phase_shift;
@@ -101,7 +101,7 @@ class Topology {
         //    cross edge does not exist
 
         // back edge, judge if it forms a cycle
-        void back_edge(GlobalGraph::edge_descriptor e, GlobalGraph const& g) {
+        inline void back_edge(GlobalGraph::edge_descriptor e, GlobalGraph const& g) {
             GraphIdx const source = boost::source(e, g);
             GraphIdx const target = boost::target(e, g);
             // if this edge matches in the current tree as target->source
@@ -114,7 +114,7 @@ class Topology {
 
         // assign node to math group
         // append node to dfs list
-        void discover_vertex(GlobalGraph::vertex_descriptor u, GlobalGraph const& /* unused_value */) {
+        inline void discover_vertex(GlobalGraph::vertex_descriptor u, GlobalGraph const& /* unused_value */) {
             node_coupling_[u].group = math_group_;
             dfs_node_.push_back(static_cast<Idx>(u));
         }
@@ -132,7 +132,7 @@ class Topology {
     };
 
   public:
-    Topology(ReducedComponentTopology const& comp_topo, ComponentConnections const& comp_conn)
+    inline Topology(ReducedComponentTopology const& comp_topo, ComponentConnections const& comp_conn)
         : comp_topo_{comp_topo},
           comp_conn_{comp_conn},
           phase_shift_(comp_topo_.n_node_total(), 0.0),
@@ -142,7 +142,7 @@ class Topology {
           node_status_(comp_topo_.n_node_total(), not_processed) {}
 
     // build topology
-    std::pair<std::vector<std::shared_ptr<MathModelTopology const>>,
+    inline std::pair<std::vector<std::shared_ptr<MathModelTopology const>>,
               std::shared_ptr<TopologicalComponentToMathCoupling const>>
     build_topology() {
         reset_topology();
@@ -181,7 +181,7 @@ class Topology {
     std::vector<MathModelTopology> math_topology_;
     TopologicalComponentToMathCoupling comp_coup_;
 
-    void reset_topology() {
+    inline void reset_topology() {
         constexpr auto unknown_idx2d = Idx2D{.group = disconnected, .pos = disconnected};
         constexpr auto unknown_idx2d_branch3 =
             Idx2DBranch3{.group = disconnected, .pos = {disconnected, disconnected, disconnected}};
@@ -198,11 +198,11 @@ class Topology {
         comp_coup_.voltage_regulator.resize(comp_topo_.regulated_object_idx.size(), unknown_idx2d);
     }
 
-    template <functor_c F> static void for_all_vertices(GlobalGraph const& graph, F func) {
+    template <functor_c F> static inline void for_all_vertices(GlobalGraph const& graph, F func) {
         BGL_FORALL_VERTICES(v, graph, GlobalGraph) { func(v); }
     }
 
-    void build_sparse_graph() {
+    inline void build_sparse_graph() {
         std::vector<std::pair<GraphIdx, GraphIdx>> edges;
         std::vector<GlobalEdge> edge_props;
         // k as branch number for 2-way branch
@@ -245,7 +245,7 @@ class Topology {
         });
     }
 
-    void dfs_search() {
+    inline void dfs_search() {
         // m as math solver sequence number
         Idx math_solver_idx = 0;
         // loop all source as k
@@ -308,7 +308,7 @@ class Topology {
 
     // re-order dfs_node using minimum degree
     // return list of fill-ins when factorize the matrix
-    std::vector<BranchIdx> reorder_node(std::vector<Idx>& dfs_node,
+    inline std::vector<BranchIdx> reorder_node(std::vector<Idx>& dfs_node,
                                         std::vector<std::pair<GraphIdx, GraphIdx>> const& back_edges) {
         std::vector<BranchIdx> fill_in;
         // make a copy and clear current vector
@@ -376,7 +376,7 @@ class Topology {
         return fill_in;
     }
 
-    void couple_branch() {
+    inline void couple_branch() {
         auto const get_group_pos_if = []([[maybe_unused]] Idx math_group, IntS status, Idx2D const& math_idx) {
             if (status == 0) {
                 return disconnected;
@@ -473,8 +473,8 @@ class Topology {
     // proxy class to find the coupled object in math model in the coupling process to a single type object
     //    given a particular component index
     struct SingleTypeObjectFinder {
-        Idx size() const { return static_cast<Idx>(component_obj_idx.size()); }
-        Idx2D find_math_object(Idx component_i) const { return objects_coupling[component_obj_idx[component_i]]; }
+        inline Idx size() const { return static_cast<Idx>(component_obj_idx.size()); }
+        inline Idx2D find_math_object(Idx component_i) const { return objects_coupling[component_obj_idx[component_i]]; }
 
         std::span<Idx const> component_obj_idx;
         std::span<Idx2D const> objects_coupling;
@@ -484,8 +484,8 @@ class Topology {
     // they are all coupled to the from-side of some branches in math model
     // the key is to find relevant coupling, either via branch or branch3
     struct SensorBranchObjectFinder {
-        Idx size() const { return static_cast<Idx>(sensor_obj_idx.size()); }
-        Idx2D find_math_object(Idx component_i) const {
+        inline Idx size() const { return static_cast<Idx>(sensor_obj_idx.size()); }
+        inline Idx2D find_math_object(Idx component_i) const {
             Idx const obj_idx = sensor_obj_idx[component_i];
             switch (sensor_terminal_type[component_i]) {
                 using enum MeasuredTerminalType;
@@ -520,7 +520,7 @@ class Topology {
         requires std::invocable<std::remove_cvref_t<GetMathTopoComponent>, MathModelTopology&> &&
                  grouped_idx_vector_type<
                      std::remove_reference_t<std::invoke_result_t<GetMathTopoComponent, MathModelTopology&>>>
-    void couple_object_components(std::invocable<MathModelTopology const&> auto n_obj_fn,
+    inline void couple_object_components(std::invocable<MathModelTopology const&> auto n_obj_fn,
                                   GetMathTopoComponent get_component_topo, ObjectFinder object_finder,
                                   std::vector<Idx2D>& coupling, Predicate include = include_all) {
         auto const n_math_topologies(static_cast<Idx>(math_topology_.size()));
@@ -570,7 +570,7 @@ class Topology {
         }
     }
 
-    void couple_all_appliance() {
+    inline void couple_all_appliance() {
         // shunt
         couple_object_components([](MathModelTopology const& t) { return t.n_bus(); },
                                  [](MathModelTopology& math_topo) -> auto& { return math_topo.shunts_per_bus; },
@@ -603,7 +603,7 @@ class Topology {
                                  comp_coup_.source, [this](Idx i) { return comp_conn_.source_connected[i]; });
     }
 
-    void couple_voltage_regulators() {
+    inline void couple_voltage_regulators() {
         couple_object_components(
             [](MathModelTopology const& t) { return t.n_load_gen(); },
             [](MathModelTopology& math_topo) -> auto& { return math_topo.voltage_regulators_per_load_gen; },
@@ -612,7 +612,7 @@ class Topology {
             [this](Idx i) { return comp_topo_.regulated_object_type[i] == ComponentType::generic_load_gen; });
     }
 
-    void couple_sensors() {
+    inline void couple_sensors() {
         // voltage sensors
         couple_object_components(
             [](MathModelTopology const& t) { return t.n_bus(); },

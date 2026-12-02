@@ -25,8 +25,8 @@ struct BranchUpdate {
     IntS to_status{na_IntS};  // whether the branch is connected at each side
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 struct Branch3Update {
@@ -36,8 +36,8 @@ struct Branch3Update {
     IntS status_3{na_IntS};  // whether the branch is connected at each side
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 struct ApplianceUpdate {
@@ -45,8 +45,8 @@ struct ApplianceUpdate {
     IntS status{na_IntS};  // whether the appliance is connected
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 struct TransformerUpdate {
@@ -56,12 +56,12 @@ struct TransformerUpdate {
     IntS tap_pos{na_IntS};  // tap changer parameters
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to BranchUpdate
-    operator BranchUpdate&() { return reinterpret_cast<BranchUpdate&>(*this); }
-    operator BranchUpdate const&() const { return reinterpret_cast<BranchUpdate const&>(*this); }
+    inline operator BranchUpdate&() { return reinterpret_cast<BranchUpdate&>(*this); }
+    inline operator BranchUpdate const&() const { return reinterpret_cast<BranchUpdate const&>(*this); }
 };
 
 struct ThreeWindingTransformerUpdate {
@@ -72,12 +72,12 @@ struct ThreeWindingTransformerUpdate {
     IntS tap_pos{na_IntS};  // tap changer parameters
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to Branch3Update
-    operator Branch3Update&() { return reinterpret_cast<Branch3Update&>(*this); }
-    operator Branch3Update const&() const { return reinterpret_cast<Branch3Update const&>(*this); }
+    inline operator Branch3Update&() { return reinterpret_cast<Branch3Update&>(*this); }
+    inline operator Branch3Update const&() const { return reinterpret_cast<Branch3Update const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -90,12 +90,12 @@ struct LoadGenUpdate {
     RealValue<sym> q_specified{nan};  // specified active/reactive power
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to ApplianceUpdate
-    operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
-    operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
+    inline operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
+    inline operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
 };
 
 using SymLoadGenUpdate = LoadGenUpdate<symmetric_t>;
@@ -111,12 +111,12 @@ struct SourceUpdate {
     double z01_ratio{nan};  // short circuit capacity
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to ApplianceUpdate
-    operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
-    operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
+    inline operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
+    inline operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
 };
 
 struct ShuntUpdate {
@@ -128,12 +128,12 @@ struct ShuntUpdate {
     double b0{nan};  // zero sequence admittance
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to ApplianceUpdate
-    operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
-    operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
+    inline operator ApplianceUpdate&() { return reinterpret_cast<ApplianceUpdate&>(*this); }
+    inline operator ApplianceUpdate const&() const { return reinterpret_cast<ApplianceUpdate const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -146,8 +146,8 @@ struct VoltageSensorUpdate {
     RealValue<sym> u_angle_measured{nan};  // measured voltage magnitude and angle
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 using SymVoltageSensorUpdate = VoltageSensorUpdate<symmetric_t>;
@@ -165,8 +165,8 @@ struct PowerSensorUpdate {
     RealValue<sym> q_sigma{nan};  // sigma of error margin of active/reactive power measurement
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 using SymPowerSensorUpdate = PowerSensorUpdate<symmetric_t>;
@@ -182,8 +182,8 @@ struct FaultUpdate {
     double x_f{nan};  // short circuit impedance
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 struct RegulatorUpdate {
@@ -191,8 +191,8 @@ struct RegulatorUpdate {
     IntS status{na_IntS};  // regulator enables
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 struct TransformerTapRegulatorUpdate {
@@ -204,12 +204,12 @@ struct TransformerTapRegulatorUpdate {
     double line_drop_compensation_x{nan};  // line drop compensation reactance
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to RegulatorUpdate
-    operator RegulatorUpdate&() { return reinterpret_cast<RegulatorUpdate&>(*this); }
-    operator RegulatorUpdate const&() const { return reinterpret_cast<RegulatorUpdate const&>(*this); }
+    inline operator RegulatorUpdate&() { return reinterpret_cast<RegulatorUpdate&>(*this); }
+    inline operator RegulatorUpdate const&() const { return reinterpret_cast<RegulatorUpdate const&>(*this); }
 };
 
 struct VoltageRegulatorUpdate {
@@ -220,12 +220,12 @@ struct VoltageRegulatorUpdate {
     double q_max{nan};  // reactive power limits
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 
     // implicit conversions to RegulatorUpdate
-    operator RegulatorUpdate&() { return reinterpret_cast<RegulatorUpdate&>(*this); }
-    operator RegulatorUpdate const&() const { return reinterpret_cast<RegulatorUpdate const&>(*this); }
+    inline operator RegulatorUpdate&() { return reinterpret_cast<RegulatorUpdate&>(*this); }
+    inline operator RegulatorUpdate const&() const { return reinterpret_cast<RegulatorUpdate const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -239,8 +239,8 @@ struct CurrentSensorUpdate {
     RealValue<sym> i_angle_measured{nan};  // measured current and current angle
 
     // implicit conversions to BaseUpdate
-    operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
-    operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
+    inline operator BaseUpdate&() { return reinterpret_cast<BaseUpdate&>(*this); }
+    inline operator BaseUpdate const&() const { return reinterpret_cast<BaseUpdate const&>(*this); }
 };
 
 using SymCurrentSensorUpdate = CurrentSensorUpdate<symmetric_t>;

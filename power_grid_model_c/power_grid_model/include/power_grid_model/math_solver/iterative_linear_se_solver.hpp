@@ -49,11 +49,11 @@ template <symmetry_tag sym> struct ILSEUnknown : public Block<DoubleComplex, sym
     using Block<DoubleComplex, sym, false, 2>::Block;
     using Block<DoubleComplex, sym, false, 2>::operator=;
 
-    GetterType<0, 0> u() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> phi() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> u() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> phi() { return this->template get_val<1, 0>(); }
 
-    GetterType<0, 0> eta() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> tau() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> eta() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> tau() { return this->template get_val<1, 0>(); }
 };
 
 // block class for the right hand side in state estimation equation
@@ -72,10 +72,10 @@ template <symmetry_tag sym> class ILSEGainBlock : public Block<DoubleComplex, sy
     using Block<DoubleComplex, sym, true, 2>::Block;
     using Block<DoubleComplex, sym, true, 2>::operator=;
 
-    GetterType<0, 0> g() { return this->template get_val<0, 0>(); }
-    GetterType<0, 1> qh() { return this->template get_val<0, 1>(); }
-    GetterType<1, 0> q() { return this->template get_val<1, 0>(); }
-    GetterType<1, 1> r() { return this->template get_val<1, 1>(); }
+    inline GetterType<0, 0> g() { return this->template get_val<0, 0>(); }
+    inline GetterType<0, 1> qh() { return this->template get_val<0, 1>(); }
+    inline GetterType<1, 0> q() { return this->template get_val<1, 0>(); }
+    inline GetterType<1, 1> r() { return this->template get_val<1, 1>(); }
 };
 
 template <symmetry_tag sym_type> class IterativeLinearSESolver {
@@ -92,7 +92,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
     static constexpr Idx bsr_block_size_ = is_symmetric_v<sym> ? 2 : 6;
 
   public:
-    IterativeLinearSESolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline IterativeLinearSESolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : n_bus_{y_bus.size()},
           math_topo_{topo},
           data_gain_(y_bus.nnz_lu()),
@@ -100,7 +100,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()},
           perm_(y_bus.size()) {}
 
-    SolverOutput<sym> run_state_estimation(YBus<sym> const& y_bus, StateEstimationInput<sym> const& input,
+    inline SolverOutput<sym> run_state_estimation(YBus<sym> const& y_bus, StateEstimationInput<sym> const& input,
                                            double err_tol, Idx max_iter, Logger& log) {
         // prepare
         Timer main_timer;
@@ -183,11 +183,11 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
     SparseLUSolver<ILSEGainBlock<sym>, ILSERhs<sym>, ILSEUnknown<sym>> sparse_solver_;
     SparseLUSolver<ILSEGainBlock<sym>, ILSERhs<sym>, ILSEUnknown<sym>>::BlockPermArray perm_;
 
-    static auto diagonal_inverse(RealValue<sym> const& value) {
+    static inline auto diagonal_inverse(RealValue<sym> const& value) {
         return ComplexDiagonalTensor<sym>{static_cast<ComplexValue<sym>>(RealValue<sym>{1.0} / value)};
     }
 
-    void prepare_matrix(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_value) {
+    inline void prepare_matrix(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_value) {
         MathModelParam<sym> const& param = y_bus.math_model_param();
         IdxVector const& row_indptr = y_bus.row_indptr_lu();
         IdxVector const& col_indices = y_bus.col_indices_lu();
@@ -295,7 +295,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
         }
     }
 
-    void prepare_rhs(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_value,
+    inline void prepare_rhs(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_value,
                      ComplexValueVector<sym> const& current_u) {
         MathModelParam<sym> const& param = y_bus.math_model_param();
         std::vector<BranchIdx> const branch_bus_idx = y_bus.math_topology().branch_bus_idx;
@@ -369,7 +369,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
         }
     }
 
-    double iterate_unknown(ComplexValueVector<sym>& u, bool has_angle) {
+    inline double iterate_unknown(ComplexValueVector<sym>& u, bool has_angle) {
         double max_dev = 0.0;
         // phase shift anti offset of slack bus, phase a
         // if no angle measurement is present
@@ -400,7 +400,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
         return max_dev;
     }
 
-    auto linearize_measurements(ComplexValueVector<sym> const& current_u,
+    inline auto linearize_measurements(ComplexValueVector<sym> const& current_u,
                                 MeasuredValues<sym> const& measured_values) const {
         return measured_values.combine_voltage_iteration_with_measurements(current_u);
     }
@@ -410,7 +410,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
     // - voltages are ~1pu
     // - power sensor variances are often an approximation dominated by heuristics in the first place
     // See also https://github.com/PowerGridModel/power-grid-model/pull/951#issuecomment-2805154436
-    IndependentComplexRandVar<sym>
+    inline IndependentComplexRandVar<sym>
     power_to_global_current_measurement(PowerSensorCalcParam<sym> const& power_measurement,
                                         ComplexValue<sym> const& voltage) const {
         auto measurement = static_cast<IndependentComplexRandVar<sym>>(power_measurement);
@@ -424,14 +424,14 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
     // - voltages are ~1pu
     // - power sensor variances are often an approximation dominated by heuristics in the first place
     // See also https://github.com/PowerGridModel/power-grid-model/pull/951#issuecomment-2805154436
-    IndependentComplexRandVar<sym>
+    inline IndependentComplexRandVar<sym>
     power_to_global_current_measurement(PowerSensorCalcParam<sym> const& power_measurement) const {
         auto measurement = static_cast<IndependentComplexRandVar<sym>>(power_measurement);
         measurement.value = ComplexValue<sym>{nan};
         return measurement;
     }
 
-    IndependentComplexRandVar<sym>
+    inline IndependentComplexRandVar<sym>
     current_to_global_current_measurement(CurrentSensorCalcParam<sym> const& current_measurement,
                                           ComplexValue<sym> const& voltage) const {
         using statistics::scale;
@@ -450,7 +450,7 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
     }
 
     // Overload when the voltage is not present: the value can't be determined, but the variance assumption still holds.
-    IndependentComplexRandVar<sym>
+    inline IndependentComplexRandVar<sym>
     current_to_global_current_measurement(CurrentSensorCalcParam<sym> const& current_measurement) const {
         auto measurement = static_cast<IndependentComplexRandVar<sym>>(current_measurement.measurement);
         measurement.value = ComplexValue<sym>{nan};

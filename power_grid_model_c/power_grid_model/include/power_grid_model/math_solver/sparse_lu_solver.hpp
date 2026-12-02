@@ -89,7 +89,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     // put permutation in block_perm in place
     // put pivot perturbation in has_pivot_perturbation in place
     template <class Derived>
-    static void factorize_block_in_place(Eigen::MatrixBase<Derived>& matrix, BlockPerm& block_perm,
+    static inline void factorize_block_in_place(Eigen::MatrixBase<Derived>& matrix, BlockPerm& block_perm,
                                          double perturb_threshold, bool use_pivot_perturbation,
                                          bool& has_pivot_perturbation)
         requires(std::same_as<typename Derived::Scalar, Scalar> && rk2_tensor<Derived> &&
@@ -174,7 +174,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     // The lower factor has an implicit unit diagonal; the upper factor has an explicit diagonal.
     // Forward substituion is left-lower solve. Backward substitution is left-upper solve.
     template <TriangularSolveSide side, TriangularFactor factor, class LUDerived, class RHSDerived>
-    static void triangular_solve_inplace(Eigen::MatrixBase<LUDerived> const& lu_matrix, RHSDerived& rhs)
+    static inline void triangular_solve_inplace(Eigen::MatrixBase<LUDerived> const& lu_matrix, RHSDerived& rhs)
         requires(std::same_as<typename LUDerived::Scalar, Scalar> &&
                  std::same_as<typename RHSDerived::Scalar, Scalar> && rk2_tensor<LUDerived> &&
                  (LUDerived::RowsAtCompileTime == size) && (LUDerived::ColsAtCompileTime == size) &&
@@ -209,7 +209,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     // compute the inverse of the factorized L * U * X = I
     // returns X = (L * U)^-1 = (P * A * Q)^-1
     template <class Derived>
-    static Matrix inverse_factorized_block(Eigen::MatrixBase<Derived> const& lu_matrix)
+    static inline Matrix inverse_factorized_block(Eigen::MatrixBase<Derived> const& lu_matrix)
         requires(std::same_as<typename Derived::Scalar, Scalar> && rk2_tensor<Derived> &&
                  (Derived::RowsAtCompileTime == size) && (Derived::ColsAtCompileTime == size))
     {
@@ -220,7 +220,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     }
 
     template <class Derived>
-    static Matrix dense_inverse(Eigen::MatrixBase<Derived> const& lu_matrix, BlockPerm const& block_perm)
+    static inline Matrix dense_inverse(Eigen::MatrixBase<Derived> const& lu_matrix, BlockPerm const& block_perm)
         requires(std::same_as<typename Derived::Scalar, Scalar> && rk2_tensor<Derived> &&
                  (Derived::RowsAtCompileTime == size) && (Derived::ColsAtCompileTime == size))
     {
@@ -291,7 +291,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     using BlockPermArray = entry_trait::BlockPermArray;
     static constexpr Idx max_iterative_refinement = 5;
 
-    SparseLUSolver(std::span<Idx const> row_indptr,  // indptr including fill-ins
+    inline SparseLUSolver(std::span<Idx const> row_indptr,  // indptr including fill-ins
                    std::span<Idx const> col_indices, // indices including fill-ins
                    std::span<Idx const> diag_lu)
         : size_{static_cast<Idx>(row_indptr.size()) - 1},
@@ -301,7 +301,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
           diag_lu_{diag_lu} {}
 
     // solve with new matrix data, need to factorize first
-    void
+    inline void
     prefactorize_and_solve(std::vector<Tensor>& data,        // matrix data, factorize in-place
                            BlockPermArray& block_perm_array, // pre-allocated permutation array, will be overwritten
                            std::vector<RHSVector> const& rhs, std::vector<XVector>& x,
@@ -312,7 +312,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     }
 
     // solve with existing pre-factorization
-    void
+    inline void
     solve_with_prefactorized_matrix(std::vector<Tensor> const& data,        // pre-factorized data, const ref
                                     BlockPermArray const& block_perm_array, // pre-calculated permutation, const ref
                                     std::vector<RHSVector> const& rhs, std::vector<XVector>& x) {
@@ -326,7 +326,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     // Compute Takahashi dependency blocks over the solver's stored sparse pattern
     // row_indptr_/col_indices_. This pattern includes fill-ins and can be larger
     // than the downstream target pattern, e.g. the original y_bus pattern.
-    void inplace_selective_inverse_with_prefactorized_matrix(
+    inline void inplace_selective_inverse_with_prefactorized_matrix(
         std::vector<Tensor>& data, // pre-factorized data, will be in-place modified to store selective inverse
         BlockPermArray const& block_perm_array // pre-calculated permutation, const ref
     ) const {
@@ -349,7 +349,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     // diagonals of U have values
     // fill-ins should be pre-allocated with zero
     // block permutation array should be pre-allocated
-    void prefactorize(std::vector<Tensor>& data, BlockPermArray& block_perm_array,
+    inline void prefactorize(std::vector<Tensor>& data, BlockPermArray& block_perm_array,
                       bool use_pivot_perturbation = false) {
         reset_matrix_cache();
         if (use_pivot_perturbation) {
@@ -517,7 +517,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     std::optional<std::vector<RHSVector>> residual_;
     std::optional<std::vector<RHSVector>> rhs_;
 
-    void solve_with_refinement(std::vector<Tensor> const& data,        // pre-factorized data, const ref
+    inline void solve_with_refinement(std::vector<Tensor> const& data,        // pre-factorized data, const ref
                                BlockPermArray const& block_perm_array, // pre-calculated permutation, const ref
                                std::vector<RHSVector> const& rhs, std::vector<XVector>& x) {
         // initialize refinement
@@ -543,13 +543,13 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         reset_refinement_cache();
     }
 
-    void reset_refinement_cache() {
+    inline void reset_refinement_cache() {
         dx_.reset();
         residual_.reset();
         rhs_.reset();
     }
 
-    void initialize_refinement(std::vector<RHSVector> const& rhs, std::vector<XVector>& x) {
+    inline void initialize_refinement(std::vector<RHSVector> const& rhs, std::vector<XVector>& x) {
         // save a copy of rhs
         rhs_ = rhs;
         // initialize x to zero
@@ -568,7 +568,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         dx_ = x;
     }
 
-    void calculate_residual(std::vector<XVector> const& x) {
+    inline void calculate_residual(std::vector<XVector> const& x) {
         auto const& original_matrix = original_matrix_.value();
         auto const& rhs = rhs_.value();
         auto& residual = residual_.value();
@@ -583,7 +583,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         }
     }
 
-    double iterate_and_backward_error(std::vector<XVector>& x) {
+    inline double iterate_and_backward_error(std::vector<XVector>& x) {
         auto const& original_matrix = original_matrix_.value();
         auto const& rhs = rhs_.value();
         auto const& residual = residual_.value();
@@ -627,7 +627,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         return max_berr;
     }
 
-    void initialize_pivot_perturbation(std::vector<Tensor> const& data) {
+    inline void initialize_pivot_perturbation(std::vector<Tensor> const& data) {
         // save a copy of original matrix
         original_matrix_ = data;
         // calculate the block-wise non-diagonal infinite norm of the matrix
@@ -654,13 +654,13 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         }
     }
 
-    void reset_matrix_cache() {
+    inline void reset_matrix_cache() {
         has_pivot_perturbation_ = false;
         matrix_norm_ = 0.0;
         original_matrix_.reset();
     }
 
-    void inplace_selective_inverse_block_matrix(std::vector<Tensor>& data, BlockPermArray const& block_perm_array) const
+    inline void inplace_selective_inverse_block_matrix(std::vector<Tensor>& data, BlockPermArray const& block_perm_array) const
         requires is_block
     {
         // First compute Z = (P * A * Q)^-1 = U^-1 * L^-1.
@@ -679,7 +679,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
 
     // Update selected inverse blocks for pivot p: column below p, row right of p, and diagonal.
     // Trailing Z_ij blocks with i,j > p are already available from the reverse pivot sweep.
-    void update_selective_inverse_pivot_row_and_column(std::vector<Tensor>& data, Idx pivot_row_col) const
+    inline void update_selective_inverse_pivot_row_and_column(std::vector<Tensor>& data, Idx pivot_row_col) const
         requires is_block
     {
         Idx const pivot_idx = diag_lu_[pivot_row_col];
@@ -737,7 +737,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
 
     // Find the data index of entry (row, col), which must exist in the filled LU pattern. Optional bounds restrict
     // the search to a caller-known subrange and default to the whole row.
-    Idx find_entry(Idx row, Idx col, std::optional<Idx> search_begin = std::nullopt,
+    inline Idx find_entry(Idx row, Idx col, std::optional<Idx> search_begin = std::nullopt,
                    std::optional<Idx> search_end = std::nullopt) const {
         Idx const begin_idx = search_begin.value_or(row_indptr_[row]);
         Idx const end_idx = search_end.value_or(row_indptr_[row + 1]);
@@ -754,7 +754,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
     }
 
     // Compute U_pivot^-1 * block, with U stored in the upper triangle of the packed pivot block.
-    static Tensor multiply_inverse_upper_left(Tensor const& pivot, Tensor block)
+    static inline Tensor multiply_inverse_upper_left(Tensor const& pivot, Tensor block)
         requires is_block
     {
         LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::upper>(pivot.matrix(),
@@ -764,7 +764,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
 
     // Compute block * L_pivot^-1, with L stored in the lower triangle and implicit unit diagonal.
 
-    static Tensor multiply_inverse_unit_lower_right(Tensor const& pivot, Tensor block)
+    static inline Tensor multiply_inverse_unit_lower_right(Tensor const& pivot, Tensor block)
         requires is_block
     {
         LUFactor::template triangular_solve_inplace<TriangularSolveSide::right, TriangularFactor::lower>(pivot.matrix(),
@@ -772,7 +772,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         return block;
     }
 
-    void solve_once(std::vector<Tensor> const& data,        // pre-factorized data, const ref
+    inline void solve_once(std::vector<Tensor> const& data,        // pre-factorized data, const ref
                     BlockPermArray const& block_perm_array, // pre-calculated permutation, const ref
                     std::vector<RHSVector> const& rhs, std::vector<XVector>& x) const {
         // local reference

@@ -43,7 +43,7 @@ class Edge : public Base {
 
     static constexpr char const* name = "edge"; // possibly redundant
 
-    explicit Edge(BranchInput const& edge_input)
+    explicit inline Edge(BranchInput const& edge_input)
         : Base{edge_input},
           from_node_{edge_input.from_node},
           to_node_{edge_input.to_node},
@@ -51,9 +51,9 @@ class Edge : public Base {
           to_status_{static_cast<bool>(edge_input.to_status)} {}
 
     // getter
-    constexpr ID from_node() const { return from_node_; }
-    constexpr ID to_node() const { return to_node_; }
-    constexpr ID node(BranchSide side) const {
+    constexpr inline ID from_node() const { return from_node_; }
+    constexpr inline ID to_node() const { return to_node_; }
+    constexpr inline ID node(BranchSide side) const {
         switch (side) {
         case BranchSide::from:
             return from_node();
@@ -63,10 +63,10 @@ class Edge : public Base {
             throw MissingCaseForEnumError{"node(BranchSide)", side};
         }
     }
-    constexpr bool from_status() const { return from_status_; }
-    constexpr bool to_status() const { return to_status_; }
-    constexpr bool edge_status() const { return from_status() && to_status(); }
-    constexpr bool status(BranchSide side) const {
+    constexpr inline bool from_status() const { return from_status_; }
+    constexpr inline bool to_status() const { return to_status_; }
+    constexpr inline bool edge_status() const { return from_status() && to_status(); }
+    constexpr inline bool status(BranchSide side) const {
         switch (side) {
         case BranchSide::from:
             return from_status();
@@ -76,7 +76,7 @@ class Edge : public Base {
             throw MissingCaseForEnumError{"status(BranchSide)", side};
         }
     }
-    template <symmetry_tag sym> BranchCalcParam<sym> calc_param(bool is_connected_to_source = true) const {
+    template <symmetry_tag sym> inline BranchCalcParam<sym> calc_param(bool is_connected_to_source = true) const {
         // TODO(mgovers): cleanup v2: move to Branch
         if (!energized(is_connected_to_source)) {
             return BranchCalcParam<sym>{};
@@ -89,7 +89,7 @@ class Edge : public Base {
     }
 
     // virtual getter
-    bool energized(bool is_connected_to_source) const final {
+    inline bool energized(bool is_connected_to_source) const final {
         return is_connected_to_source && (from_status_ || to_status_);
     }
     virtual double base_i_from() const = 0;
@@ -97,7 +97,7 @@ class Edge : public Base {
     virtual double loading(double max_s, double max_i) const = 0;
     virtual double phase_shift() const = 0; // shift theta_from - theta_to
 
-    template <symmetry_tag sym> BranchOutput<sym> get_output(BranchSolverOutput<sym> const& edge_solver_output) const {
+    template <symmetry_tag sym> inline BranchOutput<sym> get_output(BranchSolverOutput<sym> const& edge_solver_output) const {
         // result object
         BranchOutput<sym> output{};
         static_cast<BaseOutput&>(output) = base_output(true);
@@ -116,16 +116,16 @@ class Edge : public Base {
         return output;
     }
 
-    BranchShortCircuitOutput get_sc_output(ComplexValue<symmetric_t> const& i_f,
+    inline BranchShortCircuitOutput get_sc_output(ComplexValue<symmetric_t> const& i_f,
                                            ComplexValue<symmetric_t> const& i_t) const {
         return get_sc_output(BranchShortCircuitSolverOutput<symmetric_t>{.i_f = i_f, .i_t = i_t});
     }
-    BranchShortCircuitOutput get_sc_output(ComplexValue<asymmetric_t> const& i_f,
+    inline BranchShortCircuitOutput get_sc_output(ComplexValue<asymmetric_t> const& i_f,
                                            ComplexValue<asymmetric_t> const& i_t) const {
         return get_sc_output(BranchShortCircuitSolverOutput<asymmetric_t>{.i_f = i_f, .i_t = i_t});
     }
 
-    BranchShortCircuitOutput
+    inline BranchShortCircuitOutput
     get_sc_output(BranchShortCircuitSolverOutput<asymmetric_t> const& edge_solver_output) const {
         BranchShortCircuitOutput output{};
         static_cast<BaseOutput&>(output) = base_output(true);
@@ -137,14 +137,14 @@ class Edge : public Base {
         return output;
     }
 
-    BranchShortCircuitOutput
+    inline BranchShortCircuitOutput
     get_sc_output(BranchShortCircuitSolverOutput<symmetric_t> const& edge_solver_output) const {
         return get_sc_output(
             BranchShortCircuitSolverOutput<asymmetric_t>{.i_f = ComplexValue<asymmetric_t>{edge_solver_output.i_f},
                                                          .i_t = ComplexValue<asymmetric_t>{edge_solver_output.i_t}});
     }
 
-    template <symmetry_tag sym> BranchOutput<sym> get_null_output() const {
+    template <symmetry_tag sym> inline BranchOutput<sym> get_null_output() const {
         BranchOutput<sym> output{.loading = {},
                                  .p_from = {},
                                  .q_from = {},
@@ -158,14 +158,14 @@ class Edge : public Base {
         return output;
     }
 
-    BranchShortCircuitOutput get_null_sc_output() const {
+    inline BranchShortCircuitOutput get_null_sc_output() const {
         BranchShortCircuitOutput output{.i_from = {}, .i_from_angle = {}, .i_to = {}, .i_to_angle = {}};
         static_cast<BaseOutput&>(output) = base_output(false);
         return output;
     }
 
     // setter
-    bool set_status(IntS new_from_status, IntS new_to_status) {
+    inline bool set_status(IntS new_from_status, IntS new_to_status) {
         bool changed = false;
         changed = update_bool(new_from_status, from_status_) || changed;
         changed = update_bool(new_to_status, to_status_) || changed;
@@ -173,14 +173,14 @@ class Edge : public Base {
     }
 
     // default update for edge, will be hidden for transformer
-    UpdateChange update(BranchUpdate const& update_data) {
+    inline UpdateChange update(BranchUpdate const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         bool const changed = set_status(update_data.from_status, update_data.to_status);
         // change edge connection will change both topo and param
         return {.topo = changed, .param = changed};
     }
 
-    auto inverse(std::convertible_to<BranchUpdate> auto update_data) const {
+    inline auto inverse(std::convertible_to<BranchUpdate> auto update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         set_if_not_nan(update_data.from_status, status_to_int(from_status_));
@@ -191,7 +191,7 @@ class Edge : public Base {
 
   protected:
     // calculate edge param based on symmetric component
-    BranchCalcParam<symmetric_t>
+    inline BranchCalcParam<symmetric_t>
     calc_param_y_sym(DoubleComplex const& y_series, // y_series must be converted to the "to" side of the edge
                      DoubleComplex const& y_shunt,  // y_shunt must be converted to the "to" side of the edge
                      DoubleComplex const& tap_ratio) const {
@@ -224,7 +224,7 @@ class Edge : public Base {
         return param;
     }
     // calculate edge param for asymmetric
-    BranchCalcParam<asymmetric_t> calc_param_y_asym(DoubleComplex const& y1_series, DoubleComplex const& y1_shunt,
+    inline BranchCalcParam<asymmetric_t> calc_param_y_asym(DoubleComplex const& y1_series, DoubleComplex const& y1_shunt,
                                                     DoubleComplex const& y0_series, DoubleComplex const& y0_shunt,
                                                     DoubleComplex const& tap_ratio) const {
         BranchCalcParam<symmetric_t> const param1 = calc_param_y_sym(y1_series, y1_shunt, tap_ratio);

@@ -22,23 +22,23 @@ namespace power_grid_model::common::logging {
 // each of them. The children are owned by this logger; their lifetimes are tied to this object.
 class CompositeChildLogger : public Logger {
   public:
-    explicit CompositeChildLogger(std::vector<std::unique_ptr<Logger>> children) : children_{std::move(children)} {}
+    explicit inline CompositeChildLogger(std::vector<std::unique_ptr<Logger>> children) : children_{std::move(children)} {}
 
     using Logger::log;
 
-    void log(LogEvent tag) override { log_all(tag); }
-    void log(LogEvent tag, std::string_view message) override { log_all(tag, message); }
-    void log(LogEvent tag, double value) override { log_all(tag, value); }
-    void log(LogEvent tag, Idx value) override { log_all(tag, value); }
+    inline void log(LogEvent tag) override { log_all(tag); }
+    inline void log(LogEvent tag, std::string_view message) override { log_all(tag, message); }
+    inline void log(LogEvent tag, double value) override { log_all(tag, value); }
+    inline void log(LogEvent tag, Idx value) override { log_all(tag, value); }
 
-    [[nodiscard]] bool should_log(LogEvent tag) const override {
+    [[nodiscard]] inline bool should_log(LogEvent tag) const override {
         return std::ranges::any_of(children_, [tag](auto const& child) { return child->should_log(tag); });
     }
 
   private:
     std::vector<std::unique_ptr<Logger>> children_;
 
-    template <typename... Args> void log_all(Args const&... args) {
+    template <typename... Args> inline void log_all(Args const&... args) {
         for (auto const& child : children_) {
             child->log(args...);
         }
@@ -55,13 +55,13 @@ class CompositeChildLogger : public Logger {
 // UB: modifying the logger list while a calculation is in progress.
 class MultiThreadedCompositeLogger : public MultiThreadedLogger {
   public:
-    MultiThreadedCompositeLogger() = default;
-    explicit MultiThreadedCompositeLogger(std::vector<std::shared_ptr<MultiThreadedLogger>> loggers)
+    inline MultiThreadedCompositeLogger() = default;
+    explicit inline MultiThreadedCompositeLogger(std::vector<std::shared_ptr<MultiThreadedLogger>> loggers)
         : loggers_{std::move(loggers)} {}
 
     // Add/remove a logger. The object address is unchanged so any existing reference_wrapper
     // pointing to this composite remains valid. Do not call while a calculation is in progress.
-    void add(std::shared_ptr<MultiThreadedLogger> logger) {
+    inline void add(std::shared_ptr<MultiThreadedLogger> logger) {
         if (logger == nullptr) {
             return; // defensively ignore null registrations
         }
@@ -70,7 +70,7 @@ class MultiThreadedCompositeLogger : public MultiThreadedLogger {
         }
         loggers_.push_back(std::move(logger));
     }
-    void remove(MultiThreadedLogger const* logger) {
+    inline void remove(MultiThreadedLogger const* logger) {
         if (logger == nullptr) {
             return; // defensively ignore null removals but it should be unreachable.
         }
@@ -79,9 +79,9 @@ class MultiThreadedCompositeLogger : public MultiThreadedLogger {
             loggers_.erase(it);
         }
     }
-    void reset() { loggers_.clear(); }
+    inline void reset() { loggers_.clear(); }
 
-    std::unique_ptr<Logger> create_child() override {
+    inline std::unique_ptr<Logger> create_child() override {
         std::vector<std::unique_ptr<Logger>> child_loggers;
         child_loggers.reserve(loggers_.size());
         for (auto const& logger : loggers_) {
@@ -90,30 +90,30 @@ class MultiThreadedCompositeLogger : public MultiThreadedLogger {
         return std::make_unique<CompositeChildLogger>(std::move(child_loggers));
     }
 
-    void log(LogEvent tag) override { log_all(tag); }
-    void log(LogEvent tag, std::string_view message) override { log_all(tag, message); }
-    void log(LogEvent tag, double value) override { log_all(tag, value); }
-    void log(LogEvent tag, Idx value) override { log_all(tag, value); }
+    inline void log(LogEvent tag) override { log_all(tag); }
+    inline void log(LogEvent tag, std::string_view message) override { log_all(tag, message); }
+    inline void log(LogEvent tag, double value) override { log_all(tag, value); }
+    inline void log(LogEvent tag, Idx value) override { log_all(tag, value); }
 
-    [[nodiscard]] bool should_log(LogEvent tag) const override {
+    [[nodiscard]] inline bool should_log(LogEvent tag) const override {
         return std::ranges::any_of(loggers_, [tag](auto const& logger) { return logger->should_log(tag); });
     }
 
     using MultiThreadedLogger::log;
 
     // Fan out clear_content() to every registered logger.
-    void clear_content() override {
+    inline void clear_content() override {
         for (auto const& logger : loggers_) {
             logger->clear_content();
         }
     }
 
-    [[nodiscard]] bool empty() const { return loggers_.empty(); }
+    [[nodiscard]] inline bool empty() const { return loggers_.empty(); }
 
   private:
     std::vector<std::shared_ptr<MultiThreadedLogger>> loggers_; // owning
 
-    template <typename... Args> void log_all(Args const&... args) {
+    template <typename... Args> inline void log_all(Args const&... args) {
         for (auto const& logger : loggers_) {
             logger->log(args...);
         }

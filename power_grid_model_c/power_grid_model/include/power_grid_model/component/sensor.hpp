@@ -23,23 +23,23 @@ class Sensor : public Base {
     using InputType = SensorInput;
     using ShortCircuitOutputType = SensorShortCircuitOutput;
 
-    ID measured_object() const { return measured_object_; };
+    inline ID measured_object() const { return measured_object_; };
 
     // sensor always energized
-    bool energized(bool /* is_connected_to_source */) const final { return true; }
-    ComponentType math_model_type() const final { return ComponentType::sensor; }
+    inline bool energized(bool /* is_connected_to_source */) const final { return true; }
+    inline ComponentType math_model_type() const final { return ComponentType::sensor; }
 
   protected:
     // constructor
-    explicit Sensor(SensorInput const& sensor_input)
+    explicit inline Sensor(SensorInput const& sensor_input)
         : Base{sensor_input}, measured_object_{sensor_input.measured_object} {}
-    Sensor(Sensor const&) = default;
-    Sensor(Sensor&&) = default;
-    Sensor& operator=(Sensor const&) = default;
-    Sensor& operator=(Sensor&&) = default;
+    inline Sensor(Sensor const&) = default;
+    inline Sensor(Sensor&&) = default;
+    inline Sensor& operator=(Sensor const&) = default;
+    inline Sensor& operator=(Sensor&&) = default;
 
   public:
-    ~Sensor() override = default;
+    inline ~Sensor() override = default;
 
   private:
     ID measured_object_;

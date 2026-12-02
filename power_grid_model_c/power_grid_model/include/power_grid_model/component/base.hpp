@@ -26,20 +26,20 @@ class Base {
     static constexpr char const* name = "base";
     virtual ComponentType math_model_type() const = 0;
 
-    explicit Base(BaseInput const& base_input) : id_{base_input.id} {}
-    virtual ~Base() = default;
-    constexpr ID id() const noexcept { return id_; }
-    constexpr BaseOutput base_output(bool is_energized) const {
+    explicit inline Base(BaseInput const& base_input) : id_{base_input.id} {}
+    virtual inline ~Base() = default;
+    constexpr inline ID id() const noexcept { return id_; }
+    constexpr inline BaseOutput base_output(bool is_energized) const {
         return BaseOutput{.id = id_, .energized = status_to_int(is_energized)};
     }
     virtual bool energized(bool is_connected_to_source) const = 0;
 
-    Base(Base&&) = default;
-    Base& operator=(Base&&) = default;
+    inline Base(Base&&) = default;
+    inline Base& operator=(Base&&) = default;
 
   protected:
-    Base(Base const&) = default;
-    Base& operator=(Base const&) = default;
+    inline Base(Base const&) = default;
+    inline Base& operator=(Base const&) = default;
 
   private:
     ID id_;

@@ -35,11 +35,11 @@ struct Idx2D {
     Idx group; // sequence number of outer module/groups
     Idx pos;   // sequence number inside the group
 
-    friend constexpr bool operator==(Idx2D x, Idx2D y) { return x.group == y.group && x.pos == y.pos; }
+    friend constexpr inline bool operator==(Idx2D x, Idx2D y) { return x.group == y.group && x.pos == y.pos; }
 };
 
 struct Idx2DHash {
-    std::size_t operator()(Idx2D const& idx) const {
+    inline std::size_t operator()(Idx2D const& idx) const {
         size_t const h1 = std::hash<Idx>{}(idx.group);
         size_t const h2 = std::hash<Idx>{}(idx.pos);
         return h1 ^ (h2 << 1U);
@@ -132,7 +132,7 @@ template <class... T> constexpr void into_the_void(T const&... /*ignored*/) {
 
 // functor to include all
 struct IncludeAll {
-    template <class... T> consteval bool operator()(T const&... /* args */) const { return true; }
+    template <class... T> consteval inline bool operator()(T const&... /* args */) const { return true; }
 };
 inline constexpr IncludeAll include_all{};
 

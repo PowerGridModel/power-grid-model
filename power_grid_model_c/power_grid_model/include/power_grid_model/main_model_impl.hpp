@@ -103,7 +103,7 @@ class MainModelImpl {
     using MetaData = meta_data::MetaData;
 
     // constructor with data
-    explicit MainModelImpl(double system_frequency, ConstDataset const& input_data,
+    explicit inline MainModelImpl(double system_frequency, ConstDataset const& input_data,
                            SolverPreparationContext solver_preparation_context, Idx pos = 0)
         : system_frequency_{system_frequency},
           meta_data_{&input_data.meta_data()},
@@ -114,14 +114,14 @@ class MainModelImpl {
     }
 
     // constructor with only frequency
-    explicit MainModelImpl(double system_frequency, meta_data::MetaData const& meta_data,
+    explicit inline MainModelImpl(double system_frequency, meta_data::MetaData const& meta_data,
                            SolverPreparationContext solver_preparation_context)
         : system_frequency_{system_frequency},
           meta_data_{&meta_data},
           solver_preparation_context_{std::move(solver_preparation_context)} {}
 
     // helper function to get what components are present in the update data
-    ComponentFlags get_components_to_update(ConstDataset const& update_data) const {
+    inline ComponentFlags get_components_to_update(ConstDataset const& update_data) const {
         return ModelType::run_functor_with_all_component_types_return_array([&update_data]<typename CompType>() {
             return (update_data.find_component(CompType::name, false) != main_core::utils::invalid_index);
         });
@@ -131,12 +131,12 @@ class MainModelImpl {
     // template to construct components
     // using forward interators
     // different selection based on component type
-    template <std::derived_from<Base> CompType, non_owning_view_c Inputs> void add_component(Inputs components) {
+    template <std::derived_from<Base> CompType, non_owning_view_c Inputs> inline void add_component(Inputs components) {
         assert(!construction_complete_);
         main_core::add_component<CompType>(state_.components, components, system_frequency_);
     }
 
-    void add_components(ConstDataset const& input_data, Idx pos = 0) {
+    inline void add_components(ConstDataset const& input_data, Idx pos = 0) {
         auto const add_func = [this, pos, &input_data]<typename CT>() {
             if (input_data.is_columnar(CT::name)) {
                 this->add_component<CT>(input_data.get_columnar_buffer_span<meta_data::input_getter_s, CT>(pos));
@@ -152,7 +152,7 @@ class MainModelImpl {
     // different selection based on component type
     // if sequence_idx is given, it will be used to load the object instead of using IDs via hash map.
     template <class CompType, cache_type_c CacheType, non_owning_view_c Updates>
-    void update_component(Updates updates, std::span<Idx2D const> sequence_idx) {
+    inline void update_component(Updates updates, std::span<Idx2D const> sequence_idx) {
         constexpr auto comp_index = ModelType::template index_of_component<CompType>;
 
         assert(construction_complete_);
@@ -177,7 +177,7 @@ class MainModelImpl {
 
     // entry point overload to update one row or column based component type
     template <class CompType, cache_type_c CacheType>
-    void update_component_row_col(ConstDataset const& update_data, Idx pos, std::span<Idx2D const> sequence_idx) {
+    inline void update_component_row_col(ConstDataset const& update_data, Idx pos, std::span<Idx2D const> sequence_idx) {
         assert(construction_complete_);
         assert(update_data.get_description().dataset->name == std::string_view("update"));
 
@@ -194,7 +194,7 @@ class MainModelImpl {
     // overload to update all components across all scenarios
     template <cache_type_c CacheType, typename SequenceIdxMap>
         requires(std::same_as<SequenceIdxMap, SequenceIdx> || std::same_as<SequenceIdxMap, SequenceIdxView>)
-    void update_components(ConstDataset const& update_data, Idx pos, SequenceIdxMap const& sequence_idx_map) {
+    inline void update_components(ConstDataset const& update_data, Idx pos, SequenceIdxMap const& sequence_idx_map) {
         ModelType::run_functor_with_all_component_types_return_void(
             [this, pos, &update_data, &sequence_idx_map]<typename CT>() {
                 this->update_component_row_col<CT, CacheType>(
@@ -203,7 +203,7 @@ class MainModelImpl {
     }
 
     // overload to update all components in the first scenario (e.g. permanent update)
-    template <cache_type_c CacheType> void update_components(ConstDataset const& update_data) {
+    template <cache_type_c CacheType> inline void update_components(ConstDataset const& update_data) {
         auto const components_to_update = get_components_to_update(update_data);
         auto const update_independence =
             main_core::update::independence::check_update_independence<ModelType>(state_.components, update_data);
@@ -215,7 +215,7 @@ class MainModelImpl {
   private:
     // set complete construction
     // initialize internal arrays
-    void set_construction_complete() {
+    inline void set_construction_complete() {
         assert(!construction_complete_);
 #ifndef NDEBUG
         // set construction_complete for debug assertions
@@ -228,7 +228,7 @@ class MainModelImpl {
             main_core::construct_topology<ModelType>(state_.components, has_node_injection_sensors_));
     }
 
-    bool detect_node_injection_sensors() const {
+    inline bool detect_node_injection_sensors() const {
         return std::ranges::any_of(
             state_.components.template citer<GenericPowerSensor>(),
             [](GenericPowerSensor const& sensor) { return sensor.get_terminal_type() == MeasuredTerminalType::node; });
@@ -238,7 +238,7 @@ class MainModelImpl {
     /*
     the the sequence indexer given an input array of ID's for a given component type
     */
-    void get_indexer(std::string_view component_type, ID const* id_begin, Idx size, Idx* indexer_begin) const {
+    inline void get_indexer(std::string_view component_type, ID const* id_begin, Idx size, Idx* indexer_begin) const {
         auto const get_index_func = [&components = this->state_.components, component_type, id_begin, size,
                                      indexer_begin]<typename CT>() {
             if (component_type == CT::name) {
@@ -252,7 +252,7 @@ class MainModelImpl {
 
   private:
     // Entry point for main_model.hpp
-    SequenceIdx get_all_sequence_idx_map(ConstDataset const& update_data) {
+    inline SequenceIdx get_all_sequence_idx_map(ConstDataset const& update_data) {
         auto const components_to_update = get_components_to_update(update_data);
         auto const update_independence =
             main_core::update::independence::check_update_independence<ModelType>(state_.components, update_data);
@@ -260,7 +260,7 @@ class MainModelImpl {
                                                                       components_to_update, update_independence, false);
     }
 
-    template <typename CompType> void restore_component(SequenceIdxView const& sequence_idx) {
+    template <typename CompType> inline void restore_component(SequenceIdxView const& sequence_idx) {
         constexpr auto component_index = ModelType::template index_of_component<CompType>;
 
         auto& cached_inverse_update = std::get<component_index>(cached_inverse_update_);
@@ -274,7 +274,7 @@ class MainModelImpl {
 
   public:
     // restore the initial values of all components
-    void restore_components(SequenceIdxView const& sequence_idx) {
+    inline void restore_components(SequenceIdxView const& sequence_idx) {
         ModelType::run_functor_with_all_component_types_return_void(
             [this, &sequence_idx]<typename CompType>() { this->restore_component<CompType>(sequence_idx); });
 
@@ -284,14 +284,14 @@ class MainModelImpl {
     }
 
   private:
-    void restore_components(SequenceIdxRefWrappers const& sequence_idx) {
+    inline void restore_components(SequenceIdxRefWrappers const& sequence_idx) {
         ModelType::run_functor_with_all_component_types_return_void([this, &sequence_idx]<typename CompType>() {
             this->restore_component<CompType>(std::array{std::span<Idx2D const>{
                 std::get<ModelType::template index_of_component<CompType>>(sequence_idx).get()}});
         });
     }
 
-    void restore_components(ModelType::SequenceIdx const& sequence_idx) {
+    inline void restore_components(ModelType::SequenceIdx const& sequence_idx) {
         ModelType::run_functor_with_all_component_types_return_void([this, &sequence_idx]<typename CompType>() {
             this->restore_component<CompType>(std::array{
                 std::span<Idx2D const>{std::get<ModelType::template index_of_component<CompType>>(sequence_idx)}});
@@ -308,7 +308,7 @@ class MainModelImpl {
                      SolveFn, MathSolverType&, YBus const&,
                      typename std::invoke_result_t<PrepareInputFn, Idx /*n_math_solvers*/>::const_reference>>
 
-    auto calculate_(PrepareInputFn prepare_input, SolveFn solve, Logger& logger) {
+    inline auto calculate_(PrepareInputFn prepare_input, SolveFn solve, Logger& logger) {
         using InputType = std::invoke_result_t<PrepareInputFn, Idx /*n_math_solvers*/>::const_reference;
         using SolverOutputType = std::invoke_result_t<SolveFn, MathSolverType&, YBus const&, InputType>;
         using sym = decode_symmetry_v<SolverOutputType>;
@@ -339,7 +339,7 @@ class MainModelImpl {
 
     // Calculate with optimization, e.g., automatic tap changer
     template <calculation_type_tag calculation_type, symmetry_tag sym>
-    auto calculate_with_optimizer(Options const& options, bool cache_run, Logger& logger) {
+    inline auto calculate_with_optimizer(Options const& options, bool cache_run, Logger& logger) {
         auto const get_calculator = [this, &options, cache_run, &logger] {
             using Calc = Calculator<calculation_type, sym>;
 
@@ -371,7 +371,7 @@ class MainModelImpl {
     }
 
     // Single calculation, propagating the results to result_data
-    void calculate(Options options, bool cache_run, MutableDataset const& result_data, Logger& logger) {
+    inline void calculate(Options options, bool cache_run, MutableDataset const& result_data, Logger& logger) {
         assert(construction_complete_);
 
         if (options.calculation_type == CalculationType::short_circuit) {
@@ -401,7 +401,7 @@ class MainModelImpl {
     }
 
   public:
-    static auto calculator(Options const& options, MainModelImpl& model, MutableDataset const& target_data,
+    static inline auto calculator(Options const& options, MainModelImpl& model, MutableDataset const& target_data,
                            bool cache_run, Logger& logger) {
         auto sub_opt = options; // copy
         sub_opt.err_tol = cache_run ? std::numeric_limits<double>::max() : options.err_tol;
@@ -409,17 +409,17 @@ class MainModelImpl {
         model.calculate(sub_opt, cache_run, target_data, logger);
     }
 
-    auto const& state() const {
+    inline auto const& state() const {
         assert(construction_complete_);
         return state_;
     }
-    auto const& meta_data() const {
+    inline auto const& meta_data() const {
         assert(construction_complete_);
         assert(meta_data_ != nullptr);
         return *meta_data_;
     }
 
-    void check_no_experimental_features_used(Options const& options, ConstDataset const* batch_dataset) const {
+    inline void check_no_experimental_features_used(Options const& options, ConstDataset const* batch_dataset) const {
         bool const is_asymmetric_power_flow = options.calculation_type == CalculationType::power_flow &&
                                               options.calculation_symmetry == CalculationSymmetry::asymmetric;
 
@@ -445,7 +445,7 @@ class MainModelImpl {
         }
     }
 
-    void check_no_future_deprecations(Options const& /*options*/, ConstDataset const* /*batch_dataset*/) const {
+    inline void check_no_future_deprecations(Options const& /*options*/, ConstDataset const* /*batch_dataset*/) const {
         // TODO(mgovers): cleanup v2: remove this function, as power sensor creation itself should always throw after
         // node injection sensors removal
         ModelType::run_functor_with_all_component_types_return_void([this]<typename CT>() {
@@ -464,7 +464,7 @@ class MainModelImpl {
 
   private:
     template <solver_output_type SolverOutputType>
-    void output_result(MathOutput<std::vector<SolverOutputType>> math_output, MutableDataset const& result_data,
+    inline void output_result(MathOutput<std::vector<SolverOutputType>> math_output, MutableDataset const& result_data,
                        Logger& logger) const {
         assert(!result_data.is_batch());
 

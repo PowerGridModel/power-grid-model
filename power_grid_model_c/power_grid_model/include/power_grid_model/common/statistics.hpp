@@ -49,12 +49,12 @@ template <symmetry_tag sym_type> struct UniformRealRandVar {
     RealValue<sym> value{};
     double variance{}; // variance (sigma^2) of the error range
 
-    explicit operator UniformRealRandVar<asymmetric_t>() const
+    explicit inline operator UniformRealRandVar<asymmetric_t>() const
         requires(is_symmetric_v<sym>)
     {
         return {.value = RealValue<asymmetric_t>{std::piecewise_construct, value}, .variance = variance};
     }
-    constexpr explicit operator UniformRealRandVar<symmetric_t>() const
+    constexpr explicit inline operator UniformRealRandVar<symmetric_t>() const
         requires(is_asymmetric_v<sym>)
     {
         return {.value = mean_val(value), .variance = variance / 3.0};
@@ -67,20 +67,20 @@ template <symmetry_tag sym_type> struct IndependentRealRandVar {
     RealValue<sym> value{};
     RealValue<sym> variance{}; // variance (sigma^2) of the error range
 
-    constexpr explicit operator UniformRealRandVar<symmetric_t>() const {
+    constexpr explicit inline operator UniformRealRandVar<symmetric_t>() const {
         constexpr auto scale = is_asymmetric_v<sym> ? 3.0 : 1.0;
         return {.value = mean_val(value), .variance = mean_val(variance) / scale};
     }
-    explicit operator UniformRealRandVar<asymmetric_t>() const {
+    explicit inline operator UniformRealRandVar<asymmetric_t>() const {
         return {.value = value, .variance = mean_val(variance)};
     }
-    explicit operator IndependentRealRandVar<asymmetric_t>() const
+    explicit inline operator IndependentRealRandVar<asymmetric_t>() const
         requires(is_symmetric_v<sym>)
     {
         return {.value = RealValue<asymmetric_t>{std::piecewise_construct, value},
                 .variance = RealValue<asymmetric_t>{std::piecewise_construct, variance}};
     }
-    constexpr explicit operator IndependentRealRandVar<symmetric_t>() const
+    constexpr explicit inline operator IndependentRealRandVar<symmetric_t>() const
         requires(is_asymmetric_v<sym>)
     {
         return {.value = mean_val(value), .variance = mean_val(variance) / 3.0};
@@ -111,7 +111,7 @@ template <symmetry_tag sym_type> struct IndependentComplexRandVar {
     ComplexValue<sym> value{};
     RealValue<sym> variance{}; // variance (sigma^2) of the error range
 
-    explicit operator UniformComplexRandVar<sym>() const {
+    explicit inline operator UniformComplexRandVar<sym>() const {
         return UniformComplexRandVar<sym>{.value = value, .variance = sum_val(variance)};
     }
 };
@@ -124,12 +124,12 @@ template <symmetry_tag sym_type> struct DecomposedComplexRandVar {
     IndependentRealRandVar<sym> real_component;
     IndependentRealRandVar<sym> imag_component;
 
-    ComplexValue<sym> value() const { return {real_component.value, imag_component.value}; }
+    inline ComplexValue<sym> value() const { return {real_component.value, imag_component.value}; }
 
-    explicit operator UniformComplexRandVar<sym>() const {
+    explicit inline operator UniformComplexRandVar<sym>() const {
         return static_cast<UniformComplexRandVar<sym>>(static_cast<IndependentComplexRandVar<sym>>(*this));
     }
-    explicit operator IndependentComplexRandVar<sym>() const {
+    explicit inline operator IndependentComplexRandVar<sym>() const {
         return IndependentComplexRandVar<sym>{.value = value(),
                                               .variance = real_component.variance + imag_component.variance};
     }
@@ -178,12 +178,12 @@ template <symmetry_tag sym_type> struct PolarComplexRandVar {
     UniformRealRandVar<sym> magnitude;
     UniformRealRandVar<sym> angle;
 
-    ComplexValue<sym> value() const { return magnitude.value * exp(1.0i * angle.value); }
+    inline ComplexValue<sym> value() const { return magnitude.value * exp(1.0i * angle.value); }
 
-    explicit operator UniformComplexRandVar<sym>() const {
+    explicit inline operator UniformComplexRandVar<sym>() const {
         return static_cast<UniformComplexRandVar<sym>>(static_cast<IndependentComplexRandVar<sym>>(*this));
     }
-    explicit operator IndependentComplexRandVar<sym>() const {
+    explicit inline operator IndependentComplexRandVar<sym>() const {
         return IndependentComplexRandVar<sym>{
             .value = value(), .variance = magnitude.variance + magnitude.value * magnitude.value * angle.variance};
     }
@@ -196,7 +196,7 @@ template <symmetry_tag sym_type> struct PolarComplexRandVar {
     // For asym to asym conversion:
     // Var(I_Re,p) ≈ Var(I_p) * cos^2(θ_p) + Var(θ_p) * I_p^2 * sin^2(θ_p) + 2nd order terms (idem)
     // Var(I_Im,p) ≈ Var(I_p) * sin^2(θ_p) + Var(θ_p) * I_p^2 * cos^2(θ_p) + 2nd order terms (idem)
-    explicit operator DecomposedComplexRandVar<sym>() const {
+    explicit inline operator DecomposedComplexRandVar<sym>() const {
         auto const cos_theta = cos(angle.value);
         auto const sin_theta = sin(angle.value);
         auto const real_component = magnitude.value * cos_theta;
@@ -211,7 +211,7 @@ template <symmetry_tag sym_type> struct PolarComplexRandVar {
 
     // Var(I_Re,p) ≈ Var(I) * cos^2(θ - 2πp/3) + Var(θ) * I^2 * sin^2(θ - 2πp/3) + 2nd order terms
     // Var(I_Im,p) ≈ Var(I) * sin^2(θ - 2πp/3) + Var(θ) * I^2 * cos^2(θ - 2πp/3) + 2nd order terms
-    explicit operator DecomposedComplexRandVar<asymmetric_t>() const
+    explicit inline operator DecomposedComplexRandVar<asymmetric_t>() const
         requires(is_symmetric_v<sym>)
     {
         ComplexValue<asymmetric_t> const unit_complex{exp(1.0i * angle.value)}; // correctly handle phase shifts
@@ -233,7 +233,7 @@ template <symmetry_tag sym_type> struct PolarComplexRandVar {
     // * pi * p / 3)) + 2nd order terms
     // Var(I_Im) ≈ (1 / 9) * sum_p(Var(I_p) * sin^2(theta_p + 2 * pi * p / 3) + Var(theta_p) * I_p^2 *
     // cos^2(theta_p + 2 * pi * p / 3)) + 2nd order terms
-    explicit operator DecomposedComplexRandVar<symmetric_t>() const
+    explicit inline operator DecomposedComplexRandVar<symmetric_t>() const
         requires(is_asymmetric_v<sym>)
     {
         ComplexValue<asymmetric_t> const unit_complex{exp(1.0i * angle.value)};

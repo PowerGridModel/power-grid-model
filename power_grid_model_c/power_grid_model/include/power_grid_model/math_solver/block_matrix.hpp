@@ -38,43 +38,43 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
     using ArrayType::operator();
 
     // default zero
-    Block() : ArrayType{ArrayType::Zero()} {};
+    inline Block() : ArrayType{ArrayType::Zero()} {};
     // eigen expression
-    template <typename OtherDerived> explicit Block(Eigen::ArrayBase<OtherDerived> const& other) : ArrayType{other} {}
-    template <typename OtherDerived> Block& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
+    template <typename OtherDerived> explicit inline Block(Eigen::ArrayBase<OtherDerived> const& other) : ArrayType{other} {}
+    template <typename OtherDerived> inline Block& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
         this->ArrayType::operator=(other);
         return *this;
     }
 
-    template <int start, int size, int n_total> static auto get_sequence() {
+    template <int start, int size, int n_total> static inline auto get_sequence() {
         static_assert(start >= 0);
         static_assert(size >= 0);
         static_assert(start + size <= n_total);
         return Eigen::seqN(Eigen::fix<start>, Eigen::fix<size>);
     }
-    template <int block_start, int block_size, int n_total> static auto get_block_sequence() {
+    template <int block_start, int block_size, int n_total> static inline auto get_block_sequence() {
         constexpr auto size = block_size * block_traits::sub_block_size;
         constexpr auto start = block_start * size;
         return Block::get_sequence<start, size, n_total>();
     }
-    template <int r, int r_size> static auto get_block_row_idx() {
+    template <int r, int r_size> static inline auto get_block_row_idx() {
         return Block::get_block_sequence<r, r_size, block_traits::n_row>();
     }
-    template <int c, int c_size> static auto get_block_col_idx() {
+    template <int c, int c_size> static inline auto get_block_col_idx() {
         if constexpr (is_tensor) {
             return Block::get_block_sequence<c, c_size, block_traits::n_col>();
         } else {
             return Block::get_sequence<c, c_size, block_traits::n_col>();
         }
     }
-    template <int r> static auto get_row_idx() { return Block::get_block_row_idx<r, 1>(); }
-    template <int c> static auto get_col_idx() { return Block::get_block_col_idx<c, 1>(); }
+    template <int r> static inline auto get_row_idx() { return Block::get_block_row_idx<r, 1>(); }
+    template <int c> static inline auto get_col_idx() { return Block::get_block_col_idx<c, 1>(); }
 
     template <int r, int c>
     using GetterType = std::conditional_t<is_symmetric_v<sym>, T&,
                                           decltype(std::declval<ArrayType>()(get_row_idx<r>(), get_col_idx<c>()))>;
 
-    template <int r, int c> GetterType<r, c> get_val() {
+    template <int r, int c> inline GetterType<r, c> get_val() {
         if constexpr (is_symmetric_v<sym>) {
             return (*this)(r, c);
         } else {
@@ -87,7 +87,7 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
                                                decltype(std::declval<ArrayType>()(get_block_row_idx<r, r_size>(),
                                                                                   get_block_col_idx<c, c_size>()))>;
 
-    template <int r, int c, int r_size, int c_size> BlockGetterType<r, c, r_size, c_size> get_block_val() {
+    template <int r, int c, int r_size, int c_size> inline BlockGetterType<r, c, r_size, c_size> get_block_val() {
         if constexpr (r_size == 1 && c_size == 1) {
             return get_val<r, c>();
         } else {
@@ -95,7 +95,7 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
         }
     }
 
-    void clear() { *this = {}; }
+    inline void clear() { *this = {}; }
 };
 
 } // namespace power_grid_model::math_solver

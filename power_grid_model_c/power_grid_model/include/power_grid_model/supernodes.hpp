@@ -34,22 +34,22 @@
 namespace power_grid_model::supernodes {
 class TopologicalNodeMapping {
   public:
-    explicit TopologicalNodeMapping(Idx n_topo_nodes, IdxVector mapping)
+    explicit inline TopologicalNodeMapping(Idx n_topo_nodes, IdxVector mapping)
         : mapping_{std::move(mapping)}, n_topo_nodes_{n_topo_nodes} {
         check_sanity();
     }
 
-    auto mapping() const& -> IdxVector const& { return mapping_; }
-    auto mapping() && -> IdxVector { return std::move(mapping_); }
+    inline auto mapping() const& -> IdxVector const& { return mapping_; }
+    inline auto mapping() && -> IdxVector { return std::move(mapping_); }
 
-    constexpr Idx n_topo_nodes() const { return n_topo_nodes_; }
-    constexpr Idx n_user_nodes() const { return std::ssize(mapping_); }
+    constexpr inline Idx n_topo_nodes() const { return n_topo_nodes_; }
+    constexpr inline Idx n_user_nodes() const { return std::ssize(mapping_); }
 
   private:
     IdxVector mapping_;
     Idx n_topo_nodes_{};
 
-    constexpr void check_sanity() const noexcept { // NOLINT(readability-convert-member-functions-to-static)
+    constexpr inline void check_sanity() const noexcept { // NOLINT(readability-convert-member-functions-to-static)
         // the mapping should be a valid partition of user nodes into topological nodes
         assert(n_topo_nodes_ == (std::ranges::empty(mapping_) ? 0 : std::ranges::max(mapping_) + 1));
     }

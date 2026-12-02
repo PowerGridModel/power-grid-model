@@ -38,7 +38,7 @@ class ThreeWindingTransformer : public Branch3 {
     using UpdateType = ThreeWindingTransformerUpdate;
     static constexpr char const* name = "three_winding_transformer";
 
-    explicit ThreeWindingTransformer(ThreeWindingTransformerInput const& three_winding_transformer_input,
+    explicit inline ThreeWindingTransformer(ThreeWindingTransformerInput const& three_winding_transformer_input,
                                      double u1_rated, double u2_rated, double u3_rated)
         : Branch3{three_winding_transformer_input},
           u1_{three_winding_transformer_input.u1},
@@ -123,29 +123,29 @@ class ThreeWindingTransformer : public Branch3 {
     }
 
     // override getter
-    double base_i_1() const final { return base_i_1_; }
-    double base_i_2() const final { return base_i_2_; }
-    double base_i_3() const final { return base_i_3_; }
-    double loading_1(double s_1) const final { return s_1 / sn_1_; }
-    double loading_2(double s_2) const final { return s_2 / sn_2_; }
-    double loading_3(double s_3) const final { return s_3 / sn_3_; }
+    inline double base_i_1() const final { return base_i_1_; }
+    inline double base_i_2() const final { return base_i_2_; }
+    inline double base_i_3() const final { return base_i_3_; }
+    inline double loading_1(double s_1) const final { return s_1 / sn_1_; }
+    inline double loading_2(double s_2) const final { return s_2 / sn_2_; }
+    inline double loading_3(double s_3) const final { return s_3 / sn_3_; }
     // 3-way branch, phase shift = phase_node_x - phase_internal_node
     // the clock_12 and clock_13 is reverted
     // because clock_12 is the phase shift node_1 - node_2
     // and the phase shift in the math model is node_x - node_internal
-    std::array<double, 3> phase_shift() const final { return {0.0, -clock_12_ * deg_30, -clock_13_ * deg_30}; }
+    inline std::array<double, 3> phase_shift() const final { return {0.0, -clock_12_ * deg_30, -clock_13_ * deg_30}; }
 
     // getters
-    constexpr IntS tap_pos() const { return tap_pos_; }
-    constexpr Branch3Side tap_side() const { return tap_side_; }
-    constexpr IntS tap_min() const { return tap_min_; }
-    constexpr IntS tap_max() const { return tap_max_; }
-    constexpr IntS tap_nom() const { return tap_nom_; }
-    constexpr IntS clock_12() const { return clock_12_; }
-    constexpr IntS clock_13() const { return clock_13_; }
+    constexpr inline IntS tap_pos() const { return tap_pos_; }
+    constexpr inline Branch3Side tap_side() const { return tap_side_; }
+    constexpr inline IntS tap_min() const { return tap_min_; }
+    constexpr inline IntS tap_max() const { return tap_max_; }
+    constexpr inline IntS tap_nom() const { return tap_nom_; }
+    constexpr inline IntS clock_12() const { return clock_12_; }
+    constexpr inline IntS clock_13() const { return clock_13_; }
 
     // setter
-    constexpr bool set_tap(IntS new_tap) {
+    constexpr inline bool set_tap(IntS new_tap) {
         if (new_tap == na_IntS || new_tap == tap_pos_) {
             return false;
         }
@@ -153,14 +153,14 @@ class ThreeWindingTransformer : public Branch3 {
         return true;
     }
 
-    UpdateChange update(ThreeWindingTransformerUpdate const& update_data) {
+    inline UpdateChange update(ThreeWindingTransformerUpdate const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         bool const topo_changed = set_status(update_data.status_1, update_data.status_2, update_data.status_3);
         bool const param_changed = set_tap(update_data.tap_pos) || topo_changed;
         return {.topo = topo_changed, .param = param_changed};
     }
 
-    ThreeWindingTransformerUpdate inverse(ThreeWindingTransformerUpdate update_data) const {
+    inline ThreeWindingTransformerUpdate inverse(ThreeWindingTransformerUpdate update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         update_data = Branch3::inverse(update_data);
@@ -221,13 +221,13 @@ class ThreeWindingTransformer : public Branch3 {
     DoubleComplex z_grounding_2_;
     DoubleComplex z_grounding_3_;
 
-    constexpr IntS tap_limit(IntS new_tap) const {
+    constexpr inline IntS tap_limit(IntS new_tap) const {
         new_tap = std::min(new_tap, std::max(tap_max_, tap_min_));
         new_tap = std::max(new_tap, std::min(tap_max_, tap_min_));
         return new_tap;
     }
 
-    std::tuple<double, double, double> calculate_uk() const {
+    inline std::tuple<double, double, double> calculate_uk() const {
         // adjust uk for tap from min to max range
         double const uk_12_tap =
             tap_adjust_impedance(tap_pos_, tap_min_, tap_max_, tap_nom_, uk_12_, uk_12_min_, uk_12_max_);
@@ -253,7 +253,7 @@ class ThreeWindingTransformer : public Branch3 {
         return std::make_tuple(uk_T1, uk_T2, uk_T3);
     }
 
-    std::tuple<double, double, double> calculate_pk() const {
+    inline std::tuple<double, double, double> calculate_pk() const {
         // adjust pk for tap from min to max range
         double const pk_12_tap =
             tap_adjust_impedance(tap_pos_, tap_min_, tap_max_, tap_nom_, pk_12_, pk_12_min_, pk_12_max_);
@@ -307,7 +307,7 @@ class ThreeWindingTransformer : public Branch3 {
     - The voltage levels will be calculated in advance, so tap_pos/min/max/nom/size can all be set to zero
     - uk and pk are calculated in advance, so uk_min/max and pk_min/max can be set to nan
     */
-    std::array<Transformer, 3> convert_to_two_winding_transformers() const {
+    inline std::array<Transformer, 3> convert_to_two_winding_transformers() const {
         // off nominal tap ratio
         auto const [u1, u2, u3] = [this]() {
             double result_u1 = u1_;
@@ -422,7 +422,7 @@ class ThreeWindingTransformer : public Branch3 {
     }
 
     // calculate branch parameters
-    std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const final {
+    inline std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const final {
         std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
         std::array<BranchCalcParam<symmetric_t>, 3> transformer_params{};
         for (size_t i = 0; i < transformer_array.size(); i++) {
@@ -430,7 +430,7 @@ class ThreeWindingTransformer : public Branch3 {
         }
         return transformer_params;
     }
-    std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const final {
+    inline std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const final {
         std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
         std::array<BranchCalcParam<asymmetric_t>, 3> transformer_params{};
         for (size_t i = 0; i < transformer_array.size(); i++) {

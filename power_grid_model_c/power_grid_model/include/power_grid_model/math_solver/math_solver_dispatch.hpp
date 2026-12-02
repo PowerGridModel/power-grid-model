@@ -32,7 +32,7 @@ template <symmetry_tag sym> class YBus;
 // abstract base class
 template <symmetry_tag sym> class MathSolverBase {
   public:
-    virtual ~MathSolverBase() = default;
+    virtual inline ~MathSolverBase() = default;
 
     virtual MathSolverBase<sym>* clone() const = 0;
 
@@ -49,11 +49,11 @@ template <symmetry_tag sym> class MathSolverBase {
     virtual void parameters_changed(bool changed) = 0;
 
   protected:
-    MathSolverBase() = default;
-    MathSolverBase(MathSolverBase const&) = default;
-    MathSolverBase& operator=(MathSolverBase const&) = default;
-    MathSolverBase(MathSolverBase&&) noexcept = default;
-    MathSolverBase& operator=(MathSolverBase&&) noexcept = default;
+    inline MathSolverBase() = default;
+    inline MathSolverBase(MathSolverBase const&) = default;
+    inline MathSolverBase& operator=(MathSolverBase const&) = default;
+    inline MathSolverBase(MathSolverBase&&) noexcept = default;
+    inline MathSolverBase& operator=(MathSolverBase&&) noexcept = default;
 };
 
 // tag of math solver concrete types
@@ -63,7 +63,7 @@ class MathSolverDispatcher {
   public:
     template <symmetry_tag sym> struct Config {
         template <template <class> class MathSolverType>
-        constexpr Config(math_solver_tag<MathSolverType> /* unused */)
+        constexpr inline Config(math_solver_tag<MathSolverType> /* unused */)
             : create{[](std::shared_ptr<MathModelTopology const> const& topo_ptr) -> MathSolverBase<sym>* {
                   return new MathSolverType<sym>{topo_ptr}; // NOSONAR(S5025)
               }} {}
@@ -72,9 +72,9 @@ class MathSolverDispatcher {
     };
 
     template <template <class> class MathSolverType>
-    constexpr MathSolverDispatcher(math_solver_tag<MathSolverType> tag) : sym_config_{tag}, asym_config_{tag} {}
+    constexpr inline MathSolverDispatcher(math_solver_tag<MathSolverType> tag) : sym_config_{tag}, asym_config_{tag} {}
 
-    template <symmetry_tag sym> Config<sym> const& get_config() const {
+    template <symmetry_tag sym> inline Config<sym> const& get_config() const {
         if constexpr (is_symmetric_v<sym>) {
             return sym_config_;
         } else {
@@ -89,11 +89,11 @@ class MathSolverDispatcher {
 
 template <symmetry_tag sym> class MathSolverProxy {
   public:
-    explicit MathSolverProxy(MathSolverDispatcher const* dispatcher,
+    explicit inline MathSolverProxy(MathSolverDispatcher const* dispatcher,
                              std::shared_ptr<MathModelTopology const> const& topo_ptr)
         : dispatcher_{dispatcher}, solver_{dispatcher_->get_config<sym>().create(topo_ptr)} {}
-    MathSolverProxy(MathSolverProxy const& other) : dispatcher_{other.dispatcher_}, solver_{other.get().clone()} {}
-    MathSolverProxy& operator=(MathSolverProxy const& other) {
+    inline MathSolverProxy(MathSolverProxy const& other) : dispatcher_{other.dispatcher_}, solver_{other.get().clone()} {}
+    inline MathSolverProxy& operator=(MathSolverProxy const& other) {
         if (this != &other) {
             solver_.reset();
             dispatcher_ = other.dispatcher_;
@@ -101,12 +101,12 @@ template <symmetry_tag sym> class MathSolverProxy {
         }
         return *this;
     }
-    MathSolverProxy(MathSolverProxy&& other) noexcept = default;
-    MathSolverProxy& operator=(MathSolverProxy&& other) noexcept = default;
-    ~MathSolverProxy() = default;
+    inline MathSolverProxy(MathSolverProxy&& other) noexcept = default;
+    inline MathSolverProxy& operator=(MathSolverProxy&& other) noexcept = default;
+    inline ~MathSolverProxy() = default;
 
-    MathSolverBase<sym>& get() { return *solver_; }
-    MathSolverBase<sym> const& get() const { return *solver_; }
+    inline MathSolverBase<sym>& get() { return *solver_; }
+    inline MathSolverBase<sym> const& get() const { return *solver_; }
 
   private:
     MathSolverDispatcher const* dispatcher_{};

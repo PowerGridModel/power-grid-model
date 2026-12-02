@@ -133,10 +133,10 @@ class MainModelType<ExtraRetrievableTypes<ExtraRetrievableType...>, ComponentLis
     using SequenceIdxRefWrappers = std::array<std::reference_wrapper<std::vector<Idx2D> const>, n_types>;
     using ComponentFlags = std::array<bool, n_types>;
 
-    static constexpr void run_functor_with_all_component_types_return_void(functor_c auto functor) {
+    static constexpr inline void run_functor_with_all_component_types_return_void(functor_c auto functor) {
         return utils::run_functor_with_tuple_return_void<ComponentTypesTuple>(functor);
     }
-    static constexpr auto run_functor_with_all_component_types_return_array(functor_c auto functor) {
+    static constexpr inline auto run_functor_with_all_component_types_return_array(functor_c auto functor) {
         return utils::run_functor_with_tuple_return_array<ComponentTypesTuple>(functor);
     }
 };

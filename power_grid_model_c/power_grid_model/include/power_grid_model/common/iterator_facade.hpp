@@ -37,16 +37,16 @@ class IteratorFacade {
   public:
     using iterator_category = std::random_access_iterator_tag;
 
-    template <typename Self> constexpr decltype(auto) operator->(this Self const& self) { return &(*self); }
+    template <typename Self> constexpr inline decltype(auto) operator->(this Self const& self) { return &(*self); }
 
     template <typename Self, typename Other>
         requires std::same_as<std::remove_cvref_t<Self>, std::remove_cvref_t<Other>>
-    constexpr bool operator==(this Self const& self, Other const& other) {
+    constexpr inline bool operator==(this Self const& self, Other const& other) {
         return (self <=> other) == std::strong_ordering::equivalent;
     }
 
     // NOLINTNEXTLINE(cert-dcl21-cpp) // pre-decrement but clang-tidy incorrectly sees this as post-decrement
-    template <typename Self> constexpr std::add_lvalue_reference_t<Self> operator++(this Self& self) {
+    template <typename Self> constexpr inline std::add_lvalue_reference_t<Self> operator++(this Self& self) {
         if constexpr (requires { self.increment(); }) { // NOTE: IteratorFacade should be a friend class
             self.increment();
             return self;
@@ -55,7 +55,7 @@ class IteratorFacade {
         }
     }
     // NOLINTNEXTLINE(cert-dcl21-cpp) // pre-decrement but clang-tidy incorrectly sees this as post-decrement
-    template <typename Self> constexpr std::add_lvalue_reference_t<Self> operator--(this Self& self) {
+    template <typename Self> constexpr inline std::add_lvalue_reference_t<Self> operator--(this Self& self) {
         if constexpr (requires { self.decrement(); }) { // NOTE: IteratorFacade should be a friend class
             self.decrement();
             return self;
@@ -64,26 +64,26 @@ class IteratorFacade {
         }
     }
     template <typename Self>
-    constexpr std::remove_cvref_t<Self> operator++(this Self& self, std::integral auto /*idx*/) {
+    constexpr inline std::remove_cvref_t<Self> operator++(this Self& self, std::integral auto /*idx*/) {
         using Result = std::remove_cvref_t<Self>;
         Result result{self};
         ++self;
         return result;
     }
     template <typename Self>
-    constexpr std::remove_cvref_t<Self> operator--(this Self& self, std::integral auto /*idx*/) {
+    constexpr inline std::remove_cvref_t<Self> operator--(this Self& self, std::integral auto /*idx*/) {
         using Result = std::remove_cvref_t<Self>;
         Result result{self};
         --self;
         return result;
     }
     template <typename Self>
-    constexpr std::add_lvalue_reference_t<Self> operator-=(this Self& self, std::integral auto idx) {
+    constexpr inline std::add_lvalue_reference_t<Self> operator-=(this Self& self, std::integral auto idx) {
         return (self += (-idx));
     }
 
     template <typename Self, std::integral Int>
-    friend constexpr Self operator+(Self const& self, Int offset)
+    friend constexpr inline Self operator+(Self const& self, Int offset)
         requires std::derived_from<Self, IteratorFacade> //&& detail::iterator_facadeable_c<Self>
     {
         Self result{self};
@@ -92,22 +92,22 @@ class IteratorFacade {
     }
     template <typename Self, std::integral Int>
         requires std::derived_from<Self, IteratorFacade> //&& detail::iterator_facadeable_c<Self>
-    friend constexpr Self operator+(Int offset, Self const& self) {
+    friend constexpr inline Self operator+(Int offset, Self const& self) {
         return self + offset;
     }
     template <typename Self, std::integral Int>
         requires std::derived_from<Self, IteratorFacade> //&& detail::iterator_facadeable_c<Self>
-    friend constexpr Self operator-(Self const& self, Int idx) {
+    friend constexpr inline Self operator-(Self const& self, Int idx) {
         return self + (-idx);
     }
 
-    template <typename Self> constexpr decltype(auto) operator[](this Self const& self, Self::difference_type idx) {
+    template <typename Self> constexpr inline decltype(auto) operator[](this Self const& self, Self::difference_type idx) {
         return *(self + idx);
     }
 
     // prevent construction by non-derived and non-iterator-facadeable types
-    IteratorFacade() = delete;
-    template <typename Self> constexpr explicit IteratorFacade(Self& /*self*/) {
+    inline IteratorFacade() = delete;
+    template <typename Self> constexpr explicit inline IteratorFacade(Self& /*self*/) {
         // cannot be done using constraints because the type is not fully instantiated yet when the compiler
         // instantiates the constructor. Note that this is different from the other methods because those are only
         // instantiated when used.

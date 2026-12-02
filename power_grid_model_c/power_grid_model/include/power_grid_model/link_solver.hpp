@@ -43,19 +43,19 @@ struct CooSparseMatrix {
     Idx row_number{};
     std::unordered_map<Idx, IntS> data_map{};
 
-    void prepare(Idx col_size) { row_number = col_size; }
-    void set_value(IntS value, Idx row_idx, Idx col_idx) {
+    inline void prepare(Idx col_size) { row_number = col_size; }
+    inline void set_value(IntS value, Idx row_idx, Idx col_idx) {
         assert(row_number != 0 && "row_number must be set before setting values in data_map");
         data_map[row_idx * row_number + col_idx] = value;
     }
-    std::optional<IntS> get_value(Idx row_idx, Idx col_idx) const {
+    inline std::optional<IntS> get_value(Idx row_idx, Idx col_idx) const {
         assert(row_number != 0 && "row_number must be set before getting values from data_map");
         if (auto const it = data_map.find(row_idx * row_number + col_idx); it != data_map.end()) {
             return it->second;
         }
         return std::nullopt;
     }
-    void add_to_value(IntS value, Idx row_idx, Idx col_idx) {
+    inline void add_to_value(IntS value, Idx row_idx, Idx col_idx) {
         assert(row_number != 0 && "row_number must be set before adding values in data_map");
         auto const key = row_idx * row_number + col_idx;
         if (auto const it = data_map.find(key); it != data_map.end()) {

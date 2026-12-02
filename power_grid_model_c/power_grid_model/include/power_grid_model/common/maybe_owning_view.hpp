@@ -24,68 +24,68 @@ class maybe_owning_view : public std::ranges::view_interface<maybe_owning_view<U
     View view_;
 
   public:
-    maybe_owning_view() = default;
+    inline maybe_owning_view() = default;
 
-    constexpr maybe_owning_view(Underlying&& underlying) : underlying_(std::move(underlying)), view_{underlying_} {}
-    constexpr maybe_owning_view(View view) : underlying_{/*default is empty*/}, view_{std::move(view)} {}
+    constexpr inline maybe_owning_view(Underlying&& underlying) : underlying_(std::move(underlying)), view_{underlying_} {}
+    constexpr inline maybe_owning_view(View view) : underlying_{/*default is empty*/}, view_{std::move(view)} {}
 
-    maybe_owning_view(maybe_owning_view&&) noexcept = default;
-    constexpr maybe_owning_view(maybe_owning_view const&) = delete;
-    maybe_owning_view& operator=(maybe_owning_view&&) noexcept = default;
-    constexpr maybe_owning_view& operator=(maybe_owning_view const&) = delete;
-    ~maybe_owning_view() = default;
+    inline maybe_owning_view(maybe_owning_view&&) noexcept = default;
+    constexpr inline maybe_owning_view(maybe_owning_view const&) = delete;
+    inline maybe_owning_view& operator=(maybe_owning_view&&) noexcept = default;
+    constexpr inline maybe_owning_view& operator=(maybe_owning_view const&) = delete;
+    inline ~maybe_owning_view() = default;
 
-    constexpr maybe_owning_view& operator=(Underlying&& underlying) {
+    constexpr inline maybe_owning_view& operator=(Underlying&& underlying) {
         underlying_ = std::move(underlying);
         view_ = underlying_;
         return *this;
     }
-    constexpr maybe_owning_view& operator=(View view) {
+    constexpr inline maybe_owning_view& operator=(View view) {
         underlying_ = {/*default is empty*/};
         view_ = std::move(view);
         return *this;
     }
 
-    constexpr operator View() const { return view_; }
+    constexpr inline operator View() const { return view_; }
 
-    constexpr auto begin() { return std::ranges::begin(view_); }
-    constexpr auto end() { return std::ranges::end(view_); }
-    constexpr auto begin() const
+    constexpr inline auto begin() { return std::ranges::begin(view_); }
+    constexpr inline auto end() { return std::ranges::end(view_); }
+    constexpr inline auto begin() const
         requires std::ranges::range<Underlying const>
     {
         return std::ranges::begin(view_);
     }
-    constexpr auto end() const
+    constexpr inline auto end() const
         requires std::ranges::range<Underlying const>
     {
         return std::ranges::end(view_);
     }
-    constexpr bool empty() const
+    constexpr inline bool empty() const
         requires requires { std::ranges::empty(view_); }
     {
         return std::ranges::empty(view_);
     }
-    constexpr auto size() const
+    constexpr inline auto size() const
         requires std::ranges::sized_range<View>
     {
         return std::ranges::size(view_);
     }
-    constexpr auto& operator[](std::integral auto idx)
+    constexpr inline auto& operator[](std::integral auto idx)
         requires std::ranges::random_access_range<View>
     {
         return view_[idx];
     }
-    constexpr auto const& operator[](std::integral auto idx) const
+    constexpr inline auto const& operator[](std::integral auto idx) const
         requires std::ranges::random_access_range<View>
     {
         return view_[idx];
     }
-    constexpr auto* data()
+    constexpr inline auto* data()
         requires std::ranges::contiguous_range<View>
     {
         return view_.data();
     }
-    constexpr auto const* data() const
+    constexpr inline auto const* data() const
         requires std::ranges::contiguous_range<View>
     {
         return view_.data();

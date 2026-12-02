@@ -88,11 +88,11 @@ class ColumnarAttributeRange : public std::ranges::view_interface<ColumnarAttrib
       public:
         using value_type = std::remove_const_t<T>;
 
-        Proxy() = default;
-        Proxy(Idx idx, std::span<AttributeBuffer<Data> const> attribute_buffers)
+        inline Proxy() = default;
+        inline Proxy(Idx idx, std::span<AttributeBuffer<Data> const> attribute_buffers)
             : idx_{idx}, attribute_buffers_{std::move(attribute_buffers)} {}
 
-        Proxy& operator=(value_type const& value)
+        inline Proxy& operator=(value_type const& value)
             requires is_data_mutable_v<dataset_type>
         {
             for (auto const& attribute_buffer : attribute_buffers_) {
@@ -112,8 +112,8 @@ class ColumnarAttributeRange : public std::ranges::view_interface<ColumnarAttrib
             }
             return *this;
         }
-        operator value_type() const { return get(); }
-        value_type get() const {
+        inline operator value_type() const { return get(); }
+        inline value_type get() const {
             value_type result{};
             for (auto const& attribute_buffer : attribute_buffers_) {
                 assert(attribute_buffer.meta_attribute != nullptr);
@@ -149,52 +149,52 @@ class ColumnarAttributeRange : public std::ranges::view_interface<ColumnarAttrib
         using pointer = std::add_pointer_t<value_type>;
         using reference = std::add_lvalue_reference_t<value_type>;
 
-        iterator() : IteratorFacade{*this} {};
-        iterator(difference_type idx, std::span<AttributeBuffer<Data> const> attribute_buffers)
+        inline iterator() : IteratorFacade{*this} {};
+        inline iterator(difference_type idx, std::span<AttributeBuffer<Data> const> attribute_buffers)
             : IteratorFacade{*this}, current_{idx, attribute_buffers} {}
 
-        constexpr auto operator*() -> reference { return current_; }
-        constexpr auto operator*() const -> std::add_lvalue_reference_t<std::add_const_t<value_type>> {
+        constexpr inline auto operator*() -> reference { return current_; }
+        constexpr inline auto operator*() const -> std::add_lvalue_reference_t<std::add_const_t<value_type>> {
             return current_;
         }
 
-        friend constexpr auto operator<=>(iterator const& first, iterator const& second) {
+        friend constexpr inline auto operator<=>(iterator const& first, iterator const& second) {
             return first.current_idx() <=> second.current_idx();
         }
 
-        constexpr auto operator+=(difference_type n) -> std::add_lvalue_reference_t<iterator> {
+        constexpr inline auto operator+=(difference_type n) -> std::add_lvalue_reference_t<iterator> {
             current_idx() += n;
             return *this;
         }
 
-        friend constexpr auto operator-(iterator const& first, iterator const& second) -> difference_type {
+        friend constexpr inline auto operator-(iterator const& first, iterator const& second) -> difference_type {
             return first.current_idx() - second.current_idx();
         }
 
       private:
-        constexpr auto current_idx() const { return current_.idx_; }
-        constexpr auto& current_idx() { return current_.idx_; }
+        constexpr inline auto current_idx() const { return current_.idx_; }
+        constexpr inline auto& current_idx() { return current_.idx_; }
 
         Proxy current_;
     };
 
-    ColumnarAttributeRange() = default;
-    ColumnarAttributeRange(Idx size, std::span<AttributeBuffer<Data> const> attribute_buffers)
+    inline ColumnarAttributeRange() = default;
+    inline ColumnarAttributeRange(Idx size, std::span<AttributeBuffer<Data> const> attribute_buffers)
         : size_{size}, attribute_buffers_{std::move(attribute_buffers)} {}
-    ColumnarAttributeRange(ColumnarAttributeRange::iterator begin, ColumnarAttributeRange::iterator end)
+    inline ColumnarAttributeRange(ColumnarAttributeRange::iterator begin, ColumnarAttributeRange::iterator end)
         : size_{std::distance(begin, end)},
           start_{begin->idx_},
           attribute_buffers_{begin->attribute_buffers_.begin(), begin->attribute_buffers_.end()} {
         assert(begin + std::distance(begin, end) == end);
     }
 
-    constexpr Idx size() const { return size_; }
-    constexpr bool empty() const { return size_ == 0; }
-    iterator begin() const { return get(0); }
-    iterator end() const { return get(size_); }
-    auto operator[](Idx idx) const { return *get(idx); }
+    constexpr inline Idx size() const { return size_; }
+    constexpr inline bool empty() const { return size_ == 0; }
+    inline iterator begin() const { return get(0); }
+    inline iterator end() const { return get(size_); }
+    inline auto operator[](Idx idx) const { return *get(idx); }
     template <typename AttributeType>
-    std::span<AttributeType const> get_attribute_span(std::string_view attribute_name) const {
+    inline std::span<AttributeType const> get_attribute_span(std::string_view attribute_name) const {
         auto const it = std::ranges::find_if(attribute_buffers_, [attribute_name](auto const& buffer) {
             return buffer.meta_attribute->name == attribute_name;
         });
@@ -206,7 +206,7 @@ class ColumnarAttributeRange : public std::ranges::view_interface<ColumnarAttrib
     }
 
   private:
-    iterator get(Idx idx) const { return iterator{start_ + idx, attribute_buffers_}; }
+    inline iterator get(Idx idx) const { return iterator{start_ + idx, attribute_buffers_}; }
 
     Idx size_{};
     Idx start_{};
@@ -272,7 +272,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
 
     static constexpr Idx invalid_index{-1};
 
-    Dataset(bool is_batch, Idx batch_size, std::string_view dataset_name, MetaData const& meta_data)
+    inline Dataset(bool is_batch, Idx batch_size, std::string_view dataset_name, MetaData const& meta_data)
         : meta_data_{&meta_data},
           dataset_info_{.is_batch = is_batch,
                         .batch_size = batch_size,
@@ -290,7 +290,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     template <dataset_type_tag other_dataset_type>
         requires((is_data_mutable_v<other_dataset_type> && !is_data_mutable_v<dataset_type>) ||
                  (is_indptr_mutable_v<other_dataset_type> && !is_indptr_mutable_v<dataset_type>))
-    Dataset(Dataset<other_dataset_type> const& other)
+    inline Dataset(Dataset<other_dataset_type> const& other)
         : meta_data_{&other.meta_data()}, dataset_info_{other.get_description()} {
         for (Idx i{}; i != other.n_components(); ++i) {
             auto const& buffer = other.get_buffer(i);
@@ -305,77 +305,77 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
     }
 
-    MetaData const& meta_data() const { return *meta_data_; }
-    bool empty() const { return dataset_info_.component_info.empty(); }
-    bool is_batch() const { return dataset_info_.is_batch; }
-    Idx batch_size() const { return dataset_info_.batch_size; }
-    MetaDataset const& dataset() const { return *dataset_info_.dataset; }
-    Idx n_components() const { return static_cast<Idx>(buffers_.size()); }
-    DatasetInfo const& get_description() const { return dataset_info_; }
-    Buffer const& get_buffer(std::string_view component) const { return get_buffer(find_component(component, true)); }
-    Buffer const& get_buffer(Idx i) const { return buffers_[i]; }
+    inline MetaData const& meta_data() const { return *meta_data_; }
+    inline bool empty() const { return dataset_info_.component_info.empty(); }
+    inline bool is_batch() const { return dataset_info_.is_batch; }
+    inline Idx batch_size() const { return dataset_info_.batch_size; }
+    inline MetaDataset const& dataset() const { return *dataset_info_.dataset; }
+    inline Idx n_components() const { return static_cast<Idx>(buffers_.size()); }
+    inline DatasetInfo const& get_description() const { return dataset_info_; }
+    inline Buffer const& get_buffer(std::string_view component) const { return get_buffer(find_component(component, true)); }
+    inline Buffer const& get_buffer(Idx i) const { return buffers_[i]; }
 
-    ComponentInfo const& get_component_info(std::string_view component) const {
+    inline ComponentInfo const& get_component_info(std::string_view component) const {
         return get_component_info(find_component(component, true));
     }
-    ComponentInfo const& get_component_info(Idx i) const { return dataset_info_.component_info[i]; }
+    inline ComponentInfo const& get_component_info(Idx i) const { return dataset_info_.component_info[i]; }
 
-    constexpr bool is_row_based(std::string_view component) const {
+    constexpr inline bool is_row_based(std::string_view component) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return false;
         }
         return is_row_based(idx);
     }
-    constexpr bool is_row_based(Idx const i) const { return is_row_based(buffers_[i]); }
-    constexpr bool is_row_based(Buffer const& buffer) const { return buffer.data != nullptr; }
-    constexpr bool is_columnar(std::string_view component, bool with_attribute_buffers = false) const {
+    constexpr inline bool is_row_based(Idx const i) const { return is_row_based(buffers_[i]); }
+    constexpr inline bool is_row_based(Buffer const& buffer) const { return buffer.data != nullptr; }
+    constexpr inline bool is_columnar(std::string_view component, bool with_attribute_buffers = false) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return false;
         }
         return is_columnar(idx, with_attribute_buffers);
     }
-    constexpr bool is_columnar(Idx const i, bool with_attribute_buffers = false) const {
+    constexpr inline bool is_columnar(Idx const i, bool with_attribute_buffers = false) const {
         return is_columnar(buffers_[i], with_attribute_buffers);
     }
-    constexpr bool is_columnar(Buffer const& buffer, bool with_attribute_buffers = false) const {
+    constexpr inline bool is_columnar(Buffer const& buffer, bool with_attribute_buffers = false) const {
         return !is_row_based(buffer) && !(with_attribute_buffers && buffer.attributes.empty());
     }
 
-    constexpr bool is_dense(std::string_view component) const {
+    constexpr inline bool is_dense(std::string_view component) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return true; // by definition
         }
         return is_dense(idx);
     }
-    constexpr bool is_dense(Idx const i) const { return is_dense(buffers_[i]); }
-    constexpr bool is_dense(Buffer const& buffer) const { return buffer.indptr.empty(); }
-    constexpr bool is_dense() const {
+    constexpr inline bool is_dense(Idx const i) const { return is_dense(buffers_[i]); }
+    constexpr inline bool is_dense(Buffer const& buffer) const { return buffer.indptr.empty(); }
+    constexpr inline bool is_dense() const {
         return std::ranges::all_of(buffers_, [this](Buffer const& buffer) { return is_dense(buffer); });
     }
-    constexpr bool is_sparse(std::string_view component, bool with_attribute_buffers = false) const {
+    constexpr inline bool is_sparse(std::string_view component, bool with_attribute_buffers = false) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return false;
         }
         return is_sparse(idx, with_attribute_buffers);
     }
-    constexpr bool is_sparse(Idx const i, bool with_attribute_buffers = false) const {
+    constexpr inline bool is_sparse(Idx const i, bool with_attribute_buffers = false) const {
         return is_sparse(buffers_[i], with_attribute_buffers);
     }
-    constexpr bool is_sparse(Buffer const& buffer) const { return !is_dense(buffer); }
+    constexpr inline bool is_sparse(Buffer const& buffer) const { return !is_dense(buffer); }
 
-    constexpr bool is_uniform(std::string_view component) const {
+    constexpr inline bool is_uniform(std::string_view component) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return true; // by definition
         }
         return is_uniform(idx);
     }
-    constexpr bool is_uniform(Idx const i) const { return is_uniform(buffers_[i]); }
-    constexpr bool is_uniform(Buffer const& buffer) const {
+    constexpr inline bool is_uniform(Idx const i) const { return is_uniform(buffers_[i]); }
+    constexpr inline bool is_uniform(Buffer const& buffer) const {
         if (is_dense(buffer)) {
             return true;
         }
@@ -386,14 +386,14 @@ template <dataset_type_tag dataset_type_> class Dataset {
                }) == buffer.indptr.end();
     }
 
-    constexpr Idx uniform_elements_per_scenario(std::string_view component) const {
+    constexpr inline Idx uniform_elements_per_scenario(std::string_view component) const {
         Idx const idx = find_component(component, false);
         if (idx == invalid_index) {
             return 0;
         }
         return uniform_elements_per_scenario(idx);
     }
-    constexpr Idx uniform_elements_per_scenario(Idx const i) const {
+    constexpr inline Idx uniform_elements_per_scenario(Idx const i) const {
         assert(is_uniform(i));
         if (is_dense(i)) {
             return get_component_info(i).elements_per_scenario;
@@ -403,7 +403,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         return indptr[1] - indptr[0];
     }
 
-    Idx find_component(std::string_view component, bool required = false) const {
+    inline Idx find_component(std::string_view component, bool required = false) const {
         auto const found = std::ranges::find_if(dataset_info_.component_info, [component](ComponentInfo const& x) {
             return x.component->name == component;
         });
@@ -416,22 +416,22 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
         return std::distance(dataset_info_.component_info.cbegin(), found);
     }
-    bool contains_component(std::string_view component) const { return find_component(component) >= 0; }
+    inline bool contains_component(std::string_view component) const { return find_component(component) >= 0; }
 
-    void add_component_info(std::string_view component, Idx elements_per_scenario, Idx total_elements)
+    inline void add_component_info(std::string_view component, Idx elements_per_scenario, Idx total_elements)
         requires is_indptr_mutable_v<dataset_type>
     {
         add_component_info_impl(component, elements_per_scenario, total_elements);
     }
 
-    void enable_attribute_indications(std::string_view component)
+    inline void enable_attribute_indications(std::string_view component)
         requires is_indptr_mutable_v<dataset_type>
     {
         Idx const idx = find_component(component, true);
         dataset_info_.component_info[idx].has_attribute_indications = true;
     }
 
-    void set_attribute_indications(std::string_view component, std::span<MetaAttribute const*> attribute_indications)
+    inline void set_attribute_indications(std::string_view component, std::span<MetaAttribute const*> attribute_indications)
         requires is_indptr_mutable_v<dataset_type>
     {
         Idx const idx = find_component(component, true);
@@ -439,7 +439,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
                                                                    attribute_indications.end()};
     }
 
-    void add_buffer(std::string_view component, std::integral auto elements_per_scenario_,
+    inline void add_buffer(std::string_view component, std::integral auto elements_per_scenario_,
                     std::integral auto total_elements_, Indptr* indptr, Data* data)
         requires(!is_indptr_mutable_v<dataset_type>)
     {
@@ -455,7 +455,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
     }
 
-    void set_buffer(std::string_view component, Indptr* indptr, Data* data)
+    inline void set_buffer(std::string_view component, Indptr* indptr, Data* data)
         requires is_indptr_mutable_v<dataset_type>
     {
         Idx const idx = find_component(component, true);
@@ -469,7 +469,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
     }
 
-    void add_attribute_buffer(std::string_view component, std::string_view attribute, Data* data)
+    inline void add_attribute_buffer(std::string_view component, std::string_view attribute, Data* data)
         requires(!is_indptr_mutable_v<dataset_type>)
     {
         add_attribute_buffer_impl(component, attribute, data);
@@ -493,7 +493,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     - `set_attribute_buffer` therefore should only be called if it has not been set yet.
     - this is the same behavior as `add_attribute_buffer`.
     */
-    void set_attribute_buffer(std::string_view component, std::string_view attribute, Data* data)
+    inline void set_attribute_buffer(std::string_view component, std::string_view attribute, Data* data)
         requires is_indptr_mutable_v<dataset_type>
     {
         add_attribute_buffer_impl(component, attribute, data);
@@ -502,7 +502,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     // get buffer by component type
     template <class type_getter, class ComponentType,
               class StructType = DataStruct<typename type_getter::template type<ComponentType>>>
-    SpanRange<StructType> get_buffer_span(Idx scenario = invalid_index) const {
+    inline SpanRange<StructType> get_buffer_span(Idx scenario = invalid_index) const {
         assert(scenario < batch_size());
 
         if (!is_batch() && scenario > 0) {
@@ -515,7 +515,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
 
     template <class type_getter, class ComponentType,
               class StructType = DataStruct<typename type_getter::template type<ComponentType>>>
-    RangeObject<StructType> get_columnar_buffer_span(Idx scenario = invalid_index) const {
+    inline RangeObject<StructType> get_columnar_buffer_span(Idx scenario = invalid_index) const {
         assert(scenario < batch_size());
 
         if (!is_batch() && scenario > 0) {
@@ -529,18 +529,18 @@ template <dataset_type_tag dataset_type_> class Dataset {
     // get buffer by component type for all non-empty scenarios in vector span
     template <class type_getter, class ComponentType,
               class StructType = DataStruct<typename type_getter::template type<ComponentType>>>
-    std::vector<SpanRange<StructType>> get_buffer_span_all_scenarios() const {
+    inline std::vector<SpanRange<StructType>> get_buffer_span_all_scenarios() const {
         return get_buffer_span_all_scenarios_impl<type_getter, ComponentType, SpanRange>();
     }
 
     template <class type_getter, class ComponentType,
               class StructType = DataStruct<typename type_getter::template type<ComponentType>>>
-    std::vector<RangeObject<StructType>> get_columnar_buffer_span_all_scenarios() const {
+    inline std::vector<RangeObject<StructType>> get_columnar_buffer_span_all_scenarios() const {
         return get_buffer_span_all_scenarios_impl<type_getter, ComponentType, RangeObject>();
     }
 
     // get individual dataset from batch
-    Dataset get_individual_scenario(Idx scenario) const
+    inline Dataset get_individual_scenario(Idx scenario) const
         requires(!is_indptr_mutable_v<dataset_type>)
     {
         assert(0 <= scenario && scenario < batch_size());
@@ -569,7 +569,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     }
 
     // get slice dataset from batch
-    Dataset get_slice_scenario(Idx begin, Idx end) const
+    inline Dataset get_slice_scenario(Idx begin, Idx end) const
         requires(!is_indptr_mutable_v<dataset_type>)
     {
         assert(begin <= end);
@@ -600,14 +600,14 @@ template <dataset_type_tag dataset_type_> class Dataset {
     template <class type_getter, class ComponentType, functor_c Func,
               class StructType = DataStruct<typename type_getter::template type<ComponentType>>>
         requires std::invocable<Func, SpanRange<StructType>> && std::invocable<Func, RangeObject<StructType>>
-    auto for_each_component(Func func, Idx scenario = invalid_index) const {
+    inline auto for_each_component(Func func, Idx scenario = invalid_index) const {
         if (is_columnar(ComponentType::name)) {
             return func(get_columnar_buffer_span<type_getter, ComponentType, StructType>(scenario));
         }
         return func(get_buffer_span<type_getter, ComponentType, StructType>(scenario));
     }
 
-    void set_next_cartesian_product_dimension(Dataset const* next) {
+    inline void set_next_cartesian_product_dimension(Dataset const* next) {
         Dataset const* current = next;
         while (current != nullptr) {
             if (this == current) {
@@ -617,7 +617,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
         next_ = next;
     }
-    Dataset const* get_next_cartesian_product_dimension() const { return next_; }
+    inline Dataset const* get_next_cartesian_product_dimension() const { return next_; }
 
   private:
     MetaData const* meta_data_;
@@ -625,11 +625,11 @@ template <dataset_type_tag dataset_type_> class Dataset {
     std::vector<Buffer> buffers_;
     Dataset const* next_{};
 
-    std::span<Indptr> get_indptr_span(Indptr* indptr) const {
+    inline std::span<Indptr> get_indptr_span(Indptr* indptr) const {
         return std::span{indptr, static_cast<size_t>(batch_size() + 1)};
     }
 
-    void check_uniform_integrity(Idx elements_per_scenario, Idx total_elements) {
+    inline void check_uniform_integrity(Idx elements_per_scenario, Idx total_elements) {
         if ((elements_per_scenario >= 0) && (elements_per_scenario * batch_size() != total_elements)) {
             throw DatasetError{
                 "For a uniform buffer, total_elements should be equal to elements_per_scenario * batch_size!\n"};
@@ -638,7 +638,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
 
     template <typename check_indptr_content>
         requires std::same_as<check_indptr_content, mutable_t> || std::same_as<check_indptr_content, immutable_t>
-    void check_non_uniform_integrity(Idx elements_per_scenario, Idx total_elements, Indptr* indptr) {
+    inline void check_non_uniform_integrity(Idx elements_per_scenario, Idx total_elements, Indptr* indptr) {
         if (elements_per_scenario < 0) {
             if (!indptr) {
                 throw DatasetError{"For a non-uniform buffer, indptr should be supplied!\n"};
@@ -658,7 +658,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         }
     }
 
-    void add_component_info_impl(std::string_view component, Idx elements_per_scenario, Idx total_elements) {
+    inline void add_component_info_impl(std::string_view component, Idx elements_per_scenario, Idx total_elements) {
         if (find_component(component) >= 0) {
             throw DatasetError{"Cannot have duplicated components!\n"};
         }
@@ -669,7 +669,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         buffers_.push_back(Buffer{});
     }
 
-    void add_attribute_buffer_impl(std::string_view component, std::string_view attribute, Data* data) {
+    inline void add_attribute_buffer_impl(std::string_view component, std::string_view attribute, Data* data) {
         Idx const idx = find_component(component, true);
         Buffer& buffer = buffers_[idx];
         if (!is_columnar(buffer)) {
@@ -690,7 +690,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     }
 
     template <class RangeType>
-    RangeType get_span_impl(RangeType const& total_range, Idx scenario, Buffer const& buffer,
+    inline RangeType get_span_impl(RangeType const& total_range, Idx scenario, Buffer const& buffer,
                             ComponentInfo const& info) const {
         if (scenario < 0) {
             return RangeType{std::begin(total_range), std::end(total_range)};
@@ -707,7 +707,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         requires std::ranges::view<RangeType<StructType>> &&
                  (std::same_as<RangeType<StructType>, SpanRange<StructType>> ||
                   std::same_as<RangeType<StructType>, RangeObject<StructType>>)
-    auto get_buffer_view_impl(Idx scenario, Idx component_idx) const {
+    inline auto get_buffer_view_impl(Idx scenario, Idx component_idx) const {
         using RangeType_ = RangeType<StructType>;
 
         // return empty span if the component does not exist
@@ -731,20 +731,20 @@ template <dataset_type_tag dataset_type_> class Dataset {
     }
 
     // get non-empty row buffer
-    template <class StructType> SpanRange<StructType> get_buffer_span_impl(Idx scenario, Idx component_idx) const {
+    template <class StructType> inline SpanRange<StructType> get_buffer_span_impl(Idx scenario, Idx component_idx) const {
         return get_buffer_view_impl<StructType, SpanRange>(scenario, component_idx);
     }
 
     // get non-empty columnar buffer
     template <class StructType>
-    RangeObject<StructType> get_columnar_buffer_span_impl(Idx scenario, Idx component_idx) const {
+    inline RangeObject<StructType> get_columnar_buffer_span_impl(Idx scenario, Idx component_idx) const {
         return get_buffer_view_impl<StructType, RangeObject>(scenario, component_idx);
     }
 
     template <class type_getter, class ComponentType, template <typename> typename RangeType,
               typename StructType = DataStruct<typename type_getter::template type<ComponentType>>>
         requires std::ranges::view<RangeType<StructType>>
-    std::vector<RangeType<StructType>> get_buffer_span_all_scenarios_impl() const {
+    inline std::vector<RangeType<StructType>> get_buffer_span_all_scenarios_impl() const {
         Idx const component_idx = find_component(ComponentType::name, false);
         return IdxRange{batch_size()} | std::views::transform([this, component_idx](Idx scenario) {
                    return get_buffer_view_impl<StructType, RangeType>(scenario, component_idx);

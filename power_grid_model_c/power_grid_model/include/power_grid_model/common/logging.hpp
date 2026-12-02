@@ -91,41 +91,41 @@ class Logger {
   public:
     // Returns false only if the event is guaranteed to be discarded, so that callers can skip constructing
     // potentially expensive messages. A false positive only costs performance; a false negative loses logs.
-    [[nodiscard]] virtual bool should_log(LogEvent /*tag*/) const { return true; }
+    [[nodiscard]] virtual inline bool should_log(LogEvent /*tag*/) const { return true; }
 
     virtual void log(LogEvent tag) = 0;
     virtual void log(LogEvent tag, std::string_view message) = 0;
     virtual void log(LogEvent tag, double value) = 0;
     virtual void log(LogEvent tag, Idx value) = 0;
 
-    template <LazyLoggingFn Fn> void log(LogEvent tag, Fn fn) {
+    template <LazyLoggingFn Fn> inline void log(LogEvent tag, Fn fn) {
         if (should_log(tag)) {
             log(tag, std::invoke(fn));
         }
     }
 
-    void log(std::string_view message) { log(LogEvent::unknown, message); }
-    template <LazyLoggingFn Fn> void log(Fn fn) { log(LogEvent::unknown, fn); }
+    inline void log(std::string_view message) { log(LogEvent::unknown, message); }
+    template <LazyLoggingFn Fn> inline void log(Fn fn) { log(LogEvent::unknown, fn); }
 
-    Logger(Logger&&) noexcept = default;
-    Logger& operator=(Logger&&) noexcept = default;
-    virtual ~Logger() = default;
+    inline Logger(Logger&&) noexcept = default;
+    inline Logger& operator=(Logger&&) noexcept = default;
+    virtual inline ~Logger() = default;
 
   protected:
-    Logger() = default;
-    Logger(Logger const&) = default;
-    Logger& operator=(Logger const&) = default;
+    inline Logger() = default;
+    inline Logger(Logger const&) = default;
+    inline Logger& operator=(Logger const&) = default;
 };
 
 class MultiThreadedLogger : public Logger {
   public:
-    virtual std::unique_ptr<Logger> create_child() { return nullptr; };
+    virtual inline std::unique_ptr<Logger> create_child() { return nullptr; };
 
     // The function is called exactly once with a string_view valid only for the duration of the call.
     // Default: no op / delivers an empty view
-    virtual void get_output(std::function<void(std::string_view)> const& callback) const { callback({}); }
+    virtual inline void get_output(std::function<void(std::string_view)> const& callback) const { callback({}); }
 
-    virtual void clear_content() {
+    virtual inline void clear_content() {
         // Clear accumulated content. Default: no-op.
     }
 };

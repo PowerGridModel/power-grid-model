@@ -94,15 +94,15 @@ struct TrafoGraphEdge {
     EdgeWeight weight{};
     ID id{na_IntID}; // transformer ID from user input
 
-    constexpr TrafoGraphEdge() = default;
-    constexpr TrafoGraphEdge(Idx2D regulated_idx_, EdgeWeight weight_, ID id_ = na_IntID)
+    constexpr inline TrafoGraphEdge() = default;
+    constexpr inline TrafoGraphEdge(Idx2D regulated_idx_, EdgeWeight weight_, ID id_ = na_IntID)
         : regulated_idx{regulated_idx_}, weight{weight_}, id{id_} {}
 
-    bool operator==(TrafoGraphEdge const& other) const {
+    inline bool operator==(TrafoGraphEdge const& other) const {
         return regulated_idx == other.regulated_idx && weight == other.weight && id == other.id;
     } // thanks boost
 
-    auto constexpr operator<=>(TrafoGraphEdge const& other) const {
+    inline auto constexpr operator<=>(TrafoGraphEdge const& other) const {
         if (auto cmp = weight <=> other.weight; std::is_neq(cmp)) {
             return cmp;
         }
@@ -124,14 +124,14 @@ struct RegulatedTrafoProperties {
     Idx id{}; // Idx (int64_t) allows implicit conversion from ID (int32_t)
     ControlSide control_side{};
 
-    constexpr std::strong_ordering operator<=>(RegulatedTrafoProperties const& other) const {
+    constexpr inline std::strong_ordering operator<=>(RegulatedTrafoProperties const& other) const {
         if (auto cmp = id <=> other.id; std::is_neq(cmp)) {
             return cmp;
         }
         return static_cast<std::underlying_type_t<ControlSide>>(control_side) <=>
                static_cast<std::underlying_type_t<ControlSide>>(other.control_side);
     }
-    constexpr bool operator==(RegulatedTrafoProperties const& other) const = default;
+    constexpr inline bool operator==(RegulatedTrafoProperties const& other) const = default;
 };
 
 using RegulatedTrafos = std::set<RegulatedTrafoProperties>;
@@ -150,8 +150,8 @@ struct RegulatedObjects {
     RegulatedTrafos trafos;
     RegulatedTrafos trafos3w;
 
-    RegulatedInfo contains_trafo(Idx const& id) const { return regulated_trafos_contain(trafos, id); }
-    RegulatedInfo contains_trafo3w(Idx const& id) const { return regulated_trafos_contain(trafos3w, id); }
+    inline RegulatedInfo contains_trafo(Idx const& id) const { return regulated_trafos_contain(trafos, id); }
+    inline RegulatedInfo contains_trafo3w(Idx const& id) const { return regulated_trafos_contain(trafos3w, id); }
 };
 
 using TransformerGraph = boost::compressed_sparse_row_graph<boost::directedS, TrafoGraphVertex, TrafoGraphEdge,
@@ -451,7 +451,7 @@ inline auto rank_transformers(State const& state) -> RankedTransformerGroups {
 
 struct TransformerRanker {
     template <main_core::main_model_state_c State>
-    auto operator()(State const& state) const -> RankedTransformerGroups {
+    inline auto operator()(State const& state) const -> RankedTransformerGroups {
         return rank_transformers(state);
     }
 };
@@ -502,36 +502,36 @@ constexpr IntS one_step_control_voltage_down(transformer_c auto const& transform
 template <transformer_c... TransformerTypes> class TransformerWrapper {
   public:
     template <transformer_c TransformerType>
-    TransformerWrapper(std::reference_wrapper<const TransformerType> transformer, Idx2D const& index,
+    inline TransformerWrapper(std::reference_wrapper<const TransformerType> transformer, Idx2D const& index,
                        Idx topology_index)
         : transformer_{std::move(transformer)}, index_{index}, topology_index_{topology_index} {}
 
-    constexpr auto index() const { return index_; }
-    constexpr auto topology_index() const { return topology_index_; }
+    constexpr inline auto index() const { return index_; }
+    constexpr inline auto topology_index() const { return topology_index_; }
 
-    ID id() const {
+    inline ID id() const {
         return apply([](auto const& t) { return t.id(); });
     }
-    IntS tap_pos() const {
+    inline IntS tap_pos() const {
         return apply([](auto const& t) { return t.tap_pos(); });
     }
-    IntS tap_min() const {
+    inline IntS tap_min() const {
         return apply([](auto const& t) { return t.tap_min(); });
     }
-    IntS tap_max() const {
+    inline IntS tap_max() const {
         return apply([](auto const& t) { return t.tap_max(); });
     }
-    IntS tap_side() const {
+    inline IntS tap_side() const {
         return apply([](auto const& t) { return std::to_underlying(t.tap_side()); });
     }
-    int64_t tap_range() const {
+    inline int64_t tap_range() const {
         return apply([](auto const& t) {
             return std::abs(static_cast<int64_t>(t.tap_max()) - static_cast<int64_t>(t.tap_min()));
         });
     }
     template <typename Func>
         requires(std::invocable<Func, TransformerTypes const&> && ...)
-    auto apply(Func const& func) const {
+    inline auto apply(Func const& func) const {
         return std::visit([&func](auto const& t) { return func(t.get()); }, transformer_);
     }
 
@@ -546,7 +546,7 @@ template <transformer_c... TransformerTypes> struct TapRegulatorRef {
     std::reference_wrapper<const TransformerTapRegulator> regulator;
     TransformerWrapper<TransformerTypes...> transformer;
 
-    bool control_at_tap_side() const {
+    inline bool control_at_tap_side() const {
         return std::to_underlying(regulator.get().control_side()) == transformer.tap_side();
     }
 };
@@ -720,7 +720,7 @@ struct VoltageBand {
     double u_set{};
     double u_band{};
 
-    friend constexpr auto operator<=>(double voltage, VoltageBand const& band) {
+    friend constexpr inline auto operator<=>(double voltage, VoltageBand const& band) {
         assert(band.u_band >= 0.0);
 
         auto const lower = band.u_set - 0.5 * band.u_band;
@@ -738,7 +738,7 @@ template <symmetry_tag sym> struct NodeState {
     ComplexValue<sym> u;
     ComplexValue<sym> i;
 
-    friend auto operator<=>(NodeState<sym> const& state, TransformerTapRegulatorCalcParam const& param) {
+    friend inline auto operator<=>(NodeState<sym> const& state, TransformerTapRegulatorCalcParam const& param) {
         auto const u_compensated = state.u + param.z_compensation * state.i;
         auto const v_compensated = mean_val(cabs(u_compensated)); // TODO(mgovers): handle asym correctly
         return v_compensated <=> VoltageBand{.u_set = param.u_set, .u_band = param.u_band};
@@ -747,17 +747,17 @@ template <symmetry_tag sym> struct NodeState {
 
 class RankIteration {
   public:
-    RankIteration(std::vector<uint64_t> iterations_per_rank, Idx rank_index)
+    inline RankIteration(std::vector<uint64_t> iterations_per_rank, Idx rank_index)
         : iterations_per_rank_{std::move(iterations_per_rank)}, rank_index_{rank_index} {}
 
     // Getters
-    constexpr auto const& iterations_per_rank() const { return iterations_per_rank_; }
-    constexpr auto rank_index() const { return rank_index_; }
+    constexpr inline auto const& iterations_per_rank() const { return iterations_per_rank_; }
+    constexpr inline auto rank_index() const { return rank_index_; }
 
     // Setters
-    void set_rank_index(Idx rank_index) { rank_index_ = rank_index; }
+    inline void set_rank_index(Idx rank_index) { rank_index_ = rank_index; }
 
-    bool iterate_ranks(auto const& ranked_order, auto apply_single_object_in_rank, bool adjusted) {
+    inline bool iterate_ranks(auto const& ranked_order, auto apply_single_object_in_rank, bool adjusted) {
         for (Idx i = 0; i < static_cast<Idx>(ranked_order.size()); ++i) {
             auto const& same_rank_regulators = ranked_order[i];
             for (Idx j = 0; j < static_cast<Idx>(same_rank_regulators.size()); ++j) {
@@ -811,21 +811,21 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
 
     class BinarySearch {
       public:
-        BinarySearch() = default;
-        BinarySearch(IntS tap_pos, IntS tap_min, IntS tap_max, bool control_at_tap_side) {
+        inline BinarySearch() = default;
+        inline BinarySearch(IntS tap_pos, IntS tap_min, IntS tap_max, bool control_at_tap_side) {
             reset(tap_pos, tap_min, tap_max, control_at_tap_side);
         }
 
-        constexpr IntS get_current_tap() const { return current_; }
-        constexpr bool get_last_down() const { return last_down_; }
-        constexpr bool get_inevitable_run() const { return inevitable_run_; }
-        constexpr bool get_end_of_bs() const { return lower_bound_ >= upper_bound_; }
+        constexpr inline IntS get_current_tap() const { return current_; }
+        constexpr inline bool get_last_down() const { return last_down_; }
+        constexpr inline bool get_inevitable_run() const { return inevitable_run_; }
+        constexpr inline bool get_end_of_bs() const { return lower_bound_ >= upper_bound_; }
 
-        constexpr void set_current_tap(IntS current_tap) { current_ = current_tap; }
-        constexpr void set_last_check(bool last_check) { last_check_ = last_check; }
-        constexpr void set_inevitable_run(bool inevitable_run) { inevitable_run_ = inevitable_run; }
+        constexpr inline void set_current_tap(IntS current_tap) { current_ = current_tap; }
+        constexpr inline void set_last_check(bool last_check) { last_check_ = last_check; }
+        constexpr inline void set_inevitable_run(bool inevitable_run) { inevitable_run_ = inevitable_run; }
 
-        void recalibrate(bool strategy_max) {
+        inline void recalibrate(bool strategy_max) {
             // This if statement checks both conditions in the corresponding transformer
             // whether the tap_max and tap_min are reversed, as well as whether the optimization
             // has a max strategy.
@@ -842,7 +842,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             }
         }
 
-        void propose_new_pos(bool strategy_max, bool above_range) {
+        inline void propose_new_pos(bool strategy_max, bool above_range) {
             bool const is_down = (above_range == tap_reverse_) != control_at_tap_side_;
             if (last_check_) {
                 current_ = is_down ? lower_bound_ : upper_bound_;
@@ -853,7 +853,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             }
         }
 
-        IntS repropose_tap(bool strategy_max, bool previous_down, bool& tap_changed) {
+        inline IntS repropose_tap(bool strategy_max, bool previous_down, bool& tap_changed) {
             // __prefer_higher__ indicates a preference towards higher voltage
             // that is a result of both the strategy as well as whether the current
             // transformer has a reversed tap_max and tap_min
@@ -877,12 +877,12 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             return tap_pos;
         }
 
-        void rewind(IntS tap_pos, IntS tap_min, IntS tap_max) {
+        inline void rewind(IntS tap_pos, IntS tap_min, IntS tap_max) {
             reset(tap_pos, tap_min, tap_max, control_at_tap_side_);
         }
 
       private:
-        void reset(IntS tap_pos, IntS tap_min, IntS tap_max, bool control_at_tap_side) {
+        inline void reset(IntS tap_pos, IntS tap_min, IntS tap_max, bool control_at_tap_side) {
             last_down_ = false;
             last_check_ = false;
             current_ = tap_pos;
@@ -893,7 +893,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             control_at_tap_side_ = control_at_tap_side;
         }
 
-        void adjust(bool strategy_max = true) {
+        inline void adjust(bool strategy_max = true) {
             if (get_last_down()) {
                 upper_bound_ = current_;
             } else {
@@ -906,7 +906,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             }
         }
 
-        IntS search(bool prefer_higher_) const {
+        inline IntS search(bool prefer_higher_) const {
             // This logic is used to determine which of the middle points could be of interest
             // given strategy used in optimization:
             // Since in BinarySearch we insist on absolute upper and lower bounds, we only need to
@@ -936,7 +936,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
     Idx total_iterations{0}; // metric purpose only
 
   public:
-    TapPositionOptimizerImpl(Calculator calculator, StateUpdater updater, OptimizerStrategy strategy,
+    inline TapPositionOptimizerImpl(Calculator calculator, StateUpdater updater, OptimizerStrategy strategy,
                              meta_data::MetaData const& meta_data,
                              std::optional<SearchMethod> tap_search = std::nullopt)
         : meta_data_{&meta_data}, calculate_{std::move(calculator)}, update_{std::move(updater)}, strategy_{strategy} {
@@ -979,7 +979,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    auto optimize(State const& state, CalculationMethod method) -> MathOutput<ResultType> final {
+    inline auto optimize(State const& state, CalculationMethod method) -> MathOutput<ResultType> final {
         auto const order = regulator_mapping<TransformerTypes...>(state, TransformerRanker{}(state));
         auto const cache = cache_states(order);
         try {
@@ -993,11 +993,11 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    constexpr auto get_strategy() const { return strategy_; }
-    Idx get_total_iterations() const { return total_iterations; }
+    constexpr inline auto get_strategy() const { return strategy_; }
+    inline Idx get_total_iterations() const { return total_iterations; }
 
   private:
-    void opt_prep(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    inline void opt_prep(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         constexpr auto tap_pos_range_cmp = [](RegulatedTransformer const& x, RegulatedTransformer const& y) {
             return x.transformer.tap_range() < y.transformer.tap_range();
         };
@@ -1015,7 +1015,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         total_iterations = 0;
     }
 
-    void bs_prep(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    inline void bs_prep(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         if (tap_search_ == SearchMethod::linear_search) {
             return;
         }
@@ -1031,7 +1031,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    auto optimize(State const& state, std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
+    inline auto optimize(State const& state, std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
                   CalculationMethod method) -> MathOutput<ResultType> {
         pilot_run(regulator_order);
 
@@ -1045,7 +1045,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
                               iterate_with_fallback(state, regulator_order, method, SearchMethod::linear_search));
     }
 
-    auto produce_output(std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
+    inline auto produce_output(std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
                         ResultType solver_output) const -> MathOutput<ResultType> {
         TransformerTapPositionOutput transformer_tap_positions;
 
@@ -1062,7 +1062,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
                 .supernode_output = {}};
     }
 
-    auto iterate_with_fallback(State const& state,
+    inline auto iterate_with_fallback(State const& state,
                                std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
                                CalculationMethod method, SearchMethod search) -> ResultType {
         auto fallback = [this, &state, &regulator_order, &method, &search] {
@@ -1079,7 +1079,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    auto iterate(State const& state, std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
+    inline auto iterate(State const& state, std::vector<std::vector<RegulatedTransformer>> const& regulator_order,
                  CalculationMethod method, SearchMethod search) -> ResultType {
         auto result = calculate_(state, method);
         ++total_iterations;
@@ -1121,7 +1121,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return result;
     }
 
-    bool adjust_transformer(RegulatedTransformer const& regulator, State const& state, ResultType const& solver_output,
+    inline bool adjust_transformer(RegulatedTransformer const& regulator, State const& state, ResultType const& solver_output,
                             UpdateBuffer& update_data, SearchMethod search, BinarySearchOptions const& options) {
         switch (search) {
         case SearchMethod::binary_search:
@@ -1134,7 +1134,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
     }
 
     template <typename TransformerType, typename Regulator, typename State, typename ResultType>
-    auto compute_node_state_and_param(Regulator const& regulator, State const& state, ResultType const& solver_output) {
+    inline auto compute_node_state_and_param(Regulator const& regulator, State const& state, ResultType const& solver_output) {
         using sym = decode_symmetry_v<typename ResultType::value_type>;
 
         auto const param = regulator.regulator.get().template calc_param<sym>();
@@ -1145,7 +1145,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return std::make_pair(node_state, param);
     }
 
-    bool adjust_transformer_scan(RegulatedTransformer const& regulator, State const& state,
+    inline bool adjust_transformer_scan(RegulatedTransformer const& regulator, State const& state,
                                  ResultType const& solver_output, UpdateBuffer& update_data) {
         bool tap_changed = false;
 
@@ -1179,7 +1179,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return tap_changed;
     }
 
-    bool adjust_transformer_bs(RegulatedTransformer const& regulator, State const& state,
+    inline bool adjust_transformer_bs(RegulatedTransformer const& regulator, State const& state,
                                ResultType const& solver_output, UpdateBuffer& update_data,
                                BinarySearchOptions const& options) {
         auto const strategy_max = options.strategy_max;
@@ -1240,7 +1240,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return tap_changed;
     }
 
-    void update_state(UpdateBuffer const& update_data) const {
+    inline void update_state(UpdateBuffer const& update_data) const {
         static_assert(sizeof...(TransformerTypes) == std::tuple_size_v<UpdateBuffer>);
 
         ConstDataset update_dataset{false, 1, "update", *meta_data_};
@@ -1257,7 +1257,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    void update_binary_search(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    inline void update_binary_search(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         for (Idx i = 0; i < static_cast<Idx>(regulator_order.size()); ++i) {
             auto const& sub_order = regulator_order[i];
             for (Idx j = 0; j < static_cast<Idx>(sub_order.size()); ++j) {
@@ -1271,7 +1271,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    auto pilot_run(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    inline auto pilot_run(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         using namespace std::string_literals;
 
         constexpr auto max_voltage_pos = [](transformer_c auto const& transformer, bool control_at_tap_side) -> IntS {
@@ -1314,7 +1314,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    void exploit_neighborhood(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    inline void exploit_neighborhood(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         using namespace std::string_literals;
 
         constexpr auto increment_voltage = [](transformer_c auto const& transformer, bool control_at_tap_side) -> IntS {
@@ -1344,7 +1344,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         }
     }
 
-    static auto add_tap_pos_update(IntS new_tap_pos, transformer_c auto const& transformer, UpdateBuffer& update_data) {
+    static inline auto add_tap_pos_update(IntS new_tap_pos, transformer_c auto const& transformer, UpdateBuffer& update_data) {
         auto result = get_nan_update(transformer);
         result.id = transformer.id();
         result.tap_pos = new_tap_pos;
@@ -1355,7 +1355,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         requires((std::invocable<Func, TransformerTypes const&, bool> &&
                   std::same_as<std::invoke_result_t<Func, TransformerTypes const&, bool>, IntS>) &&
                  ...)
-    auto regulate_transformers(Func to_new_tap_pos,
+    inline auto regulate_transformers(Func to_new_tap_pos,
                                std::vector<std::vector<RegulatedTransformer>> const& regulator_order) const {
         UpdateBuffer update_data;
 
@@ -1376,7 +1376,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         update_state(update_data);
     }
 
-    static constexpr auto component_cache_update(transformer_c auto const& transformer) {
+    static constexpr inline auto component_cache_update(transformer_c auto const& transformer) {
         auto result = get_nan_update(transformer);
 
         result.id = transformer.id();
@@ -1385,7 +1385,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return transformer.inverse(result);
     }
 
-    static UpdateBuffer cache_states(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
+    static inline UpdateBuffer cache_states(std::vector<std::vector<RegulatedTransformer>> const& regulator_order) {
         UpdateBuffer result;
 
         auto const cache_transformer = [&result](transformer_c auto const& transformer) {
@@ -1401,11 +1401,11 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
         return result;
     }
 
-    template <transformer_c T> static std::vector<typename T::UpdateType>& get(UpdateBuffer& update_data) {
+    template <transformer_c T> static inline std::vector<typename T::UpdateType>& get(UpdateBuffer& update_data) {
         return std::get<transformer_index_of<T>>(update_data);
     }
 
-    template <transformer_c T> static std::vector<typename T::UpdateType> const& get(UpdateBuffer const& update_data) {
+    template <transformer_c T> static inline std::vector<typename T::UpdateType> const& get(UpdateBuffer const& update_data) {
         return std::get<transformer_index_of<T>>(update_data);
     }
 
@@ -1414,14 +1414,14 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             { get<T>(u).data() } -> std::convertible_to<void const*>;
             { get<T>(u).size() } -> std::convertible_to<Idx>;
         }
-    static auto add_buffer_to_update_dataset(UpdateBuffer const& update_buffer, std::string_view component_name,
+    static inline auto add_buffer_to_update_dataset(UpdateBuffer const& update_buffer, std::string_view component_name,
                                              ConstDataset& update_data) {
         auto const& data = get<T>(update_buffer);
         update_data.add_buffer(component_name, static_cast<Idx>(data.size()), static_cast<Idx>(data.size()), nullptr,
                                data.data());
     }
 
-    static constexpr auto get_nan_update(auto const& component) {
+    static constexpr inline auto get_nan_update(auto const& component) {
         using UpdateType = std::remove_cvref_t<decltype(component)>::UpdateType;
         return UpdateType{};
     }

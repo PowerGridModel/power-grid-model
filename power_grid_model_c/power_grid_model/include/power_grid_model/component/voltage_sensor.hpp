@@ -34,10 +34,10 @@ class GenericVoltageSensor : public Sensor {
   public:
     static constexpr char const* name = "generic_voltage_sensor";
 
-    explicit GenericVoltageSensor(GenericVoltageSensorInput const& generic_voltage_sensor_input)
+    explicit inline GenericVoltageSensor(GenericVoltageSensorInput const& generic_voltage_sensor_input)
         : Sensor{generic_voltage_sensor_input} {};
 
-    template <symmetry_tag sym> VoltageSensorOutput<sym> get_output(ComplexValue<sym> const& u) const {
+    template <symmetry_tag sym> inline VoltageSensorOutput<sym> get_output(ComplexValue<sym> const& u) const {
         if constexpr (is_symmetric_v<sym>) {
             assert(u != 0.0 + 0.0i);
             return get_sym_output(u);
@@ -55,14 +55,14 @@ class GenericVoltageSensor : public Sensor {
         }
     }
 
-    template <symmetry_tag sym> VoltageSensorOutput<sym> get_null_output() const {
+    template <symmetry_tag sym> inline VoltageSensorOutput<sym> get_null_output() const {
         return {.id = id(), .energized = false, .u_residual = {}, .u_angle_residual = {}};
     }
 
-    SensorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
+    inline SensorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
 
     // getter for calculation param
-    template <symmetry_tag sym> VoltageSensorCalcParam<sym> calc_param() const {
+    template <symmetry_tag sym> inline VoltageSensorCalcParam<sym> calc_param() const {
         if constexpr (is_symmetric_v<sym>) {
             return sym_calc_param();
         } else {
@@ -87,14 +87,14 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
     using UpdateType = VoltageSensorUpdate<sym>;
     template <symmetry_tag sym_calc> using OutputType = VoltageSensorOutput<sym_calc>;
 
-    explicit VoltageSensor(VoltageSensorInput<sym> const& voltage_sensor_input, double u_rated)
+    explicit inline VoltageSensor(VoltageSensorInput<sym> const& voltage_sensor_input, double u_rated)
         : GenericVoltageSensor{voltage_sensor_input},
           u_rated_{u_rated},
           u_sigma_{voltage_sensor_input.u_sigma * inv_u_norm()},
           u_measured_{voltage_sensor_input.u_measured * inv_u_norm()},
           u_angle_measured_{voltage_sensor_input.u_angle_measured} {};
 
-    UpdateChange update(VoltageSensorUpdate<sym> const& update_data) {
+    inline UpdateChange update(VoltageSensorUpdate<sym> const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         update_real_value<sym>(update_data.u_measured, u_measured_, inv_u_norm());
@@ -107,7 +107,7 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
         return {.topo = false, .param = false};
     }
 
-    VoltageSensorUpdate<sym> inverse(VoltageSensorUpdate<sym> update_data) const {
+    inline VoltageSensorUpdate<sym> inverse(VoltageSensorUpdate<sym> update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         double const scalar = u_rated_ * u_scale<sym>;
 
@@ -124,9 +124,9 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
     RealValue<sym> u_measured_;
     RealValue<sym> u_angle_measured_;
 
-    constexpr auto inv_u_norm() const { return 1.0 / (u_rated_ * u_scale<sym>); }
+    constexpr inline auto inv_u_norm() const { return 1.0 / (u_rated_ * u_scale<sym>); }
 
-    bool has_angle() const {
+    inline bool has_angle() const {
         if constexpr (is_symmetric_v<sym>) {
             return !is_nan(u_angle_measured_);
         } else {
@@ -134,7 +134,7 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
         }
     }
 
-    VoltageSensorCalcParam<symmetric_t> sym_calc_param() const final {
+    inline VoltageSensorCalcParam<symmetric_t> sym_calc_param() const final {
         double const u_variance = u_sigma_ * u_sigma_;
         if (has_angle()) {
             ComplexValue<sym> const u_phasor_measured{u_measured_ * exp(1i * u_angle_measured_)};
@@ -145,7 +145,7 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
         return {.value = u, .variance = u_variance};
     }
 
-    VoltageSensorCalcParam<asymmetric_t> asym_calc_param() const final {
+    inline VoltageSensorCalcParam<asymmetric_t> asym_calc_param() const final {
         double const u_variance = u_sigma_ * u_sigma_;
         if (has_angle()) {
             ComplexValue<asymmetric_t> const u{u_measured_ * exp(1i * u_angle_measured_)};
@@ -155,7 +155,7 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
         return {.value = u, .variance = u_variance};
     }
 
-    VoltageSensorOutput<symmetric_t> get_sym_output(ComplexValue<symmetric_t> const& u) const final {
+    inline VoltageSensorOutput<symmetric_t> get_sym_output(ComplexValue<symmetric_t> const& u) const final {
         VoltageSensorOutput<symmetric_t> value;
         value.id = id();
         value.energized = 1;
@@ -170,7 +170,7 @@ template <symmetry_tag sym> class VoltageSensor : public GenericVoltageSensor {
         return value;
     }
 
-    VoltageSensorOutput<asymmetric_t> get_asym_output(ComplexValue<asymmetric_t> const& u) const final {
+    inline VoltageSensorOutput<asymmetric_t> get_asym_output(ComplexValue<asymmetric_t> const& u) const final {
         VoltageSensorOutput<asymmetric_t> value;
         value.id = id();
         value.energized = 1;

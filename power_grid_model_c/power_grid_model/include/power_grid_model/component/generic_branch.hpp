@@ -43,7 +43,7 @@ class GenericBranch final : public Branch {
     using UpdateType = BranchUpdate;
     static constexpr char const* name = "generic_branch";
 
-    explicit GenericBranch(GenericBranchInput const& genericbranch_input, double u1_rated, double u2_rated)
+    explicit inline GenericBranch(GenericBranchInput const& genericbranch_input, double u1_rated, double u2_rated)
         : Branch{genericbranch_input},
           sn_{genericbranch_input.sn},
           r1_{genericbranch_input.r1},
@@ -60,10 +60,10 @@ class GenericBranch final : public Branch {
     }
 
     // override getter
-    double base_i_from() const override { return base_i_from_; }
-    double base_i_to() const override { return base_i_to_; }
-    double loading(double max_s, double /*max_i*/) const override { return std::isnan(sn_) ? 0.0 : (max_s / sn_); };
-    double phase_shift() const override { return theta_; }
+    inline double base_i_from() const override { return base_i_from_; }
+    inline double base_i_to() const override { return base_i_to_; }
+    inline double loading(double max_s, double /*max_i*/) const override { return std::isnan(sn_) ? 0.0 : (max_s / sn_); };
+    inline double phase_shift() const override { return theta_; }
 
   private:
     double sn_;
@@ -79,11 +79,11 @@ class GenericBranch final : public Branch {
     DoubleComplex y1_series_;
     DoubleComplex y1_shunt_;
 
-    BranchCalcParam<symmetric_t> sym_calc_param() const override {
+    inline BranchCalcParam<symmetric_t> sym_calc_param() const override {
         return calc_param_y_sym(y1_series_, y1_shunt_, k_ * std::exp(1.0i * theta_));
     }
 
-    [[noreturn]] BranchCalcParam<asymmetric_t> asym_calc_param() const override { throw NotImplementedError(); }
+    [[noreturn]] inline BranchCalcParam<asymmetric_t> asym_calc_param() const override { throw NotImplementedError(); }
 };
 
 } // namespace power_grid_model

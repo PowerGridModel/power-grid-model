@@ -19,13 +19,13 @@ class NoLogger : public Logger {
   public:
     using Logger::log;
 
-    void log(LogEvent /*tag*/) override { /* no logging */ }
-    void log(LogEvent /*tag*/, std::string_view /*message*/) override { /* no logging */ }
-    void log(LogEvent /*tag*/, double /*value*/) override { /* no logging */ }
-    void log(LogEvent /*tag*/, Idx /*value*/) override { /* no logging */ }
-    void log(std::string_view /*message*/) const { /* no logging */ }
-    [[nodiscard]] bool should_log(LogEvent /*tag*/) const override { return false; }
-    template <std::derived_from<Logger> T> T& merge_into(T& destination) const { return destination; }
+    inline void log(LogEvent /*tag*/) override { /* no logging */ }
+    inline void log(LogEvent /*tag*/, std::string_view /*message*/) override { /* no logging */ }
+    inline void log(LogEvent /*tag*/, double /*value*/) override { /* no logging */ }
+    inline void log(LogEvent /*tag*/, Idx /*value*/) override { /* no logging */ }
+    inline void log(std::string_view /*message*/) const { /* no logging */ }
+    [[nodiscard]] inline bool should_log(LogEvent /*tag*/) const override { return false; }
+    template <std::derived_from<Logger> T> inline T& merge_into(T& destination) const { return destination; }
 };
 
 } // namespace power_grid_model::common::logging

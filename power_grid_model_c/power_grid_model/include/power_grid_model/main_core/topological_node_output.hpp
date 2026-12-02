@@ -32,7 +32,7 @@ template <symmetry_tag sym> struct SuperNodeSolverInput {
     UserNodeValueVector<sym> node_injection;
     UserNodeValueVector<sym> node_flow_through_grid;
 
-    ComplexValueVector<sym> get_total_injection_per_node() const {
+    inline ComplexValueVector<sym> get_total_injection_per_node() const {
         assert(node_injection.size() == node_flow_through_grid.size());
 
         return std::views::zip(node_injection, node_flow_through_grid) | std::views::transform([](auto const& pair) {
@@ -121,7 +121,7 @@ struct AddApplianceInjection {
         requires flow_accumulator_c<AddToTarget, ComponentType, SolverOutputType> &&
                  (std::derived_from<ComponentType, Appliance> ||
                   (std::same_as<ComponentType, Fault> && short_circuit_solver_output_type<SolverOutputType>))
-    void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
+    inline void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
                     AddToTarget accumulate_injection) const {
         for (auto const& [component_idx, component_math_id] : enumerate(comp_base_sequence<ComponentType>(state))) {
             if (component_math_id.group == disconnected) {
@@ -139,7 +139,7 @@ struct AddApplianceInjection {
     template <typename ComponentType, typename SolverOutputType, typename AddToTarget>
         requires flow_accumulator_c<AddToTarget, ComponentType, SolverOutputType> &&
                  std::derived_from<ComponentType, Branch>
-    void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
+    inline void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
                     AddToTarget accumulate_injection) const {
         static_assert(!std::same_as<ComponentType, Link>);
 
@@ -163,7 +163,7 @@ struct AddApplianceInjection {
     template <typename ComponentType, typename SolverOutputType, typename AddToTarget>
         requires flow_accumulator_c<AddToTarget, ComponentType, SolverOutputType> &&
                  std::derived_from<ComponentType, Branch3>
-    void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
+    inline void operator()(main_model_state_c auto const& state, MathOutput<std::vector<SolverOutputType>> const& math_output,
                     AddToTarget accumulate_injection) const {
         for (auto const& [component_idx, component_math_id] : enumerate(comp_base_sequence<ComponentType>(state))) {
             if (component_math_id.group == disconnected) {

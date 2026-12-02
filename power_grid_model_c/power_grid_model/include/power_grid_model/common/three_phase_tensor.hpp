@@ -40,17 +40,17 @@ template <class T> using EigenDiagonalTensor3 = Eigen::DiagonalMatrix<T, 3>;
 
 template <scalar_value T> class Vector : public EigenVector3<T> {
   public:
-    Vector() { this->setConstant(T{}); };
+    inline Vector() { this->setConstant(T{}); };
     // eigen expression
-    template <typename OtherDerived> Vector(Eigen::ArrayBase<OtherDerived> const& other) : EigenVector3<T>{other} {}
-    template <typename OtherDerived> Vector& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
+    template <typename OtherDerived> inline Vector(Eigen::ArrayBase<OtherDerived> const& other) : EigenVector3<T>{other} {}
+    template <typename OtherDerived> inline Vector& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
         this->EigenVector3<T>::operator=(other);
         return *this;
     }
     // constructor of single value
     // for complex number, rotate the single value by 120 and 240 degrees for 1st and 2nd entry
     // this will create a symmetric phasor based on one phasor
-    explicit Vector(T const& x) {
+    explicit inline Vector(T const& x) {
         if constexpr (std::floating_point<T>) {
             (*this) << x, x, x;
         } else {
@@ -59,32 +59,32 @@ template <scalar_value T> class Vector : public EigenVector3<T> {
     }
     // piecewise constructor of single value
     // for both real and complex number, the value is repeated three times (without rotation)
-    explicit Vector(std::piecewise_construct_t /* tag */, T const& x) { (*this) << x, x, x; }
+    explicit inline Vector(std::piecewise_construct_t /* tag */, T const& x) { (*this) << x, x, x; }
     // constructor of three values
-    Vector(T const& x1, T const& x2, T const& x3) { (*this) << x1, x2, x3; }
+    inline Vector(T const& x1, T const& x2, T const& x3) { (*this) << x1, x2, x3; }
     // for complex, it is possible to construct from real part and imaginary part
     template <std::floating_point U>
         requires std::same_as<T, std::complex<U>>
-    Vector(Vector<U> real_part, Vector<U> imag_part)
+    inline Vector(Vector<U> real_part, Vector<U> imag_part)
         : Vector{{real_part(0), imag_part(0)}, {real_part(1), imag_part(1)}, {real_part(2), imag_part(2)}} {}
 };
 
 template <scalar_value T> class Tensor : public EigenTensor3<T> {
   public:
-    Tensor() { (*this) = EigenTensor3<T>::Zero(); }
+    inline Tensor() { (*this) = EigenTensor3<T>::Zero(); }
     // additional constructors
-    explicit Tensor(T const& x) { (*this) << x, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, x; }
-    explicit Tensor(T const& s, T const& m) { (*this) << s, m, m, m, s, m, m, m, s; }
-    explicit Tensor(T const& s1, T const& s2, T const& s3, T const& m12, T const& m13, T const& m23) {
+    explicit inline Tensor(T const& x) { (*this) << x, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, x; }
+    explicit inline Tensor(T const& s, T const& m) { (*this) << s, m, m, m, s, m, m, m, s; }
+    explicit inline Tensor(T const& s1, T const& s2, T const& s3, T const& m12, T const& m13, T const& m23) {
         (*this) << s1, m12, m13, m12, s2, m23, m13, m23, s3;
     }
-    explicit Tensor(Vector<T> const& v) {
+    explicit inline Tensor(Vector<T> const& v) {
         assert(v.size() == 3);
         (*this) << v(0), T{0}, T{0}, T{0}, v(1), T{0}, T{0}, T{0}, v(2);
     }
     // eigen expression
-    template <typename OtherDerived> Tensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor3<T>{other} {}
-    template <typename OtherDerived> Tensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
+    template <typename OtherDerived> inline Tensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor3<T>{other} {}
+    template <typename OtherDerived> inline Tensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
         this->EigenTensor3<T>::operator=(other);
         return *this;
     }
@@ -92,23 +92,23 @@ template <scalar_value T> class Tensor : public EigenTensor3<T> {
 
 template <scalar_value T> class Tensor4 : public EigenTensor4<T> {
   public:
-    Tensor4() { (*this) = EigenTensor4<T>::Zero(); }
+    inline Tensor4() { (*this) = EigenTensor4<T>::Zero(); }
     // additional constructors
-    explicit Tensor4(T const& x) {
+    explicit inline Tensor4(T const& x) {
         (*this) << x, T{0}, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, T{0}, x, T{0}, T{0}, T{0}, T{0}, x;
     }
-    explicit Tensor4(T const& s, T const& m) { (*this) << s, m, m, m, m, s, m, m, m, m, s, m, m, m, m, s; }
-    explicit Tensor4(T const& s1, T const& s2, T const& s3, T const& s4, T const& m12, T const& m13, T const& m14,
+    explicit inline Tensor4(T const& s, T const& m) { (*this) << s, m, m, m, m, s, m, m, m, m, s, m, m, m, m, s; }
+    explicit inline Tensor4(T const& s1, T const& s2, T const& s3, T const& s4, T const& m12, T const& m13, T const& m14,
                      T const& m23, T const& m24, T const& m34) {
         (*this) << s1, m12, m13, m14, m12, s2, m23, m24, m13, m23, s3, m34, m14, m24, m34, s4;
     }
-    explicit Tensor4(Vector<T> const& v) {
+    explicit inline Tensor4(Vector<T> const& v) {
         assert(v.size() == 4);
         (*this) << v(0), T{0}, T{0}, T{0}, T{0}, v(1), T{0}, T{0}, T{0}, T{0}, v(2), T{0}, T{0}, T{0}, T{0}, v(3);
     }
     // eigen expression
-    template <typename OtherDerived> Tensor4(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor4<T>{other} {}
-    template <typename OtherDerived> Tensor4& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
+    template <typename OtherDerived> inline Tensor4(Eigen::ArrayBase<OtherDerived> const& other) : EigenTensor4<T>{other} {}
+    template <typename OtherDerived> inline Tensor4& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
         this->EigenTensor4<T>::operator=(other);
         return *this;
     }
@@ -116,15 +116,15 @@ template <scalar_value T> class Tensor4 : public EigenTensor4<T> {
 
 template <scalar_value T> class DiagonalTensor : public EigenDiagonalTensor3<T> {
   public:
-    DiagonalTensor() { (*this).setZero(); }
+    inline DiagonalTensor() { (*this).setZero(); }
     // additional constructors
-    explicit DiagonalTensor(T const& x) : EigenDiagonalTensor3<T>{x, x, x} {}
-    explicit DiagonalTensor(Vector<T> const& v) : EigenDiagonalTensor3<T>{v(0), v(1), v(2)} {}
+    explicit inline DiagonalTensor(T const& x) : EigenDiagonalTensor3<T>{x, x, x} {}
+    explicit inline DiagonalTensor(Vector<T> const& v) : EigenDiagonalTensor3<T>{v(0), v(1), v(2)} {}
     // eigen expression
     template <typename OtherDerived>
-    DiagonalTensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenDiagonalTensor3<T>{other} {}
+    inline DiagonalTensor(Eigen::ArrayBase<OtherDerived> const& other) : EigenDiagonalTensor3<T>{other} {}
 
-    template <typename OtherDerived> DiagonalTensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
+    template <typename OtherDerived> inline DiagonalTensor& operator=(Eigen::ArrayBase<OtherDerived> const& other) {
         this->EigenDiagonalTensor3<T>::operator=(other);
         return *this;
     }

@@ -41,7 +41,7 @@ class Branch : public Edge { // TODO: not yet unit tested
     template <symmetry_tag sym> using OutputType = BranchOutput<sym>;
 
     static constexpr char const* name = "branch";
-    ComponentType math_model_type() const final { return ComponentType::branch; }
+    inline ComponentType math_model_type() const final { return ComponentType::branch; }
 
     using Edge::Edge; // inherit constructor
 };

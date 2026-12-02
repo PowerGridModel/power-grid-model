@@ -53,7 +53,7 @@ MSGPACK_API_VERSION_NAMESPACE(MSGPACK_DEFAULT_API_NS) {
                  std::same_as<T, power_grid_model::meta_data::MetaAttribute>)
     struct pack<T const*> {
         template <typename Stream>
-        msgpack::packer<Stream>& operator()(msgpack::packer<Stream>& p, T const* const& o) const {
+        inline msgpack::packer<Stream>& operator()(msgpack::packer<Stream>& p, T const* const& o) const {
             p.pack(o->name);
             return p;
         }
@@ -62,7 +62,7 @@ MSGPACK_API_VERSION_NAMESPACE(MSGPACK_DEFAULT_API_NS) {
     // pack double[3]
     template <> struct pack<power_grid_model::RealValue<power_grid_model::asymmetric_t>> {
         template <typename Stream>
-        msgpack::packer<Stream>&
+        inline msgpack::packer<Stream>&
         operator()(msgpack::packer<Stream>& p,
                    power_grid_model::RealValue<power_grid_model::asymmetric_t> const& o) const {
             p.pack_array(3);
@@ -86,7 +86,7 @@ namespace power_grid_model::meta_data {
 namespace json_converter {
 
 struct MapArray {
-    MapArray(uint32_t size_input) : size{size_input}, empty{size_input == 0} {}
+    inline MapArray(uint32_t size_input) : size{size_input}, empty{size_input == 0} {}
 
     uint32_t size;
     bool empty;
@@ -95,7 +95,7 @@ struct MapArray {
 
 template <typename T> struct NullVisitor : msgpack::null_visitor {
   private:
-    NullVisitor() = default;
+    inline NullVisitor() = default;
     friend T; // CRTP compliance
 };
 
@@ -107,7 +107,7 @@ struct JsonConverter : NullVisitor<JsonConverter> {
     std::stringstream ss{};
     std::stack<MapArray> map_array{};
 
-    void print_indent() {
+    inline void print_indent() {
         if (indent < 0) {
             return;
         }
@@ -124,7 +124,7 @@ struct JsonConverter : NullVisitor<JsonConverter> {
         ss << std::string(indent_level * indent, sep_char);
     }
 
-    void print_key_val_sep() {
+    inline void print_key_val_sep() {
         if (indent < 0) {
             return;
         }
@@ -132,11 +132,11 @@ struct JsonConverter : NullVisitor<JsonConverter> {
     }
 
     // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
-    bool visit_nil() {
+    inline bool visit_nil() {
         ss << "null";
         return true;
     }
-    bool visit_boolean(bool v) {
+    inline bool visit_boolean(bool v) {
         if (v) {
             ss << "true";
         } else {
@@ -144,16 +144,16 @@ struct JsonConverter : NullVisitor<JsonConverter> {
         }
         return true;
     }
-    bool visit_positive_integer(uint64_t v) {
+    inline bool visit_positive_integer(uint64_t v) {
         ss << v;
         return true;
     }
-    bool visit_negative_integer(int64_t v) {
+    inline bool visit_negative_integer(int64_t v) {
         ss << v;
         return true;
     }
-    bool visit_float32(float v) { return visit_float64(v); }
-    bool visit_float64(double v) {
+    inline bool visit_float32(float v) { return visit_float64(v); }
+    inline bool visit_float64(double v) {
         if (std::isinf(v)) {
             using namespace std::string_view_literals;
             ss << '"' << (v > 0.0 ? "inf"sv : "-inf"sv) << '"';
@@ -162,27 +162,27 @@ struct JsonConverter : NullVisitor<JsonConverter> {
         }
         return true;
     }
-    bool visit_str(const char* v, uint32_t size) {
+    inline bool visit_str(const char* v, uint32_t size) {
         ss << '"' << std::string_view{v, size} << '"';
         return true;
     }
-    bool start_array(uint32_t num_elements) {
+    inline bool start_array(uint32_t num_elements) {
         map_array.emplace(num_elements);
         ss << '[';
         return true;
     }
-    bool start_array_item() {
+    inline bool start_array_item() {
         print_indent();
         return true;
     }
-    bool end_array_item() {
+    inline bool end_array_item() {
         --map_array.top().size;
         if (map_array.top().size > 0) {
             ss << ',';
         }
         return true;
     }
-    bool end_array() {
+    inline bool end_array() {
         bool const empty = map_array.top().empty;
         map_array.pop();
         if (std::ssize(map_array) < max_indent_level && !empty) {
@@ -191,28 +191,28 @@ struct JsonConverter : NullVisitor<JsonConverter> {
         ss << ']';
         return true;
     }
-    bool start_map(uint32_t num_kv_pairs) {
+    inline bool start_map(uint32_t num_kv_pairs) {
         map_array.emplace(num_kv_pairs);
         ss << '{';
         return true;
     }
-    bool start_map_key() {
+    inline bool start_map_key() {
         print_indent();
         return true;
     }
-    bool end_map_key() {
+    inline bool end_map_key() {
         ss << ':';
         print_key_val_sep();
         return true;
     }
-    bool end_map_value() {
+    inline bool end_map_value() {
         --map_array.top().size;
         if (map_array.top().size > 0) {
             ss << ',';
         }
         return true;
     }
-    bool end_map() {
+    inline bool end_map() {
         bool const empty = map_array.top().empty;
         map_array.pop();
         if (std::ssize(map_array) < max_indent_level && !empty) {
@@ -223,7 +223,7 @@ struct JsonConverter : NullVisitor<JsonConverter> {
     }
     // NOLINTEND(bugprone-derived-method-shadowing-base-method)
 
-    JsonConverter(Idx indent_, Idx max_indent_level_)
+    inline JsonConverter(Idx indent_, Idx max_indent_level_)
         : NullVisitor<JsonConverter>{}, indent{indent_}, max_indent_level{max_indent_level_} {}
 };
 
@@ -259,15 +259,15 @@ class Serializer {
     static constexpr size_t size_top_dict = 5;
 
     // not copyable
-    Serializer(Serializer const&) = delete;
-    Serializer& operator=(Serializer const&) = delete;
+    inline Serializer(Serializer const&) = delete;
+    inline Serializer& operator=(Serializer const&) = delete;
     // not movable
-    Serializer(Serializer&&) = delete;
-    Serializer& operator=(Serializer&&) = delete;
+    inline Serializer(Serializer&&) = delete;
+    inline Serializer& operator=(Serializer&&) = delete;
     // destructor
-    ~Serializer() = default;
+    inline ~Serializer() = default;
 
-    Serializer(ConstDataset dataset_handler, SerializationFormat serialization_format)
+    inline Serializer(ConstDataset dataset_handler, SerializationFormat serialization_format)
         : serialization_format_{serialization_format},
           dataset_handler_{std::move(dataset_handler)},
           packer_{msgpack_buffer_} {
@@ -286,7 +286,7 @@ class Serializer {
         store_buffers();
     }
 
-    std::span<char const> get_binary_buffer(bool use_compact_list) {
+    inline std::span<char const> get_binary_buffer(bool use_compact_list) {
         switch (serialization_format_) {
         case SerializationFormat::json:
             return get_json(use_compact_list, -1);
@@ -300,7 +300,7 @@ class Serializer {
         }
     }
 
-    std::string const& get_string(bool use_compact_list, Idx indent) {
+    inline std::string const& get_string(bool use_compact_list, Idx indent) {
         switch (serialization_format_) {
         case SerializationFormat::json:
             return get_json(use_compact_list, indent);
@@ -332,7 +332,7 @@ class Serializer {
     Idx json_indent_{-1};
     std::string json_buffer_;
 
-    void store_buffers() {
+    inline void store_buffers() {
         scenario_buffers_.resize(dataset_handler_.batch_size());
         for (Idx scenario = 0; scenario != dataset_handler_.batch_size(); ++scenario) {
             scenario_buffers_[scenario] = create_scenario_buffer_view(scenario);
@@ -340,7 +340,7 @@ class Serializer {
         component_buffers_ = create_scenario_buffer_view().component_buffers;
     }
 
-    ScenarioBuffer create_scenario_buffer_view(Idx scenario = -1) const {
+    inline ScenarioBuffer create_scenario_buffer_view(Idx scenario = -1) const {
         ScenarioBuffer scenario_buffer{};
         Idx const begin_scenario = scenario < 0 ? 0 : scenario;
         Idx const end_scenario = scenario < 0 ? dataset_handler_.batch_size() : begin_scenario + 1;
@@ -366,7 +366,7 @@ class Serializer {
         return scenario_buffer;
     }
 
-    void check_attributes() {
+    inline void check_attributes() {
         attributes_ = {};
         for (auto const& component_buffer : component_buffers_) {
             std::vector<MetaAttribute const*> attributes;
@@ -399,14 +399,14 @@ class Serializer {
         }
     }
 
-    std::span<char const> get_msgpack(bool use_compact_list) {
+    inline std::span<char const> get_msgpack(bool use_compact_list) {
         if ((msgpack_buffer_.size() == 0) || (use_compact_list_ != use_compact_list)) {
             serialize(use_compact_list);
         }
         return {msgpack_buffer_.data(), msgpack_buffer_.size()};
     }
 
-    std::string const& get_json(bool use_compact_list, Idx indent) {
+    inline std::string const& get_json(bool use_compact_list, Idx indent) {
         if (json_buffer_.empty() || (use_compact_list_ != use_compact_list) || (json_indent_ != indent)) {
             Idx const max_indent_level = dataset_handler_.is_batch() ? 4 : 3;
             json_converter::JsonConverter visitor{indent, max_indent_level};
@@ -417,7 +417,7 @@ class Serializer {
         return json_buffer_;
     }
 
-    void serialize(bool use_compact_list) {
+    inline void serialize(bool use_compact_list) {
         msgpack_buffer_.clear();
         use_compact_list_ = use_compact_list;
         if (use_compact_list_) {
@@ -430,7 +430,7 @@ class Serializer {
         pack_data();
     }
 
-    void pack_root_dict() {
+    inline void pack_root_dict() {
         pack_map(size_top_dict);
 
         packer_.pack("version");
@@ -443,12 +443,12 @@ class Serializer {
         packer_.pack(dataset_handler_.is_batch());
     }
 
-    void pack_attributes() {
+    inline void pack_attributes() {
         packer_.pack("attributes");
         packer_.pack(attributes_);
     }
 
-    void pack_data() {
+    inline void pack_data() {
         packer_.pack("data");
         // as an array for batch
         if (dataset_handler_.is_batch()) {
@@ -460,14 +460,14 @@ class Serializer {
         }
     }
 
-    void pack_scenario(ScenarioBuffer const& scenario_buffer) {
+    inline void pack_scenario(ScenarioBuffer const& scenario_buffer) {
         pack_map(scenario_buffer.component_buffers.size());
         for (auto const& component_buffer : scenario_buffer.component_buffers) {
             pack_component(component_buffer);
         }
     }
 
-    void pack_component(ComponentBuffer const& component_buffer) {
+    inline void pack_component(ComponentBuffer const& component_buffer) {
         assert(component_buffer.buffer_view.buffer != nullptr);
         if (dataset_handler_.is_row_based(*component_buffer.buffer_view.buffer)) {
             pack_component(row_based, component_buffer);
@@ -477,7 +477,7 @@ class Serializer {
     }
 
     template <detail::row_based_or_columnar_c row_or_column_t>
-    void pack_component(row_or_column_t row_or_column_tag, ComponentBuffer const& component_buffer) {
+    inline void pack_component(row_or_column_t row_or_column_tag, ComponentBuffer const& component_buffer) {
         assert(component_buffer.buffer_view.buffer != nullptr);
         assert(is_row_based(component_buffer) == detail::is_row_based_v<row_or_column_t>);
         assert(is_columnar(component_buffer) == detail::is_columnar_v<row_or_column_t>);
@@ -524,7 +524,7 @@ class Serializer {
         }
     }
 
-    void pack_element_in_list(row_based_t tag, BufferView const& element_buffer, MetaComponent const& component,
+    inline void pack_element_in_list(row_based_t tag, BufferView const& element_buffer, MetaComponent const& component,
                               std::span<MetaAttribute const* const> attributes) {
         assert(is_row_based(element_buffer));
 
@@ -538,7 +538,7 @@ class Serializer {
         }
     }
 
-    void pack_element_in_list(columnar_t /*tag*/, BufferView const& element_buffer, MetaComponent const& /*component*/,
+    inline void pack_element_in_list(columnar_t /*tag*/, BufferView const& element_buffer, MetaComponent const& /*component*/,
                               [[maybe_unused]] std::span<MetaAttribute const* const> attributes) {
         assert(is_columnar(element_buffer));
         assert(element_buffer.reordered_attribute_buffers.size() == attributes.size());
@@ -553,7 +553,7 @@ class Serializer {
         }
     }
 
-    void pack_element_in_dict(row_based_t tag, BufferView const& element_buffer,
+    inline void pack_element_in_dict(row_based_t tag, BufferView const& element_buffer,
                               ComponentBuffer const& component_buffer) {
         assert(is_row_based(element_buffer));
 
@@ -571,7 +571,7 @@ class Serializer {
         }
     }
 
-    void pack_element_in_dict(columnar_t /*tag*/, BufferView const& element_buffer,
+    inline void pack_element_in_dict(columnar_t /*tag*/, BufferView const& element_buffer,
                               ComponentBuffer const& /*component_buffer*/) {
         assert(is_columnar(element_buffer));
         assert(element_buffer.reordered_attribute_buffers.empty());
@@ -589,7 +589,7 @@ class Serializer {
         }
     }
 
-    void pack_array(std::integral auto count) {
+    inline void pack_array(std::integral auto count) {
         if (!std::in_range<uint32_t>(count)) {
             using namespace std::string_literals;
 
@@ -598,7 +598,7 @@ class Serializer {
         packer_.pack_array(static_cast<uint32_t>(count));
     }
 
-    void pack_map(std::integral auto count) {
+    inline void pack_map(std::integral auto count) {
         if (!std::in_range<uint32_t>(count)) {
             using namespace std::string_literals;
 
@@ -607,7 +607,7 @@ class Serializer {
         packer_.pack_map(static_cast<uint32_t>(count));
     }
 
-    static bool check_nan(row_based_t /*tag*/, BufferView const& element_buffer, MetaComponent const& component,
+    static inline bool check_nan(row_based_t /*tag*/, BufferView const& element_buffer, MetaComponent const& component,
                           MetaAttribute const& attribute) {
         assert(is_row_based(element_buffer));
 
@@ -617,11 +617,11 @@ class Serializer {
         });
     }
 
-    static bool check_nan(AttributeBuffer<void const> const& attribute_buffer, Idx idx) {
+    static inline bool check_nan(AttributeBuffer<void const> const& attribute_buffer, Idx idx) {
         return check_all_nan(attribute_buffer, idx, 1);
     }
 
-    static bool check_all_nan(AttributeBuffer<void const> const& attribute_buffer, Idx idx, Idx size) {
+    static inline bool check_all_nan(AttributeBuffer<void const> const& attribute_buffer, Idx idx, Idx size) {
         return ctype_func_selector(attribute_buffer.meta_attribute->ctype, [&attribute_buffer, idx, size]<class T> {
             return std::ranges::all_of(
                 std::span<T const>{reinterpret_cast<T const*>(attribute_buffer.data) + idx, static_cast<size_t>(size)},
@@ -629,40 +629,40 @@ class Serializer {
         });
     }
 
-    void pack_attribute(row_based_t /*tag*/, BufferView const& element_buffer, MetaComponent const& component,
+    inline void pack_attribute(row_based_t /*tag*/, BufferView const& element_buffer, MetaComponent const& component,
                         MetaAttribute const& attribute) {
         RawElementPtr element_ptr = component.advance_ptr(element_buffer.buffer->data, element_buffer.idx);
         ctype_func_selector(attribute.ctype, [this, element_ptr, &attribute]<class T> {
             packer_.pack(attribute.get_attribute<T const>(element_ptr));
         });
     }
-    void pack_attribute(AttributeBuffer<void const> const& attribute_buffer, Idx idx) {
+    inline void pack_attribute(AttributeBuffer<void const> const& attribute_buffer, Idx idx) {
         ctype_func_selector(attribute_buffer.meta_attribute->ctype, [this, &attribute_buffer, idx]<class T> {
             packer_.pack(*(reinterpret_cast<T const*>(attribute_buffer.data) + idx));
         });
     }
 
-    static constexpr BufferView advance(BufferView buffer_view, Idx offset) {
+    static constexpr inline BufferView advance(BufferView buffer_view, Idx offset) {
         buffer_view.idx += offset;
         return buffer_view;
     }
 
-    static constexpr bool is_row_based(ComponentBuffer const& component_buffer) {
+    static constexpr inline bool is_row_based(ComponentBuffer const& component_buffer) {
         return is_row_based(component_buffer.buffer_view);
     }
-    static constexpr bool is_row_based(BufferView const& buffer_view) {
+    static constexpr inline bool is_row_based(BufferView const& buffer_view) {
         assert(buffer_view.buffer != nullptr);
         return is_row_based(*buffer_view.buffer);
     }
-    static constexpr bool is_row_based(ConstDataset::Buffer const& buffer) { return buffer.data != nullptr; }
-    static constexpr bool is_columnar(ComponentBuffer const& component_buffer) {
+    static constexpr inline bool is_row_based(ConstDataset::Buffer const& buffer) { return buffer.data != nullptr; }
+    static constexpr inline bool is_columnar(ComponentBuffer const& component_buffer) {
         return is_columnar(component_buffer.buffer_view);
     }
-    static constexpr bool is_columnar(BufferView const& buffer_view) {
+    static constexpr inline bool is_columnar(BufferView const& buffer_view) {
         assert(buffer_view.buffer != nullptr);
         return is_columnar(*buffer_view.buffer);
     }
-    static constexpr bool is_columnar(ConstDataset::Buffer const& buffer) { return buffer.data == nullptr; }
+    static constexpr inline bool is_columnar(ConstDataset::Buffer const& buffer) { return buffer.data == nullptr; }
 };
 
 } // namespace power_grid_model::meta_data

@@ -118,11 +118,11 @@ class SparseGroupedIdxVector {
         using pointer = std::add_pointer_t<value_type>;
         using reference = std::add_lvalue_reference_t<value_type>;
 
-        GroupIterator() : IteratorFacade{*this} {};
-        explicit constexpr GroupIterator(IdxVector const& indptr, Idx group)
+        inline GroupIterator() : IteratorFacade{*this} {};
+        explicit constexpr inline GroupIterator(IdxVector const& indptr, Idx group)
             : IteratorFacade{*this}, indptr_{&indptr}, group_{group} {}
 
-        constexpr auto operator*() const -> reference {
+        constexpr inline auto operator*() const -> reference {
             assert(indptr_ != nullptr);
             assert(0 <= group_);
             assert(group_ < std::ssize(*indptr_) - 1);
@@ -133,17 +133,17 @@ class SparseGroupedIdxVector {
             return latest_value_;
         }
 
-        friend constexpr std::strong_ordering operator<=>(GroupIterator const& first, GroupIterator const& second) {
+        friend constexpr inline std::strong_ordering operator<=>(GroupIterator const& first, GroupIterator const& second) {
             assert(first.indptr_ == second.indptr_);
             return first.group_ <=> second.group_;
         }
 
-        constexpr auto operator+=(difference_type n) -> std::add_lvalue_reference_t<GroupIterator> {
+        constexpr inline auto operator+=(difference_type n) -> std::add_lvalue_reference_t<GroupIterator> {
             group_ += n;
             return *this;
         }
 
-        friend auto operator-(GroupIterator const& first, GroupIterator const& second) -> difference_type {
+        friend inline auto operator-(GroupIterator const& first, GroupIterator const& second) -> difference_type {
             assert(first.indptr_ == second.indptr_);
             return first.group_ - second.group_;
         }
@@ -157,32 +157,32 @@ class SparseGroupedIdxVector {
                              // invalidated at first update
     };
 
-    constexpr auto group_iterator(Idx group) const { return GroupIterator{indptr_, group}; }
+    constexpr inline auto group_iterator(Idx group) const { return GroupIterator{indptr_, group}; }
 
   public:
     using iterator = GroupIterator;
 
-    constexpr auto size() const { return static_cast<Idx>(indptr_.size()) - 1; }
-    constexpr auto begin() const { return group_iterator(0); }
-    constexpr auto end() const { return group_iterator(size()); }
-    constexpr auto get_element_range(Idx group) const { return *group_iterator(group); }
+    constexpr inline auto size() const { return static_cast<Idx>(indptr_.size()) - 1; }
+    constexpr inline auto begin() const { return group_iterator(0); }
+    constexpr inline auto end() const { return group_iterator(size()); }
+    constexpr inline auto get_element_range(Idx group) const { return *group_iterator(group); }
 
-    constexpr auto element_size() const { return indptr_.back(); }
-    constexpr auto get_group(Idx element) const -> Idx {
+    constexpr inline auto element_size() const { return indptr_.back(); }
+    constexpr inline auto get_group(Idx element) const -> Idx {
         assert(element < element_size());
         return std::distance(std::begin(indptr_), std::ranges::upper_bound(indptr_, element)) - 1;
     }
 
-    constexpr SparseGroupedIdxVector() : indptr_{0} {};
-    explicit constexpr SparseGroupedIdxVector(IdxVector sparse_group_elements)
+    constexpr inline SparseGroupedIdxVector() : indptr_{0} {};
+    explicit constexpr inline SparseGroupedIdxVector(IdxVector sparse_group_elements)
         : indptr_{sparse_group_elements.empty() ? IdxVector{0} : std::move(sparse_group_elements)} {
         assert(size() >= 0);
         assert(element_size() >= 0);
         assert(std::ranges::is_sorted(indptr_));
     }
-    constexpr SparseGroupedIdxVector(from_sparse_t /* tag */, IdxVector sparse_group_elements)
+    constexpr inline SparseGroupedIdxVector(from_sparse_t /* tag */, IdxVector sparse_group_elements)
         : SparseGroupedIdxVector{std::move(sparse_group_elements)} {}
-    constexpr SparseGroupedIdxVector(from_dense_t /* tag */, IdxVector const& dense_group_elements, Idx num_groups)
+    constexpr inline SparseGroupedIdxVector(from_dense_t /* tag */, IdxVector const& dense_group_elements, Idx num_groups)
         : SparseGroupedIdxVector{detail::sparse_encode(dense_group_elements, num_groups)} {}
 
   private:
@@ -202,14 +202,14 @@ class DenseGroupedIdxVector {
         using pointer = std::add_pointer_t<value_type>;
         using reference = std::add_lvalue_reference_t<value_type>;
 
-        GroupIterator() : IteratorFacade{*this} {};
-        explicit constexpr GroupIterator(IdxVector const& dense_vector, Idx group)
+        inline GroupIterator() : IteratorFacade{*this} {};
+        explicit constexpr inline GroupIterator(IdxVector const& dense_vector, Idx group)
             : IteratorFacade{*this},
               dense_vector_{&dense_vector},
               group_{group},
               group_range_{std::ranges::equal_range(*dense_vector_, group)} {}
 
-        constexpr auto operator*() const -> reference {
+        constexpr inline auto operator*() const -> reference {
             assert(dense_vector_ != nullptr);
 
             // delaying out-of-bounds checking until dereferencing while still returning a reference type requires
@@ -220,16 +220,16 @@ class DenseGroupedIdxVector {
             return latest_value_;
         }
 
-        friend constexpr std::strong_ordering operator<=>(GroupIterator const& first, GroupIterator const& second) {
+        friend constexpr inline std::strong_ordering operator<=>(GroupIterator const& first, GroupIterator const& second) {
             assert(first.dense_vector_ == second.dense_vector_);
             return first.group_ <=> second.group_;
         }
 
-        constexpr auto operator+=(difference_type n) -> std::add_lvalue_reference_t<GroupIterator> {
+        constexpr inline auto operator+=(difference_type n) -> std::add_lvalue_reference_t<GroupIterator> {
             advance(n);
             return *this;
         }
-        friend auto operator-(GroupIterator const& first, GroupIterator const& second) -> difference_type {
+        friend inline auto operator-(GroupIterator const& first, GroupIterator const& second) -> difference_type {
             assert(first.dense_vector_ == second.dense_vector_);
             return first.group_ - second.group_;
         }
@@ -245,19 +245,19 @@ class DenseGroupedIdxVector {
                              // dereferencing instead of update methods. Note that the value will be
                              // invalidated at first update
 
-        constexpr void increment() {
+        constexpr inline void increment() {
             ++group_;
             group_range_ = {group_range_.end(), std::find_if(group_range_.end(), std::cend(*dense_vector_),
                                                              [group = group_](Idx value) { return value > group; })};
         }
-        constexpr void decrement() {
+        constexpr inline void decrement() {
             --group_;
             group_range_ = {std::find_if(std::make_reverse_iterator(group_range_.begin()), std::crend(*dense_vector_),
                                          [group = group_](Idx value) { return value < group; })
                                 .base(),
                             group_range_.begin()};
         }
-        constexpr void advance(difference_type n) {
+        constexpr inline void advance(difference_type n) {
             auto const start = n > 0 ? group_range_.end() : std::cbegin(*dense_vector_);
             auto const stop = n < 0 ? group_range_.begin() : std::cend(*dense_vector_);
 
@@ -266,31 +266,31 @@ class DenseGroupedIdxVector {
         }
     };
 
-    constexpr auto group_iterator(Idx group) const { return GroupIterator{dense_vector_, group}; }
+    constexpr inline auto group_iterator(Idx group) const { return GroupIterator{dense_vector_, group}; }
 
   public:
     using iterator = GroupIterator;
 
-    constexpr auto size() const { return num_groups_; }
-    constexpr auto begin() const { return group_iterator(Idx{}); }
-    constexpr auto end() const { return group_iterator(size()); }
+    constexpr inline auto size() const { return num_groups_; }
+    constexpr inline auto begin() const { return group_iterator(Idx{}); }
+    constexpr inline auto end() const { return group_iterator(size()); }
 
-    constexpr Idx element_size() const { return std::ssize(dense_vector_); }
-    constexpr auto get_group(Idx element) const { return dense_vector_[element]; }
-    constexpr auto get_element_range(Idx group) const { return *group_iterator(group); }
+    constexpr inline Idx element_size() const { return std::ssize(dense_vector_); }
+    constexpr inline auto get_group(Idx element) const { return dense_vector_[element]; }
+    constexpr inline auto get_element_range(Idx group) const { return *group_iterator(group); }
 
-    DenseGroupedIdxVector() = default;
-    constexpr explicit DenseGroupedIdxVector(IdxVector dense_vector, Idx num_groups)
+    inline DenseGroupedIdxVector() = default;
+    constexpr explicit inline DenseGroupedIdxVector(IdxVector dense_vector, Idx num_groups)
         : num_groups_{num_groups}, dense_vector_{std::move(dense_vector)} {
         assert(size() >= 0);
         assert(element_size() >= 0);
         assert(std::ranges::is_sorted(dense_vector_));
         assert(num_groups_ >= (dense_vector_.empty() ? 0 : dense_vector_.back()));
     }
-    constexpr DenseGroupedIdxVector(from_sparse_t /* tag */, IdxVector const& sparse_group_elements)
+    constexpr inline DenseGroupedIdxVector(from_sparse_t /* tag */, IdxVector const& sparse_group_elements)
         : DenseGroupedIdxVector{detail::sparse_decode(sparse_group_elements),
                                 std::ranges::ssize(sparse_group_elements) - 1} {}
-    constexpr DenseGroupedIdxVector(from_dense_t /* tag */, IdxVector dense_group_elements, Idx num_groups)
+    constexpr inline DenseGroupedIdxVector(from_dense_t /* tag */, IdxVector dense_group_elements, Idx num_groups)
         : DenseGroupedIdxVector{std::move(dense_group_elements), num_groups} {}
 
   private:
@@ -314,22 +314,22 @@ template <grouped_idx_vector_type... GroupedIdxVectors> class EnumeratedZipSeque
         using reference = std::tuple<Idx, std::iter_reference_t<typename GroupedIdxVectors::iterator>...>;
         using difference_type = Idx;
 
-        Iterator() = default;
-        explicit constexpr Iterator(Idx idx, typename GroupedIdxVectors::iterator... group_iterators)
+        inline Iterator() = default;
+        explicit constexpr inline Iterator(Idx idx, typename GroupedIdxVectors::iterator... group_iterators)
             : idx_{idx}, group_iterators_{std::move(group_iterators)...} {}
 
-        constexpr reference operator*() const { return dereference(std::index_sequence_for<GroupedIdxVectors...>{}); }
-        constexpr Iterator& operator++() {
+        constexpr inline reference operator*() const { return dereference(std::index_sequence_for<GroupedIdxVectors...>{}); }
+        constexpr inline Iterator& operator++() {
             ++idx_;
             increment(std::index_sequence_for<GroupedIdxVectors...>{});
             return *this;
         }
-        constexpr Iterator operator++(int) {
+        constexpr inline Iterator operator++(int) {
             Iterator result{*this};
             ++(*this);
             return result;
         }
-        friend constexpr bool operator==(Iterator const& first, Iterator const& second) {
+        friend constexpr inline bool operator==(Iterator const& first, Iterator const& second) {
             return first.idx_ == second.idx_;
         }
 
@@ -337,28 +337,28 @@ template <grouped_idx_vector_type... GroupedIdxVectors> class EnumeratedZipSeque
         Idx idx_{};
         std::tuple<typename GroupedIdxVectors::iterator...> group_iterators_;
 
-        template <std::size_t... Is> constexpr reference dereference(std::index_sequence<Is...> /* indices */) const {
+        template <std::size_t... Is> constexpr inline reference dereference(std::index_sequence<Is...> /* indices */) const {
             return reference{idx_, *std::get<Is>(group_iterators_)...};
         }
-        template <std::size_t... Is> constexpr void increment(std::index_sequence<Is...> /* indices */) {
+        template <std::size_t... Is> constexpr inline void increment(std::index_sequence<Is...> /* indices */) {
             (++std::get<Is>(group_iterators_), ...);
         }
     };
 
-    explicit constexpr EnumeratedZipSequence(GroupedIdxVectors const&... grouped_idx_vectors)
+    explicit constexpr inline EnumeratedZipSequence(GroupedIdxVectors const&... grouped_idx_vectors)
         : grouped_idx_vectors_{&grouped_idx_vectors...} {}
 
-    constexpr Iterator begin() const { return begin_impl(std::index_sequence_for<GroupedIdxVectors...>{}); }
-    constexpr Iterator end() const { return end_impl(std::index_sequence_for<GroupedIdxVectors...>{}); }
-    constexpr Idx size() const { return std::get<0>(grouped_idx_vectors_)->size(); }
+    constexpr inline Iterator begin() const { return begin_impl(std::index_sequence_for<GroupedIdxVectors...>{}); }
+    constexpr inline Iterator end() const { return end_impl(std::index_sequence_for<GroupedIdxVectors...>{}); }
+    constexpr inline Idx size() const { return std::get<0>(grouped_idx_vectors_)->size(); }
 
   private:
     std::tuple<GroupedIdxVectors const*...> grouped_idx_vectors_;
 
-    template <std::size_t... Is> constexpr Iterator begin_impl(std::index_sequence<Is...> /* indices */) const {
+    template <std::size_t... Is> constexpr inline Iterator begin_impl(std::index_sequence<Is...> /* indices */) const {
         return Iterator{Idx{}, std::get<Is>(grouped_idx_vectors_)->begin()...};
     }
-    template <std::size_t... Is> constexpr Iterator end_impl(std::index_sequence<Is...> /* indices */) const {
+    template <std::size_t... Is> constexpr inline Iterator end_impl(std::index_sequence<Is...> /* indices */) const {
         return Iterator{size(), std::get<Is>(grouped_idx_vectors_)->end()...};
     }
 };

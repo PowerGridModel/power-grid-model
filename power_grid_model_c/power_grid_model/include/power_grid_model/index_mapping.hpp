@@ -136,7 +136,7 @@ struct IndexMappingApproachCriterion {
     double n_a_log_n_a_prefactor{};
     double constant{};
 
-    constexpr bool operator()(std::integral auto n_A, std::integral auto n_B) const {
+    constexpr inline bool operator()(std::integral auto n_A, std::integral auto n_B) const {
         auto const n_A_ = static_cast<double>(n_A);
         auto const n_B_ = static_cast<double>(n_B);
 

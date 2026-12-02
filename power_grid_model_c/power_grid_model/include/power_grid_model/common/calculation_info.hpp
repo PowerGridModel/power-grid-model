@@ -31,26 +31,26 @@ class CalculationInfo : public Logger {
     using Report = std::add_lvalue_reference_t<std::add_const_t<Data>>;
     static_assert(std::same_as<Report, Data const&>);
 
-    CalculationInfo() = default;
-    CalculationInfo(CalculationInfo const&) = default;
-    CalculationInfo(CalculationInfo&&) noexcept = default;
-    CalculationInfo& operator=(CalculationInfo const&) = default;
-    CalculationInfo& operator=(CalculationInfo&&) noexcept = default;
-    ~CalculationInfo() override = default;
+    inline CalculationInfo() = default;
+    inline CalculationInfo(CalculationInfo const&) = default;
+    inline CalculationInfo(CalculationInfo&&) noexcept = default;
+    inline CalculationInfo& operator=(CalculationInfo const&) = default;
+    inline CalculationInfo& operator=(CalculationInfo&&) noexcept = default;
+    inline ~CalculationInfo() override = default;
 
-    void log(LogEvent /*tag*/) override { /* ignore all such events for now */ }
-    void log(LogEvent /*tag*/, std::string_view /*message*/) override { /* ignore all such events for now */ }
-    void log(LogEvent tag, double value) override { log_impl(tag, value); }
-    void log(LogEvent tag, Idx value) override { log_impl(tag, static_cast<double>(value)); }
-    void log(std::string_view /*message*/) const { /* ignore all such events for now */ }
-    [[nodiscard]] bool should_log(LogEvent /*tag*/) const override {
+    inline void log(LogEvent /*tag*/) override { /* ignore all such events for now */ }
+    inline void log(LogEvent /*tag*/, std::string_view /*message*/) override { /* ignore all such events for now */ }
+    inline void log(LogEvent tag, double value) override { log_impl(tag, value); }
+    inline void log(LogEvent tag, Idx value) override { log_impl(tag, static_cast<double>(value)); }
+    inline void log(std::string_view /*message*/) const { /* ignore all such events for now */ }
+    [[nodiscard]] inline bool should_log(LogEvent /*tag*/) const override {
         return false; // only numeric events are recorded, so lazy messages are never needed
     }
 
   private:
     Data data_;
 
-    void log_impl(LogEvent tag, double value) {
+    inline void log_impl(LogEvent tag, double value) {
         using enum LogEvent;
 
         switch (tag) {
@@ -90,17 +90,17 @@ class CalculationInfo : public Logger {
             return;
         }
     }
-    void accumulate_log(LogEvent tag, double value) { data_[tag] += value; }
-    void maximize_log(LogEvent tag, double value) {
+    inline void accumulate_log(LogEvent tag, double value) { data_[tag] += value; }
+    inline void maximize_log(LogEvent tag, double value) {
         auto& stored_value = data_[tag];
         stored_value = std::max(value, stored_value);
     }
 
   public:
-    Report report() const { return data_; }
-    void clear_content() { data_.clear(); }
+    inline Report report() const { return data_; }
+    inline void clear_content() { data_.clear(); }
 
-    std::string string_report() const {
+    inline std::string string_report() const {
         std::ostringstream result;
         for (auto const& [tag, value] : data_) {
             // Each line has format: EVENT_CODE\tVALUE
@@ -109,7 +109,7 @@ class CalculationInfo : public Logger {
         return std::move(result).str();
     }
 
-    template <std::derived_from<Logger> T> T& merge_into(T& destination) const {
+    template <std::derived_from<Logger> T> inline T& merge_into(T& destination) const {
         if (&destination == this) {
             return destination; // nothing to do
         }
@@ -125,12 +125,12 @@ class MultiThreadedCalculationInfo : public MultiThreadedLoggerImpl<CalculationI
     using MultiThreadedLoggerImpl<CalculationInfo>::MultiThreadedLoggerImpl;
     using Report = CalculationInfo::Report;
 
-    Report report() const { return get().report(); }
-    std::string string_report() const { return get().string_report(); }
+    inline Report report() const { return get().report(); }
+    inline std::string string_report() const { return get().string_report(); }
 
   protected:
-    std::string snapshot_thread_unsafe_impl() const override { return get().string_report(); }
-    void clear_content_thread_unsafe_impl() override { get().clear_content(); }
+    inline std::string snapshot_thread_unsafe_impl() const override { return get().string_report(); }
+    inline void clear_content_thread_unsafe_impl() override { get().clear_content(); }
 };
 } // namespace common::logging
 

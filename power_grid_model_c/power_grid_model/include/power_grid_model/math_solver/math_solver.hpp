@@ -37,16 +37,16 @@ namespace math_solver {
 
 template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
   public:
-    explicit MathSolver(std::shared_ptr<MathModelTopology const> const& topo_ptr)
+    explicit inline MathSolver(std::shared_ptr<MathModelTopology const> const& topo_ptr)
         : topo_ptr_{topo_ptr},
           all_const_y_{
               std::ranges::all_of(topo_ptr->load_gen_type, [](LoadGenType x) { return x == LoadGenType::const_y; })} {}
 
-    MathSolver<sym>* clone() const final {
+    inline MathSolver<sym>* clone() const final {
         return new MathSolver<sym>(*this); // NOSONAR(S5025)
     }
 
-    SolverOutput<sym> run_power_flow(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter, bool cache_run,
+    inline SolverOutput<sym> run_power_flow(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter, bool cache_run,
                                      Logger& log, CalculationMethod calculation_method, YBus<sym> const& y_bus) final {
         using enum CalculationMethod;
 
@@ -69,7 +69,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         }
     }
 
-    SolverOutput<sym> run_state_estimation(StateEstimationInput<sym> const& input, double err_tol, Idx max_iter,
+    inline SolverOutput<sym> run_state_estimation(StateEstimationInput<sym> const& input, double err_tol, Idx max_iter,
                                            Logger& log, CalculationMethod calculation_method,
                                            YBus<sym> const& y_bus) final {
         using enum CalculationMethod;
@@ -86,7 +86,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         }
     }
 
-    ShortCircuitSolverOutput<sym> run_short_circuit(ShortCircuitInput const& input, Logger& log,
+    inline ShortCircuitSolverOutput<sym> run_short_circuit(ShortCircuitInput const& input, Logger& log,
                                                     CalculationMethod calculation_method,
                                                     YBus<sym> const& y_bus) final {
         if (calculation_method != CalculationMethod::default_method &&
@@ -104,14 +104,14 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         return iec60909_sc_solver_.value().run_short_circuit(y_bus, input);
     }
 
-    void clear_solver() final {
+    inline void clear_solver() final {
         newton_raphson_pf_solver_.reset();
         linear_pf_solver_.reset();
         iterative_current_pf_solver_.reset();
         iterative_linear_se_solver_.reset();
     }
 
-    void parameters_changed(bool changed) final {
+    inline void parameters_changed(bool changed) final {
         if (iterative_current_pf_solver_.has_value()) {
             iterative_current_pf_solver_->parameters_changed(changed);
         }
@@ -127,7 +127,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
     std::optional<NewtonRaphsonSESolver<sym>> newton_raphson_se_solver_;
     std::optional<ShortCircuitSolver<sym>> iec60909_sc_solver_;
 
-    SolverOutput<sym> run_power_flow_newton_raphson(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter,
+    inline SolverOutput<sym> run_power_flow_newton_raphson(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter,
                                                     bool cache_run, Logger& log, YBus<sym> const& y_bus) {
         if (!newton_raphson_pf_solver_.has_value()) {
             Timer const timer{log, LogEvent::create_math_solver};
@@ -136,7 +136,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         return newton_raphson_pf_solver_.value().run_power_flow(y_bus, input, err_tol, max_iter, cache_run, log);
     }
 
-    SolverOutput<sym> run_power_flow_linear(PowerFlowInput<sym> const& input, double /* err_tol */, Idx /* max_iter */,
+    inline SolverOutput<sym> run_power_flow_linear(PowerFlowInput<sym> const& input, double /* err_tol */, Idx /* max_iter */,
                                             Logger& log, YBus<sym> const& y_bus) {
         if (!linear_pf_solver_.has_value()) {
             Timer const timer{log, LogEvent::create_math_solver};
@@ -145,7 +145,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         return linear_pf_solver_.value().run_power_flow(y_bus, input, log);
     }
 
-    SolverOutput<sym> run_power_flow_iterative_current(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter,
+    inline SolverOutput<sym> run_power_flow_iterative_current(PowerFlowInput<sym> const& input, double err_tol, Idx max_iter,
                                                        bool cache_run, Logger& log, YBus<sym> const& y_bus) {
         if (!iterative_current_pf_solver_.has_value()) {
             Timer const timer{log, LogEvent::create_math_solver};
@@ -154,14 +154,14 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         return iterative_current_pf_solver_.value().run_power_flow(y_bus, input, err_tol, max_iter, cache_run, log);
     }
 
-    SolverOutput<sym> run_power_flow_linear_current(PowerFlowInput<sym> const& input, double /* err_tol */,
+    inline SolverOutput<sym> run_power_flow_linear_current(PowerFlowInput<sym> const& input, double /* err_tol */,
                                                     Idx /* max_iter */, bool cache_run, Logger& log,
                                                     YBus<sym> const& y_bus) {
         return run_power_flow_iterative_current(input, std::numeric_limits<double>::infinity(), 1, cache_run, log,
                                                 y_bus);
     }
 
-    SolverOutput<sym> run_state_estimation_iterative_linear(StateEstimationInput<sym> const& input, double err_tol,
+    inline SolverOutput<sym> run_state_estimation_iterative_linear(StateEstimationInput<sym> const& input, double err_tol,
                                                             Idx max_iter, Logger& log, YBus<sym> const& y_bus) {
         // construct model if needed
         if (!iterative_linear_se_solver_.has_value()) {
@@ -173,7 +173,7 @@ template <symmetry_tag sym> class MathSolver : public MathSolverBase<sym> {
         return iterative_linear_se_solver_.value().run_state_estimation(y_bus, input, err_tol, max_iter, log);
     }
 
-    SolverOutput<sym> run_state_estimation_newton_raphson(StateEstimationInput<sym> const& input, double err_tol,
+    inline SolverOutput<sym> run_state_estimation_newton_raphson(StateEstimationInput<sym> const& input, double err_tol,
                                                           Idx max_iter, Logger& log, YBus<sym> const& y_bus) {
         // construct model if needed
         if (!newton_raphson_se_solver_.has_value()) {

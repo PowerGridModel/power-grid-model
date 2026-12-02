@@ -33,15 +33,15 @@ class GenericLoadGen : public Appliance {
   public:
     using InputType = GenericLoadGenInput;
     static constexpr char const* name = "generic_load_gen";
-    ComponentType math_model_type() const final { return ComponentType::generic_load_gen; }
+    inline ComponentType math_model_type() const final { return ComponentType::generic_load_gen; }
 
-    explicit GenericLoadGen(GenericLoadGenInput const& generic_load_gen_input, double u)
+    explicit inline GenericLoadGen(GenericLoadGenInput const& generic_load_gen_input, double u)
         : Appliance{generic_load_gen_input, u}, type_{generic_load_gen_input.type} {}
 
     // getter for load type
-    LoadGenType type() const { return type_; }
+    inline LoadGenType type() const { return type_; }
     // getter for calculation param, power injection
-    template <symmetry_tag sym> ComplexValue<sym> calc_param(bool is_connected_to_source = true) const {
+    template <symmetry_tag sym> inline ComplexValue<sym> calc_param(bool is_connected_to_source = true) const {
         if (!energized(is_connected_to_source)) {
             return ComplexValue<sym>{};
         }
@@ -85,11 +85,11 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
         }
     }();
 
-    LoadGen(LoadGenInput<loadgen_symmetry> const& load_gen_input, double u) : BaseClass{load_gen_input, u} {
+    inline LoadGen(LoadGenInput<loadgen_symmetry> const& load_gen_input, double u) : BaseClass{load_gen_input, u} {
         set_power(load_gen_input.p_specified, load_gen_input.q_specified);
     }
 
-    void set_power(RealValue<loadgen_symmetry> const& new_p_specified,
+    inline void set_power(RealValue<loadgen_symmetry> const& new_p_specified,
                    RealValue<loadgen_symmetry> const& new_q_specified) {
         double const scalar = direction_ / base_power<loadgen_symmetry>;
         RealValue<loadgen_symmetry> ps = real(s_specified_);
@@ -101,7 +101,7 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
     }
 
     // update for load_gen
-    UpdateChange update(LoadGenUpdate<loadgen_symmetry> const& update_data) {
+    inline UpdateChange update(LoadGenUpdate<loadgen_symmetry> const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         this->set_status(update_data.status);
         set_power(update_data.p_specified, update_data.q_specified);
@@ -109,7 +109,7 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
         return {.topo = false, .param = false};
     }
 
-    LoadGenUpdate<loadgen_symmetry> inverse(LoadGenUpdate<loadgen_symmetry> update_data) const {
+    inline LoadGenUpdate<loadgen_symmetry> inverse(LoadGenUpdate<loadgen_symmetry> update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         double const scalar = direction_ * base_power<loadgen_symmetry>;
 
@@ -127,7 +127,7 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
     static constexpr double direction_ = is_generator_v<appliance_type> ? 1.0 : -1.0;
 
     // override calc_param
-    ComplexValue<symmetric_t> sym_calc_param() const override {
+    inline ComplexValue<symmetric_t> sym_calc_param() const override {
         if constexpr (is_symmetric_v<loadgen_symmetry>) {
             if (is_nan(real(s_specified_)) || is_nan(imag(s_specified_))) {
                 return {nan, nan};
@@ -135,7 +135,7 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
         }
         return mean_val(s_specified_);
     }
-    ComplexValue<asymmetric_t> asym_calc_param() const override {
+    inline ComplexValue<asymmetric_t> asym_calc_param() const override {
         if constexpr (is_symmetric_v<loadgen_symmetry>) {
             if (is_nan(real(s_specified_)) || is_nan(imag(s_specified_))) {
                 return ComplexValue<asymmetric_t>{std::complex{nan, nan}};
@@ -144,11 +144,11 @@ class LoadGen final : public std::conditional_t<is_generator_v<appliance_type_>,
         return piecewise_complex_value(s_specified_);
     }
 
-    double injection_direction() const override { return direction_; }
+    inline double injection_direction() const override { return direction_; }
 
     // scale load
     template <symmetry_tag calculation_symmetry>
-    ComplexValue<calculation_symmetry> scale_power(ComplexValue<calculation_symmetry> const& u) const {
+    inline ComplexValue<calculation_symmetry> scale_power(ComplexValue<calculation_symmetry> const& u) const {
         using enum LoadGenType;
 
         auto const params = [this] { return this->template calc_param<calculation_symmetry>(); };

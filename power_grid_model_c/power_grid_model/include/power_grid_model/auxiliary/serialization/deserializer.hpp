@@ -82,40 +82,40 @@ struct JsonMapArrayData {
     size_t size{};
     msgpack::sbuffer buffer;
 
-    JsonMapArrayData() = default;
-    JsonMapArrayData(JsonMapArrayData const&) = delete;
-    JsonMapArrayData& operator=(JsonMapArrayData const&) = delete;
-    JsonMapArrayData(JsonMapArrayData&&) noexcept = default;
-    JsonMapArrayData& operator=(JsonMapArrayData&&) noexcept = default;
-    ~JsonMapArrayData() = default;
+    inline JsonMapArrayData() = default;
+    inline JsonMapArrayData(JsonMapArrayData const&) = delete;
+    inline JsonMapArrayData& operator=(JsonMapArrayData const&) = delete;
+    inline JsonMapArrayData(JsonMapArrayData&&) noexcept = default;
+    inline JsonMapArrayData& operator=(JsonMapArrayData&&) noexcept = default;
+    inline ~JsonMapArrayData() = default;
 };
 
 struct JsonSAXVisitor {
     static constexpr size_t max_error_message_token_length = 100;
 
-    msgpack::packer<msgpack::sbuffer> top_packer() {
+    inline msgpack::packer<msgpack::sbuffer> top_packer() {
         if (data_buffers.empty()) {
             throw SerializationError{"Json root should be a map!\n"};
         }
         return {data_buffers.top().buffer};
     }
 
-    template <class T> bool pack_data(T const& val) {
+    template <class T> inline bool pack_data(T const& val) {
         top_packer().pack(val);
         ++data_buffers.top().size;
         return true;
     }
 
-    bool null() {
+    inline bool null() {
         top_packer().pack_nil();
         ++data_buffers.top().size;
         return true;
     }
-    bool boolean(bool val) { return pack_data(val); }
-    bool number_integer(json::number_integer_t val) { return pack_data(val); }
-    bool number_unsigned(json::number_unsigned_t val) { return pack_data(val); }
-    bool number_float(json::number_float_t val, json::string_t const& /* s */) { return pack_data(val); }
-    bool string(json::string_t const& val) {
+    inline bool boolean(bool val) { return pack_data(val); }
+    inline bool number_integer(json::number_integer_t val) { return pack_data(val); }
+    inline bool number_unsigned(json::number_unsigned_t val) { return pack_data(val); }
+    inline bool number_float(json::number_float_t val, json::string_t const& /* s */) { return pack_data(val); }
+    inline bool string(json::string_t const& val) {
         if (val == "inf" || val == "+inf") {
             return pack_data(std::numeric_limits<double>::infinity());
         }
@@ -124,18 +124,18 @@ struct JsonSAXVisitor {
         }
         return pack_data(val);
     }
-    bool key(json::string_t const& val) {
+    inline bool key(json::string_t const& val) {
         top_packer().pack(val);
         return true;
     }
-    static bool binary(json::binary_t const& /* val */) { return true; }
+    static inline bool binary(json::binary_t const& /* val */) { return true; }
 
-    bool start_object(size_t /* elements */) {
+    inline bool start_object(size_t /* elements */) {
         check_depth();
         data_buffers.emplace();
         return true;
     }
-    bool end_object() {
+    inline bool end_object() {
         JsonMapArrayData const object_data{std::move(data_buffers.top())};
         data_buffers.pop();
         if (!std::in_range<uint32_t>(object_data.size)) {
@@ -152,12 +152,12 @@ struct JsonSAXVisitor {
         }
         return true;
     }
-    bool start_array(size_t /* elements */) {
+    inline bool start_array(size_t /* elements */) {
         check_depth();
         data_buffers.emplace();
         return true;
     }
-    bool end_array() {
+    inline bool end_array() {
         JsonMapArrayData const array_data{std::move(data_buffers.top())};
         data_buffers.pop();
         if (!std::in_range<uint32_t>(array_data.size)) {
@@ -169,7 +169,7 @@ struct JsonSAXVisitor {
         return true;
     }
 
-    [[noreturn]] static bool parse_error(std::size_t position, std::string_view last_token, json::exception const& ex) {
+    [[noreturn]] static inline bool parse_error(std::size_t position, std::string_view last_token, json::exception const& ex) {
         throw SerializationError{
             std::format("Parse error in JSON. Position: {}, Last token: {}. Exception message: {}", position,
                         last_token.size() > max_error_message_token_length
@@ -178,7 +178,7 @@ struct JsonSAXVisitor {
                         ex.what())};
     }
 
-    void check_depth() const {
+    inline void check_depth() const {
         if (data_buffers.size() > 10) {
             throw SerializationError{"Json depth exceeds the limit of 10!\n"};
         }
@@ -190,25 +190,25 @@ struct JsonSAXVisitor {
 
 // visitors for parsing
 struct DefaultNullVisitor : msgpack::null_visitor {
-    static std::string msg_for_parse_error(size_t parsed_offset, size_t error_offset, std::string_view msg) {
+    static inline std::string msg_for_parse_error(size_t parsed_offset, size_t error_offset, std::string_view msg) {
         std::stringstream ss;
         ss << msg << ", parsed_offset: " << parsed_offset << ", error_offset: " << error_offset << ".\n";
         return ss.str();
     }
 
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static,bugprone-derived-method-shadowing-base-method)
-    [[noreturn]] void parse_error(size_t parsed_offset, size_t error_offset) {
+    [[noreturn]] inline void parse_error(size_t parsed_offset, size_t error_offset) {
         throw SerializationError{msg_for_parse_error(parsed_offset, error_offset, "Error in parsing")};
     }
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static,bugprone-derived-method-shadowing-base-method)
-    [[noreturn]] void insufficient_bytes(size_t parsed_offset, size_t error_offset) {
+    [[noreturn]] inline void insufficient_bytes(size_t parsed_offset, size_t error_offset) {
         throw SerializationError{msg_for_parse_error(parsed_offset, error_offset, "Insufficient bytes")};
     }
 };
 
 struct CheckHasMap : DefaultNullVisitor {
     bool has_map{false};
-    bool start_map(uint32_t /*num_kv_pairs*/) { // NOLINT(bugprone-derived-method-shadowing-base-method)
+    inline bool start_map(uint32_t /*num_kv_pairs*/) { // NOLINT(bugprone-derived-method-shadowing-base-method)
         has_map = true;
         return true;
     }
@@ -217,32 +217,32 @@ struct CheckHasMap : DefaultNullVisitor {
 struct DefaultErrorVisitor : DefaultNullVisitor {
     static constexpr std::string_view static_err_msg = "Unexpected data type!\n";
 
-    [[noreturn]] bool visit_nil(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool visit_boolean(this auto const& self, bool /*v*/) { self.throw_error(); }
-    [[noreturn]] bool visit_positive_integer(this auto const& self, uint64_t /*v*/) { self.throw_error(); }
-    [[noreturn]] bool visit_negative_integer(this auto const& self, int64_t /*v*/) { self.throw_error(); }
-    [[noreturn]] bool visit_float32(this auto const& self, float /*v*/) { self.throw_error(); }
-    [[noreturn]] bool visit_float64(this auto const& self, double /*v*/) { self.throw_error(); }
-    [[noreturn]] bool visit_str(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
-    [[noreturn]] bool visit_bin(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
-    [[noreturn]] bool visit_ext(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
-    [[noreturn]] bool start_array(this auto const& self, uint32_t /*num_elements*/) { self.throw_error(); }
-    [[noreturn]] bool start_array_item(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool end_array_item(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool end_array(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool start_map(this auto const& self, uint32_t /*num_kv_pairs*/) { self.throw_error(); }
-    [[noreturn]] bool start_map_key(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool end_map_key(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool start_map_value(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool end_map_value(this auto const& self) { self.throw_error(); }
-    [[noreturn]] bool end_map(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool visit_nil(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool visit_boolean(this auto const& self, bool /*v*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_positive_integer(this auto const& self, uint64_t /*v*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_negative_integer(this auto const& self, int64_t /*v*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_float32(this auto const& self, float /*v*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_float64(this auto const& self, double /*v*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_str(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_bin(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
+    [[noreturn]] inline bool visit_ext(this auto const& self, const char* /*v*/, uint32_t /*size*/) { self.throw_error(); }
+    [[noreturn]] inline bool start_array(this auto const& self, uint32_t /*num_elements*/) { self.throw_error(); }
+    [[noreturn]] inline bool start_array_item(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool end_array_item(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool end_array(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool start_map(this auto const& self, uint32_t /*num_kv_pairs*/) { self.throw_error(); }
+    [[noreturn]] inline bool start_map_key(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool end_map_key(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool start_map_value(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool end_map_value(this auto const& self) { self.throw_error(); }
+    [[noreturn]] inline bool end_map(this auto const& self) { self.throw_error(); }
 
-    [[noreturn]] bool throw_error(this auto const& self) { throw SerializationError{self.get_err_msg()}; }
+    [[noreturn]] inline bool throw_error(this auto const& self) { throw SerializationError{self.get_err_msg()}; }
 
-    std::string get_err_msg(this auto const& self) { return std::string{self.static_err_msg}; }
+    inline std::string get_err_msg(this auto const& self) { return std::string{self.static_err_msg}; }
 
   protected:
-    DefaultErrorVisitor() = default;
+    inline DefaultErrorVisitor() = default;
 };
 
 struct visit_map_t;
@@ -271,7 +271,7 @@ struct MapArrayVisitor : DefaultErrorVisitor {
     bool is_map{};
 
     // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
-    bool start_map(uint32_t num_kv_pairs) {
+    inline bool start_map(uint32_t num_kv_pairs) {
         if constexpr (!enable_map) {
             this->throw_error();
         } else {
@@ -280,12 +280,12 @@ struct MapArrayVisitor : DefaultErrorVisitor {
             return true;
         }
     }
-    bool start_map_key() { return false; }
-    bool end_map() {
+    inline bool start_map_key() { return false; }
+    inline bool end_map() {
         assert(size == 0);
         return true;
     }
-    bool start_array(uint32_t num_elements) {
+    inline bool start_array(uint32_t num_elements) {
         if constexpr (!enable_array) {
             this->throw_error();
         } else {
@@ -294,39 +294,39 @@ struct MapArrayVisitor : DefaultErrorVisitor {
             return true;
         }
     }
-    bool start_array_item() { return false; }
-    bool end_array() {
+    inline bool start_array_item() { return false; }
+    inline bool end_array() {
         assert(size == 0);
         return true;
     }
     // NOLINTEND(bugprone-derived-method-shadowing-base-method)
 
-    MapArrayVisitor() = default;
+    inline MapArrayVisitor() = default;
 };
 
 struct StringVisitor : DefaultErrorVisitor {
     static constexpr std::string_view static_err_msg = "String expected.";
 
     std::string_view str;
-    bool visit_str(const char* v, // NOSONAR(S1242) // NOLINT(bugprone-derived-method-shadowing-base-method)
+    inline bool visit_str(const char* v, // NOSONAR(S1242) // NOLINT(bugprone-derived-method-shadowing-base-method)
                    uint32_t size) {
         str = {v, size};
         return true;
     }
 
-    StringVisitor() = default;
+    inline StringVisitor() = default;
 };
 
 struct BoolVisitor : DefaultErrorVisitor {
     static constexpr std::string_view static_err_msg = "Boolean expected.";
 
     bool value{};
-    bool visit_boolean(bool v) { // NOSONAR(S1242) // NOLINT(bugprone-derived-method-shadowing-base-method)
+    inline bool visit_boolean(bool v) { // NOSONAR(S1242) // NOLINT(bugprone-derived-method-shadowing-base-method)
         value = v;
         return true;
     }
 
-    BoolVisitor() = default;
+    inline BoolVisitor() = default;
 };
 
 template <class T> struct ValueVisitor;
@@ -337,15 +337,15 @@ template <std::integral T> struct ValueVisitor<T> : DefaultErrorVisitor {
     T& value; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 
     // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
-    bool visit_nil() { return true; }
-    bool visit_positive_integer(uint64_t v) {
+    inline bool visit_nil() { return true; }
+    inline bool visit_positive_integer(uint64_t v) {
         if (!std::in_range<T>(v)) {
             throw SerializationError{"Integer value overflows the data type!\n"};
         }
         value = static_cast<T>(v);
         return true;
     }
-    bool visit_negative_integer(int64_t v) {
+    inline bool visit_negative_integer(int64_t v) {
         if (!std::in_range<T>(v)) {
             throw SerializationError{"Integer value overflows the data type!\n"};
         }
@@ -354,7 +354,7 @@ template <std::integral T> struct ValueVisitor<T> : DefaultErrorVisitor {
     }
     // NOLINTEND(bugprone-derived-method-shadowing-base-method)
 
-    ValueVisitor(T& v) : DefaultErrorVisitor{}, value{v} {}
+    inline ValueVisitor(T& v) : DefaultErrorVisitor{}, value{v} {}
 };
 
 template <> struct ValueVisitor<double> : DefaultErrorVisitor {
@@ -363,26 +363,26 @@ template <> struct ValueVisitor<double> : DefaultErrorVisitor {
     double& value; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 
     // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
-    bool visit_nil() { return true; } // NOLINT(readability-convert-member-functions-to-static)
-    bool visit_positive_integer(uint64_t v) {
+    inline bool visit_nil() { return true; } // NOLINT(readability-convert-member-functions-to-static)
+    inline bool visit_positive_integer(uint64_t v) {
         value = static_cast<double>(v);
         return true;
     }
-    bool visit_negative_integer(int64_t v) {
+    inline bool visit_negative_integer(int64_t v) {
         value = static_cast<double>(v);
         return true;
     }
-    bool visit_float32(float v) {
+    inline bool visit_float32(float v) {
         value = v;
         return true;
     }
-    bool visit_float64(double v) {
+    inline bool visit_float64(double v) {
         value = v;
         return true;
     }
     // NOLINTEND(bugprone-derived-method-shadowing-base-method)
 
-    ValueVisitor(double& v) : DefaultErrorVisitor{}, value{v} {}
+    inline ValueVisitor(double& v) : DefaultErrorVisitor{}, value{v} {}
 };
 
 template <> struct ValueVisitor<RealValue<asymmetric_t>> : DefaultErrorVisitor {
@@ -393,8 +393,8 @@ template <> struct ValueVisitor<RealValue<asymmetric_t>> : DefaultErrorVisitor {
     bool inside_array{};
 
     // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
-    bool visit_nil() { return true; } // NOLINT(readability-convert-member-functions-to-static)
-    bool start_array(uint32_t num_elements) {
+    inline bool visit_nil() { return true; } // NOLINT(readability-convert-member-functions-to-static)
+    inline bool start_array(uint32_t num_elements) {
         if (inside_array || num_elements != 3) {
             this->throw_error();
         }
@@ -402,33 +402,33 @@ template <> struct ValueVisitor<RealValue<asymmetric_t>> : DefaultErrorVisitor {
         return true;
     }
     using msgpack::null_visitor::start_array_item;
-    bool end_array_item() {
+    inline bool end_array_item() {
         ++idx;
         return true;
     }
     using msgpack::null_visitor::end_array;
-    bool visit_positive_integer(uint64_t v) {
+    inline bool visit_positive_integer(uint64_t v) {
         if (!inside_array) {
             this->throw_error();
         }
         value[idx] = static_cast<double>(v);
         return true;
     }
-    bool visit_negative_integer(int64_t v) {
+    inline bool visit_negative_integer(int64_t v) {
         if (!inside_array) {
             this->throw_error();
         }
         value[idx] = static_cast<double>(v);
         return true;
     }
-    bool visit_float32(float v) {
+    inline bool visit_float32(float v) {
         if (!inside_array) {
             this->throw_error();
         }
         value[idx] = v;
         return true;
     }
-    bool visit_float64(double v) {
+    inline bool visit_float64(double v) {
         if (!inside_array) {
             this->throw_error();
         }
@@ -437,7 +437,7 @@ template <> struct ValueVisitor<RealValue<asymmetric_t>> : DefaultErrorVisitor {
     }
     // NOLINTEND(bugprone-derived-method-shadowing-base-method)
 
-    ValueVisitor(RealValue<asymmetric_t>& v) : DefaultErrorVisitor{}, value{v} {}
+    inline ValueVisitor(RealValue<asymmetric_t>& v) : DefaultErrorVisitor{}, value{v} {}
 };
 
 } // namespace detail
@@ -479,39 +479,39 @@ class Deserializer {
 
   public:
     // not copyable
-    Deserializer(Deserializer const&) = delete;
-    Deserializer& operator=(Deserializer const&) = delete;
+    inline Deserializer(Deserializer const&) = delete;
+    inline Deserializer& operator=(Deserializer const&) = delete;
     // movable
-    Deserializer(Deserializer&&) noexcept = default;
-    Deserializer& operator=(Deserializer&&) noexcept = default;
+    inline Deserializer(Deserializer&&) noexcept = default;
+    inline Deserializer& operator=(Deserializer&&) noexcept = default;
 
     // destructor
-    ~Deserializer() = default;
+    inline ~Deserializer() = default;
 
-    Deserializer(from_string_t /* tag */, std::string_view data_string, SerializationFormat serialization_format,
+    inline Deserializer(from_string_t /* tag */, std::string_view data_string, SerializationFormat serialization_format,
                  MetaData const& meta_data)
         : Deserializer{create_from_format(data_string, serialization_format, meta_data)} {}
 
-    Deserializer(from_buffer_t /* tag */, std::span<char const> data_buffer, SerializationFormat serialization_format,
+    inline Deserializer(from_buffer_t /* tag */, std::span<char const> data_buffer, SerializationFormat serialization_format,
                  MetaData const& meta_data)
         : Deserializer{create_from_format(data_buffer, serialization_format, meta_data)} {}
 
-    Deserializer(from_json_t /* tag */, std::string_view json_string, MetaData const& meta_data)
+    inline Deserializer(from_json_t /* tag */, std::string_view json_string, MetaData const& meta_data)
         : meta_data_{&meta_data},
           buffer_from_json_{json_to_msgpack(json_string)},
           data_{buffer_from_json_.data()},
           size_{buffer_from_json_.size()},
           dataset_handler_{pre_parse()} {}
 
-    Deserializer(from_msgpack_t /* tag */, std::span<char const> msgpack_data, MetaData const& meta_data)
+    inline Deserializer(from_msgpack_t /* tag */, std::span<char const> msgpack_data, MetaData const& meta_data)
         : meta_data_{&meta_data},
           data_{msgpack_data.data()},
           size_{msgpack_data.size()},
           dataset_handler_{pre_parse()} {}
 
-    WritableDataset& get_dataset_info() { return dataset_handler_; }
+    inline WritableDataset& get_dataset_info() { return dataset_handler_; }
 
-    void parse() {
+    inline void parse() {
         root_key_ = "data";
         try {
             for (Idx i = 0; i != dataset_handler_.n_components(); ++i) {
@@ -553,14 +553,14 @@ class Deserializer {
     std::vector<std::vector<ComponentByteMeta>> msg_data_offsets_;
     WritableDataset dataset_handler_;
 
-    static msgpack::sbuffer json_to_msgpack(std::string_view json_string) {
+    static inline msgpack::sbuffer json_to_msgpack(std::string_view json_string) {
         JsonSAXVisitor visitor{};
         nlohmann::json::sax_parse(json_string, &visitor);
         msgpack::sbuffer msgpack_data{std::move(visitor.root_buffer)};
         return msgpack_data;
     }
 
-    template <class map_array, bool move_forward> MapArrayVisitor<map_array> parse_map_array() {
+    template <class map_array, bool move_forward> inline MapArrayVisitor<map_array> parse_map_array() {
         MapArrayVisitor<map_array> visitor{};
         if constexpr (move_forward) {
             // move offset forward by giving a reference
@@ -572,30 +572,30 @@ class Deserializer {
         return visitor;
     }
 
-    std::string_view parse_string() {
+    inline std::string_view parse_string() {
         StringVisitor visitor{};
         msgpack::parse(data_, size_, offset_, visitor);
         return visitor.str;
     }
 
-    bool parse_bool() {
+    inline bool parse_bool() {
         BoolVisitor visitor{};
         msgpack::parse(data_, size_, offset_, visitor);
         return visitor.value;
     }
 
-    void parse_skip() {
+    inline void parse_skip() {
         DefaultNullVisitor visitor{};
         msgpack::parse(data_, size_, offset_, visitor);
     }
 
-    bool parse_skip_check_map() {
+    inline bool parse_skip_check_map() {
         CheckHasMap visitor{};
         msgpack::parse(data_, size_, offset_, visitor);
         return visitor.has_map;
     }
 
-    WritableDataset pre_parse() {
+    inline WritableDataset pre_parse() {
         try {
             return pre_parse_impl();
         } catch (std::exception& e) {
@@ -603,7 +603,7 @@ class Deserializer {
         }
     }
 
-    WritableDataset pre_parse_impl() {
+    inline WritableDataset pre_parse_impl() {
         std::string_view dataset;
         Idx batch_size{};
         Idx global_map_size = parse_map_array<visit_map_t, move_forward>().size;
@@ -713,7 +713,7 @@ class Deserializer {
         return handler;
     }
 
-    AttributeByteMeta read_predefined_attributes() {
+    inline AttributeByteMeta read_predefined_attributes() {
         AttributeByteMeta attributes{};
         Idx n_components = parse_map_array<visit_map_t, move_forward>().size;
         while (n_components-- != 0) {
@@ -730,7 +730,7 @@ class Deserializer {
         return attributes;
     }
 
-    void parse_predefined_attributes(WritableDataset& handler, AttributeByteMeta const& attributes) {
+    inline void parse_predefined_attributes(WritableDataset& handler, AttributeByteMeta const& attributes) {
         root_key_ = "attributes";
         MetaDataset const& dataset = handler.dataset();
         for (auto const& single_component : attributes) {
@@ -751,7 +751,7 @@ class Deserializer {
         root_key_ = {};
     }
 
-    DataByteMeta pre_count_data(bool has_is_batch) {
+    inline DataByteMeta pre_count_data(bool has_is_batch) {
         DataByteMeta data_counts{};
         auto const root_visitor = parse_map_array<visit_map_array_t, stay_offset>();
         Idx batch_size{};
@@ -772,7 +772,7 @@ class Deserializer {
         return data_counts;
     }
 
-    std::vector<ComponentByteMeta> pre_count_scenario() {
+    inline std::vector<ComponentByteMeta> pre_count_scenario() {
         std::vector<ComponentByteMeta> count_per_scenario;
         Idx n_components = parse_map_array<visit_map_t, move_forward>().size;
         while (n_components-- != 0) {
@@ -788,7 +788,7 @@ class Deserializer {
         return count_per_scenario;
     }
 
-    void count_data(WritableDataset& handler, DataByteMeta const& data_counts) {
+    inline void count_data(WritableDataset& handler, DataByteMeta const& data_counts) {
         root_key_ = "data";
         // get set of all components
         std::set<MetaComponent const*> all_components;
@@ -808,7 +808,7 @@ class Deserializer {
         root_key_ = {};
     }
 
-    void count_component(WritableDataset& handler, DataByteMeta const& data_counts, MetaComponent const& component) {
+    inline void count_component(WritableDataset& handler, DataByteMeta const& data_counts, MetaComponent const& component) {
         component_key_ = component.name;
         Idx const batch_size = handler.batch_size();
         // count number of element of all scenarios
@@ -841,7 +841,7 @@ class Deserializer {
         component_key_ = {};
     }
 
-    bool check_uniform(IdxVector const& counter) {
+    inline bool check_uniform(IdxVector const& counter) {
         if (dataset_handler_.batch_size() < 2) {
             return true;
         }
@@ -849,7 +849,7 @@ class Deserializer {
                                      std::logical_and{}, std::equal_to{});
     }
 
-    Idx get_uniform_elements_per_scenario(IdxVector const& counter) {
+    inline Idx get_uniform_elements_per_scenario(IdxVector const& counter) {
         if (!check_uniform(counter)) {
             return -1;
         }
@@ -859,7 +859,7 @@ class Deserializer {
         return counter.front();
     }
 
-    void parse_component(Idx component_idx) {
+    inline void parse_component(Idx component_idx) {
         if (dataset_handler_.is_row_based(component_idx)) {
             parse_component(row_based, component_idx);
         } else if (dataset_handler_.is_columnar(component_idx, true)) {
@@ -868,7 +868,7 @@ class Deserializer {
     }
 
     template <detail::row_based_or_columnar_c row_or_column_t>
-    void parse_component(row_or_column_t row_or_column_tag, Idx component_idx) {
+    inline void parse_component(row_or_column_t row_or_column_tag, Idx component_idx) {
         auto const& buffer = dataset_handler_.get_buffer(component_idx);
 
         assert(dataset_handler_.is_row_based(buffer) == detail::is_row_based_v<row_or_column_t>);
@@ -941,7 +941,7 @@ class Deserializer {
         component_key_ = "";
     }
 
-    void parse_scenario(detail::row_based_or_columnar_c auto row_or_column_tag, MetaComponent const& component,
+    inline void parse_scenario(detail::row_based_or_columnar_c auto row_or_column_tag, MetaComponent const& component,
                         BufferView const& buffer_view, ComponentByteMeta const& msg_data,
                         std::span<MetaAttribute const* const> attributes) {
         // skip for empty scenario
@@ -972,7 +972,7 @@ class Deserializer {
         offset_ = 0;
     }
 
-    void parse_element(row_based_t tag, BufferView const& buffer_view, MetaComponent const& component,
+    inline void parse_element(row_based_t tag, BufferView const& buffer_view, MetaComponent const& component,
                        std::span<MetaAttribute const* const> attributes) {
         assert(is_row_based(buffer_view));
 
@@ -984,7 +984,7 @@ class Deserializer {
         }
     }
 
-    void parse_element(columnar_t tag, BufferView const& buffer_view, MetaComponent const& component,
+    inline void parse_element(columnar_t tag, BufferView const& buffer_view, MetaComponent const& component,
                        std::span<MetaAttribute const* const> attributes) {
         assert(is_columnar(buffer_view));
 
@@ -1000,7 +1000,7 @@ class Deserializer {
         }
     }
 
-    void parse_map_element(row_based_t tag, BufferView const& buffer_view, Idx map_size,
+    inline void parse_map_element(row_based_t tag, BufferView const& buffer_view, Idx map_size,
                            MetaComponent const& component) {
         while (map_size-- != 0) {
             attribute_key_ = parse_string();
@@ -1015,7 +1015,7 @@ class Deserializer {
         attribute_key_ = "";
     }
 
-    void parse_map_element(columnar_t /*tag*/, BufferView const& buffer_view, Idx map_size,
+    inline void parse_map_element(columnar_t /*tag*/, BufferView const& buffer_view, Idx map_size,
                            MetaComponent const& /*component*/) {
         assert(!buffer_view.buffer->attributes.empty());
 
@@ -1037,7 +1037,7 @@ class Deserializer {
     }
 
     template <detail::row_based_or_columnar_c row_or_column_t>
-    void parse_array_element(row_or_column_t row_or_column_tag, BufferView const& buffer_view, Idx array_size,
+    inline void parse_array_element(row_or_column_t row_or_column_tag, BufferView const& buffer_view, Idx array_size,
                              MetaComponent const& component, std::span<MetaAttribute const* const> attributes) {
         if (array_size != std::ssize(attributes)) {
             throw SerializationError{
@@ -1060,7 +1060,7 @@ class Deserializer {
         attribute_number_ = -1;
     }
 
-    void parse_attribute(row_based_t /*tag*/, BufferView const& buffer_view, MetaComponent const& component,
+    inline void parse_attribute(row_based_t /*tag*/, BufferView const& buffer_view, MetaComponent const& component,
                          MetaAttribute const& attribute) { // call relevant parser
         assert(is_row_based(buffer_view));
 
@@ -1072,7 +1072,7 @@ class Deserializer {
     }
 
     // parse a single attribute into an attribute buffer (a single column in a columnar buffer)
-    void parse_attribute(AttributeBuffer<void> const& buffer, Idx idx) {
+    inline void parse_attribute(AttributeBuffer<void> const& buffer, Idx idx) {
         assert(buffer.data != nullptr);
         assert(buffer.meta_attribute != nullptr);
 
@@ -1082,7 +1082,7 @@ class Deserializer {
         });
     }
 
-    static Deserializer create_from_format(std::string_view data_string, SerializationFormat serialization_format,
+    static inline Deserializer create_from_format(std::string_view data_string, SerializationFormat serialization_format,
                                            MetaData const& meta_data) {
         switch (serialization_format) {
         case SerializationFormat::json:
@@ -1097,7 +1097,7 @@ class Deserializer {
         }
     }
 
-    static Deserializer create_from_format(std::span<char const> buffer, SerializationFormat serialization_format,
+    static inline Deserializer create_from_format(std::span<char const> buffer, SerializationFormat serialization_format,
                                            MetaData const& meta_data) {
         switch (serialization_format) {
         case SerializationFormat::json:
@@ -1112,11 +1112,11 @@ class Deserializer {
         }
     }
 
-    static void set_nan(row_based_t /*tag*/, Buffer const& buffer, ComponentInfo const& info) {
+    static inline void set_nan(row_based_t /*tag*/, Buffer const& buffer, ComponentInfo const& info) {
         assert(is_row_based(buffer));
         info.component->set_nan(buffer.data, 0, info.total_elements);
     }
-    static void set_nan(columnar_t /*tag*/, Buffer const& buffer, ComponentInfo const& info) {
+    static inline void set_nan(columnar_t /*tag*/, Buffer const& buffer, ComponentInfo const& info) {
         assert(is_columnar(buffer));
         for (auto const& attribute_buffer : buffer.attributes) {
             if (attribute_buffer.meta_attribute != nullptr) {
@@ -1129,24 +1129,24 @@ class Deserializer {
         }
     }
 
-    static constexpr BufferView advance(BufferView buffer_view, Idx offset) {
+    static constexpr inline BufferView advance(BufferView buffer_view, Idx offset) {
         buffer_view.idx += offset;
         return buffer_view;
     }
-    static constexpr bool is_row_based(BufferView const& buffer_view) {
+    static constexpr inline bool is_row_based(BufferView const& buffer_view) {
         assert(buffer_view.buffer != nullptr);
         return is_row_based(*buffer_view.buffer);
     }
-    static constexpr bool is_row_based(WritableDataset::Buffer const& buffer) { return buffer.data != nullptr; }
-    static constexpr bool is_columnar(BufferView const& buffer_view) {
+    static constexpr inline bool is_row_based(WritableDataset::Buffer const& buffer) { return buffer.data != nullptr; }
+    static constexpr inline bool is_columnar(BufferView const& buffer_view) {
         assert(buffer_view.buffer != nullptr);
         return is_columnar(*buffer_view.buffer);
     }
-    static constexpr bool is_columnar(WritableDataset::Buffer const& buffer) {
+    static constexpr inline bool is_columnar(WritableDataset::Buffer const& buffer) {
         return buffer.data == nullptr && !buffer.attributes.empty();
     }
 
-    [[noreturn]] void handle_error(std::exception const& e) {
+    [[noreturn]] inline void handle_error(std::exception const& e) {
         std::stringstream ss;
         ss << e.what();
         if (!root_key_.empty()) {

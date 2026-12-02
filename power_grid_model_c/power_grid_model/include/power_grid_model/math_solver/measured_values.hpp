@@ -53,7 +53,7 @@ template <symmetry_tag sym> class MeasuredValues {
 
   public:
     // construct
-    MeasuredValues(MathModelTopology const& topo, StateEstimationInput<sym> const& input)
+    inline MeasuredValues(MathModelTopology const& topo, StateEstimationInput<sym> const& input)
         : math_topology_{topo},
           bus_appliance_injection_(math_topology().n_bus()),
           idx_voltage_(math_topology().n_bus()),
@@ -77,58 +77,58 @@ template <symmetry_tag sym> class MeasuredValues {
         normalize_variance();
     }
 
-    constexpr bool has_angle() const { return n_voltage_angle_measurements_ > 0; }
-    constexpr bool has_voltage_measurements() const { return n_voltage_measurements_ > 0; }
-    constexpr bool has_global_angle_current() const { return n_global_angle_current_measurements_ > 0; }
+    constexpr inline bool has_angle() const { return n_voltage_angle_measurements_ > 0; }
+    constexpr inline bool has_voltage_measurements() const { return n_voltage_measurements_ > 0; }
+    constexpr inline bool has_global_angle_current() const { return n_global_angle_current_measurements_ > 0; }
 
-    constexpr bool has_voltage(Idx bus) const { return idx_voltage_[bus] >= 0; }
-    constexpr bool has_angle_measurement(Idx bus) const { return !is_nan(imag(voltage(bus))); }
-    constexpr bool has_bus_injection(Idx bus) const { return bus_injection_[bus].idx_bus_injection >= 0; }
-    constexpr bool has_branch_from_power(Idx branch) const { return idx_branch_from_power_[branch] >= 0; }
-    constexpr bool has_branch_to_power(Idx branch) const { return idx_branch_to_power_[branch] >= 0; }
-    constexpr bool has_branch_from_current(Idx branch) const { return idx_branch_from_current_[branch] >= 0; }
-    constexpr bool has_branch_to_current(Idx branch) const { return idx_branch_to_current_[branch] >= 0; }
-    constexpr bool has_shunt(Idx shunt) const { return idx_shunt_power_[shunt] >= 0; }
-    constexpr bool has_load_gen(Idx load_gen) const { return idx_load_gen_power_[load_gen] >= 0; }
-    constexpr bool has_source(Idx source) const { return idx_source_power_[source] >= 0; }
+    constexpr inline bool has_voltage(Idx bus) const { return idx_voltage_[bus] >= 0; }
+    constexpr inline bool has_angle_measurement(Idx bus) const { return !is_nan(imag(voltage(bus))); }
+    constexpr inline bool has_bus_injection(Idx bus) const { return bus_injection_[bus].idx_bus_injection >= 0; }
+    constexpr inline bool has_branch_from_power(Idx branch) const { return idx_branch_from_power_[branch] >= 0; }
+    constexpr inline bool has_branch_to_power(Idx branch) const { return idx_branch_to_power_[branch] >= 0; }
+    constexpr inline bool has_branch_from_current(Idx branch) const { return idx_branch_from_current_[branch] >= 0; }
+    constexpr inline bool has_branch_to_current(Idx branch) const { return idx_branch_to_current_[branch] >= 0; }
+    constexpr inline bool has_shunt(Idx shunt) const { return idx_shunt_power_[shunt] >= 0; }
+    constexpr inline bool has_load_gen(Idx load_gen) const { return idx_load_gen_power_[load_gen] >= 0; }
+    constexpr inline bool has_source(Idx source) const { return idx_source_power_[source] >= 0; }
 
     // getter of measurement and variance
     // if the obj is not measured, it is undefined behaviour to call this function
     // use checker first
 
-    constexpr double voltage_var(Idx bus) const { return voltage_main_value_[idx_voltage_[bus]].variance; }
-    constexpr auto const& voltage(Idx bus) const { return voltage_main_value_[idx_voltage_[bus]].value; }
-    constexpr auto const& bus_injection(Idx bus) const {
+    constexpr inline double voltage_var(Idx bus) const { return voltage_main_value_[idx_voltage_[bus]].variance; }
+    constexpr inline auto const& voltage(Idx bus) const { return voltage_main_value_[idx_voltage_[bus]].value; }
+    constexpr inline auto const& bus_injection(Idx bus) const {
         return power_main_value_[bus_injection_[bus].idx_bus_injection];
     }
-    constexpr auto const& branch_from_power(Idx branch) const {
+    constexpr inline auto const& branch_from_power(Idx branch) const {
         return power_main_value_[idx_branch_from_power_[branch]];
     }
-    constexpr auto const& branch_to_power(Idx branch) const { return power_main_value_[idx_branch_to_power_[branch]]; }
-    constexpr auto const& branch_from_current(Idx branch) const {
+    constexpr inline auto const& branch_to_power(Idx branch) const { return power_main_value_[idx_branch_to_power_[branch]]; }
+    constexpr inline auto const& branch_from_current(Idx branch) const {
         return current_main_value_[idx_branch_from_current_[branch]];
     }
-    constexpr auto const& branch_to_current(Idx branch) const {
+    constexpr inline auto const& branch_to_current(Idx branch) const {
         return current_main_value_[idx_branch_to_current_[branch]];
     }
-    constexpr auto const& shunt_power(Idx shunt) const { return power_main_value_[idx_shunt_power_[shunt]]; }
-    constexpr auto const& load_gen_power(Idx load_gen) const { return extra_value_[idx_load_gen_power_[load_gen]]; }
-    constexpr auto const& source_power(Idx source) const { return extra_value_[idx_source_power_[source]]; }
+    constexpr inline auto const& shunt_power(Idx shunt) const { return power_main_value_[idx_shunt_power_[shunt]]; }
+    constexpr inline auto const& load_gen_power(Idx load_gen) const { return extra_value_[idx_load_gen_power_[load_gen]]; }
+    constexpr inline auto const& source_power(Idx source) const { return extra_value_[idx_source_power_[source]]; }
 
-    constexpr auto first_voltage_measurement() const {
+    constexpr inline auto first_voltage_measurement() const {
         assert(has_voltage_measurements());
         return first_voltage_measurement_;
     }
 
     // getter mean angle shift
-    RealValue<sym> mean_angle_shift() const { return mean_angle_shift_; }
+    inline RealValue<sym> mean_angle_shift() const { return mean_angle_shift_; }
 
     // calculate load_gen and source flow
     // with given bus voltage and bus current injection
     using FlowVector = std::vector<ApplianceSolverOutput<sym>>;
     using LoadGenSourceFlow = std::pair<FlowVector, FlowVector>;
 
-    LoadGenSourceFlow calculate_load_gen_source(ComplexValueVector<sym> const& u,
+    inline LoadGenSourceFlow calculate_load_gen_source(ComplexValueVector<sym> const& u,
                                                 ComplexValueVector<sym> const& s) const {
         std::vector<ApplianceSolverOutput<sym>> load_gen_flow(math_topology_.get().n_load_gen());
         std::vector<ApplianceSolverOutput<sym>> source_flow(math_topology_.get().n_source());
@@ -164,7 +164,7 @@ template <symmetry_tag sym> class MeasuredValues {
     // for no measurement, the voltage phasor of the current iteration is used
     // for magnitude only measurement, the angle of the current iteration is used
     // for magnitude and angle measurement, the measured phasor is used
-    ComplexValueVector<sym>
+    inline ComplexValueVector<sym>
     combine_voltage_iteration_with_measurements(ComplexValueVector<sym> const& current_u) const {
         ComplexValueVector<sym> u(current_u.size());
 
@@ -233,9 +233,9 @@ template <symmetry_tag sym> class MeasuredValues {
     // the lowest bus index with a voltage measurement
     Idx first_voltage_measurement_{};
 
-    constexpr MathModelTopology const& math_topology() const { return math_topology_; }
+    constexpr inline MathModelTopology const& math_topology() const { return math_topology_; }
 
-    void process_bus_related_measurements(StateEstimationInput<sym> const& input) {
+    inline void process_bus_related_measurements(StateEstimationInput<sym> const& input) {
         /*
         The main purpose of this function is to aggregate all voltage and power/current sensor values to
             one voltage sensor value per bus.
@@ -268,7 +268,7 @@ template <symmetry_tag sym> class MeasuredValues {
         process_appliance_measurements(input);
     }
 
-    void process_voltage_measurements(StateEstimationInput<sym> const& input) {
+    inline void process_voltage_measurements(StateEstimationInput<sym> const& input) {
         MathModelTopology const& topo = math_topology();
 
         RealValue<sym> angle_cum{};
@@ -287,7 +287,7 @@ template <symmetry_tag sym> class MeasuredValues {
             std::distance(idx_voltage_.begin(), std::ranges::find_if(idx_voltage_, is_measured));
     }
 
-    RealValue<sym> process_bus_voltage_measurements(Idx bus, IdxRange const& sensors,
+    inline RealValue<sym> process_bus_voltage_measurements(Idx bus, IdxRange const& sensors,
                                                     StateEstimationInput<sym> const& input) {
         RealValue<sym> angle_cum{};
 
@@ -319,7 +319,7 @@ template <symmetry_tag sym> class MeasuredValues {
         return angle_cum;
     }
 
-    void process_appliance_measurements(StateEstimationInput<sym> const& input) {
+    inline void process_appliance_measurements(StateEstimationInput<sym> const& input) {
         MathModelTopology const& topo = math_topology();
 
         for (auto const& [bus, shunts, load_gens, sources] :
@@ -335,7 +335,7 @@ template <symmetry_tag sym> class MeasuredValues {
         }
     }
 
-    void combine_appliances_to_injection_measurements(StateEstimationInput<sym> const& input,
+    inline void combine_appliances_to_injection_measurements(StateEstimationInput<sym> const& input,
                                                       MathModelTopology const& topo, Idx const bus) {
         Idx n_unmeasured = 0;
         PowerSensorCalcParam<sym> appliance_injection_measurement{};
@@ -385,7 +385,7 @@ template <symmetry_tag sym> class MeasuredValues {
     // if all the connected load_gen/source are measured, their sum can be considered as an injection
     // measurement. zero injection (no connected appliances) is also considered as measured
     // invalid measurements (infinite sigma) are considered unmeasured
-    void add_appliance_measurements(Idx const appliance_idx, PowerSensorCalcParam<sym>& measurements,
+    inline void add_appliance_measurements(Idx const appliance_idx, PowerSensorCalcParam<sym>& measurements,
                                     Idx& n_unmeasured) {
         if (appliance_idx == unmeasured) {
             ++n_unmeasured;
@@ -407,7 +407,7 @@ template <symmetry_tag sym> class MeasuredValues {
         measurements.imag_component.variance += appliance_measurement.imag_component.variance;
     }
 
-    void process_branch_measurements(StateEstimationInput<sym> const& input) {
+    inline void process_branch_measurements(StateEstimationInput<sym> const& input) {
         /*
         The main purpose of this function is to aggregate all power/current sensor values to one power/current sensor
         value per branch side.
@@ -460,7 +460,7 @@ template <symmetry_tag sym> class MeasuredValues {
     // if only_magnitude = true, combine the abs value of the individual data
     //      set imag part to nan, to signal this is a magnitude only measurement
     template <bool only_magnitude = false>
-    static VoltageSensorCalcParam<sym> combine_measurements(std::vector<VoltageSensorCalcParam<sym>> const& data,
+    static inline VoltageSensorCalcParam<sym> combine_measurements(std::vector<VoltageSensorCalcParam<sym>> const& data,
                                                             IdxRange const& sensors) {
         auto complex_measurements = sensors | std::views::transform([&data](Idx pos) -> auto& { return data[pos]; });
         if constexpr (only_magnitude) {
@@ -471,13 +471,13 @@ template <symmetry_tag sym> class MeasuredValues {
     }
     template <bool only_magnitude = false>
         requires(!only_magnitude)
-    static PowerSensorCalcParam<sym> combine_measurements(std::vector<PowerSensorCalcParam<sym>> const& data,
+    static inline PowerSensorCalcParam<sym> combine_measurements(std::vector<PowerSensorCalcParam<sym>> const& data,
                                                           IdxRange const& sensors) {
         return statistics::combine(sensors | std::views::transform([&data](Idx pos) -> auto& { return data[pos]; }));
     }
     template <bool only_magnitude = false>
         requires(!only_magnitude)
-    static CurrentSensorCalcParam<sym> combine_measurements(std::vector<CurrentSensorCalcParam<sym>> const& data,
+    static inline CurrentSensorCalcParam<sym> combine_measurements(std::vector<CurrentSensorCalcParam<sym>> const& data,
                                                             IdxRange const& sensors) {
         auto const params = sensors | std::views::transform([&data](Idx pos) -> auto& { return data[pos]; });
         auto const angle_measurement_type = sensors.empty() ? AngleMeasurementType::local_angle // fallback
@@ -495,13 +495,13 @@ template <symmetry_tag sym> class MeasuredValues {
     }
 
     template <sensor_calc_param_type CalcParam, bool only_magnitude = false>
-    static auto combine_measurements(std::vector<CalcParam> const& data) {
+    static inline auto combine_measurements(std::vector<CalcParam> const& data) {
         return combine_measurements<only_magnitude>(data, IdxRange{static_cast<Idx>(data.size())});
     }
 
     // process objects in batch for shunt, load_gen, source
     // return the status of the object type, if all the connected objects are measured
-    static void process_bus_objects(IdxRange const& objects, grouped_idx_vector_type auto const& sensors_per_object,
+    static inline void process_bus_objects(IdxRange const& objects, grouped_idx_vector_type auto const& sensors_per_object,
                                     IntSVector const& object_status,
                                     std::vector<PowerSensorCalcParam<sym>> const& input_data,
                                     std::vector<PowerSensorCalcParam<sym>>& result_data, IdxVector& result_idx) {
@@ -512,13 +512,13 @@ template <symmetry_tag sym> class MeasuredValues {
 
     // process one object
     struct DefaultStatusChecker {
-        template <class T> bool operator()(T x) const { return x; }
+        template <class T> inline bool operator()(T x) const { return x; }
     };
 
     static constexpr DefaultStatusChecker default_status_checker{};
 
     template <class TS, sensor_calc_param_type CalcParam, class StatusChecker = DefaultStatusChecker>
-    static Idx process_one_object(Idx const object, grouped_idx_vector_type auto const& sensors_per_object,
+    static inline Idx process_one_object(Idx const object, grouped_idx_vector_type auto const& sensors_per_object,
                                   std::vector<TS> const& object_status, std::vector<CalcParam> const& input_data,
                                   std::vector<CalcParam>& result_data,
                                   StatusChecker status_checker = default_status_checker) {
@@ -553,7 +553,7 @@ template <symmetry_tag sym> class MeasuredValues {
     // p and q variances are combined (see also https://en.wikipedia.org/wiki/Complex_random_variable)
     // scale the smallest variance
     // to one in the gain matrix, the biggest weighting factor is then one
-    void normalize_variance() {
+    inline void normalize_variance() {
         double min_var = std::numeric_limits<double>::infinity();
         auto const unconstrained_min = [&min_var](double v) {
             // only non-zero variance is considered
@@ -598,7 +598,7 @@ template <symmetry_tag sym> class MeasuredValues {
         });
     }
 
-    void calculate_non_over_determined_injection(Idx n_unmeasured, IdxRange const& load_gens, IdxRange const& sources,
+    inline void calculate_non_over_determined_injection(Idx n_unmeasured, IdxRange const& load_gens, IdxRange const& sources,
                                                  PowerSensorCalcParam<sym> const& bus_appliance_injection,
                                                  ComplexValue<sym> const& s, FlowVector& load_gen_flow,
                                                  FlowVector& source_flow) const {
@@ -621,7 +621,7 @@ template <symmetry_tag sym> class MeasuredValues {
         }
     }
 
-    void calculate_over_determined_injection(IdxRange const& load_gens, IdxRange const& sources,
+    inline void calculate_over_determined_injection(IdxRange const& load_gens, IdxRange const& sources,
                                              PowerSensorCalcParam<sym> const& bus_appliance_injection,
                                              ComplexValue<sym> const& s, FlowVector& load_gen_flow,
                                              FlowVector& source_flow) const {

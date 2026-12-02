@@ -112,16 +112,16 @@ struct MetaAttribute {
     std::add_pointer_t<bool(RawDataConstPtr, RawDataConstPtr, double, double, Idx)> compare_value{};
 
     // get attribute by offsetting the pointer
-    template <class T> T& get_attribute(std::conditional_t<std::is_const_v<T>, RawDataConstPtr, RawDataPtr> ptr) const {
+    template <class T> inline T& get_attribute(std::conditional_t<std::is_const_v<T>, RawDataConstPtr, RawDataPtr> ptr) const {
         assert(ctype_v<std::remove_cv_t<T>> == ctype);
         using CharType = std::conditional_t<std::is_const_v<T>, char const*, char*>;
         return *reinterpret_cast<T*>(reinterpret_cast<CharType>(ptr) + offset);
     }
 
-    RawDataPtr advance_ptr(RawDataPtr ptr, Idx difference) const {
+    inline RawDataPtr advance_ptr(RawDataPtr ptr, Idx difference) const {
         return reinterpret_cast<char*>(ptr) + difference * size;
     }
-    RawDataConstPtr advance_ptr(RawDataConstPtr ptr, Idx difference) const {
+    inline RawDataConstPtr advance_ptr(RawDataConstPtr ptr, Idx difference) const {
         return reinterpret_cast<char const*>(ptr) + difference * size;
     }
 };
@@ -139,9 +139,9 @@ struct MetaComponent {
     std::add_pointer_t<RawDataPtr(Idx)> create_buffer{nullptr};
     std::add_pointer_t<void(RawDataConstPtr)> destroy_buffer{nullptr};
 
-    Idx n_attributes() const { return static_cast<Idx>(attributes.size()); }
+    inline Idx n_attributes() const { return static_cast<Idx>(attributes.size()); }
 
-    MetaAttribute const& get_attribute(std::string_view attribute_name) const {
+    inline MetaAttribute const& get_attribute(std::string_view attribute_name) const {
         Idx const found = find_attribute(attribute_name);
         if (found < 0) {
             throw std::out_of_range{"Cannot find attribute with name: " + std::string(attribute_name) + "!\n"};
@@ -149,7 +149,7 @@ struct MetaComponent {
         return attributes[found];
     }
 
-    Idx find_attribute(std::string_view attribute_name) const {
+    inline Idx find_attribute(std::string_view attribute_name) const {
         for (Idx i = 0; i != n_attributes(); ++i) {
             if (attributes[i].name == attribute_name) {
                 return i;
@@ -158,12 +158,12 @@ struct MetaComponent {
         return -1;
     }
 
-    bool has_attribute(std::string_view attribute_name) const { return find_attribute(attribute_name) >= 0; }
+    inline bool has_attribute(std::string_view attribute_name) const { return find_attribute(attribute_name) >= 0; }
 
-    RawDataPtr advance_ptr(RawDataPtr ptr, Idx difference) const {
+    inline RawDataPtr advance_ptr(RawDataPtr ptr, Idx difference) const {
         return reinterpret_cast<char*>(ptr) + difference * size;
     }
-    RawDataConstPtr advance_ptr(RawDataConstPtr ptr, Idx difference) const {
+    inline RawDataConstPtr advance_ptr(RawDataConstPtr ptr, Idx difference) const {
         return reinterpret_cast<char const*>(ptr) + difference * size;
     }
 };
@@ -173,9 +173,9 @@ struct MetaDataset {
     char const* name{nullptr};
     std::span<MetaComponent const> components;
 
-    Idx n_components() const { return static_cast<Idx>(components.size()); }
+    inline Idx n_components() const { return static_cast<Idx>(components.size()); }
 
-    MetaComponent const& get_component(std::string_view component_name) const {
+    inline MetaComponent const& get_component(std::string_view component_name) const {
         for (auto const& component : components) {
             if (component.name == component_name) {
                 return component;
@@ -189,9 +189,9 @@ struct MetaDataset {
 struct MetaData {
     std::span<MetaDataset const> datasets;
 
-    Idx n_datasets() const { return static_cast<Idx>(datasets.size()); }
+    inline Idx n_datasets() const { return static_cast<Idx>(datasets.size()); }
 
-    MetaDataset const& get_dataset(std::string_view dataset_name) const {
+    inline MetaDataset const& get_dataset(std::string_view dataset_name) const {
         for (auto const& dataset : datasets) {
             if (dataset.name == dataset_name) {
                 return dataset;

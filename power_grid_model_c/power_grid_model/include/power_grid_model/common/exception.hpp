@@ -23,13 +23,13 @@
 namespace power_grid_model {
 class PowerGridError : public std::exception {
   public:
-    char const* what() const noexcept final { return msg_.c_str(); }
+    inline char const* what() const noexcept final { return msg_.c_str(); }
 
   protected:
-    PowerGridError() = default;
-    PowerGridError(std::string msg) : msg_{std::move(msg)} {}
+    inline PowerGridError() = default;
+    inline PowerGridError(std::string msg) : msg_{std::move(msg)} {}
 
-    void append_msg(std::string_view msg) { msg_ = std::format("{} {}", msg_, msg); }
+    inline void append_msg(std::string_view msg) { msg_ = std::format("{} {}", msg_, msg); }
 
   private:
     std::string msg_;
@@ -43,15 +43,15 @@ class InvalidArguments : public PowerGridError {
     };
 
     template <std::same_as<TypeValuePair>... Options>
-    InvalidArguments(std::string error_msg) : PowerGridError{std::move(error_msg)} {}
+    inline InvalidArguments(std::string error_msg) : PowerGridError{std::move(error_msg)} {}
 
     template <std::same_as<TypeValuePair>... Options>
-    InvalidArguments(std::string_view method, std::string_view arguments)
+    inline InvalidArguments(std::string_view method, std::string_view arguments)
         : PowerGridError{std::format("{} is not implemented for {}!\n", method, arguments)} {}
 
     template <class... Options>
         requires((std::same_as<std::remove_cvref_t<Options>, TypeValuePair> && ...) && sizeof...(Options) > 0)
-    InvalidArguments(std::string_view method, Options const&... options)
+    inline InvalidArguments(std::string_view method, Options const&... options)
         : InvalidArguments{method, "the following combination of options"} {
         (append_msg(std::format("{}: {}\n", options.name, options.value)), ...);
     }
@@ -60,18 +60,18 @@ class InvalidArguments : public PowerGridError {
 class MissingCaseForEnumError : public InvalidArguments {
   public:
     template <typename T>
-    MissingCaseForEnumError(std::string_view method, T const& value)
+    inline MissingCaseForEnumError(std::string_view method, T const& value)
         : InvalidArguments{method, std::format("{} #{:d}", typeid(T).name(), value)} {}
 
     template <typename T>
         requires std::is_enum_v<T>
-    MissingCaseForEnumError(std::string_view method, T const& value)
+    inline MissingCaseForEnumError(std::string_view method, T const& value)
         : InvalidArguments{method, std::format("{} #{:d}", typeid(T).name(), std::to_underlying(value))} {}
 };
 
 class ConflictVoltage : public PowerGridError {
   public:
-    ConflictVoltage(ID id, ID id1, ID id2, double u1, double u2)
+    inline ConflictVoltage(ID id, ID id1, ID id2, double u1, double u2)
         : PowerGridError{std::format(
               "Conflicting voltage for line {}\n voltage at from node {} is {}\n voltage at to node {} is {}\n", id,
               id1, u1, id2, u2)} {}
@@ -79,18 +79,18 @@ class ConflictVoltage : public PowerGridError {
 
 class InvalidTransformerClock : public PowerGridError {
   public:
-    InvalidTransformerClock(ID id, IntS clock)
+    inline InvalidTransformerClock(ID id, IntS clock)
         : PowerGridError{std::format("Invalid clock for transformer {}, clock {}\n", id, clock)} {}
 };
 
 class SparseMatrixError : public PowerGridError {
   public:
-    SparseMatrixError(Idx err, std::string_view msg = "")
+    inline SparseMatrixError(Idx err, std::string_view msg = "")
         : PowerGridError{std::format(
               "Sparse matrix error with error code #{} (possibly singular)\n{}If you get this error from state "
               "estimation, it usually means the system is not fully observable, i.e. not enough measurements.",
               err, msg.empty() ? "" : std::format("{}\n", msg))} {}
-    SparseMatrixError()
+    inline SparseMatrixError()
         : PowerGridError{"Sparse matrix error, possibly singular matrix!\n"
                          "If you get this error from state estimation, "
                          "it might mean the system is not fully observable, i.e. not enough measurements.\n"
@@ -100,15 +100,15 @@ class SparseMatrixError : public PowerGridError {
 
 class NotObservableError : public PowerGridError {
   public:
-    NotObservableError() : PowerGridError{"Not enough measurements available for state estimation.\n"} {}
-    NotObservableError(std::string_view msg)
+    inline NotObservableError() : PowerGridError{"Not enough measurements available for state estimation.\n"} {}
+    inline NotObservableError(std::string_view msg)
         : PowerGridError{std::format("Not enough measurements available for state estimation.\n{}\n", msg)} {}
 };
 
 class IterationDiverge : public PowerGridError {
   public:
-    IterationDiverge(std::string msg) : PowerGridError{std::move(msg)} {}
-    IterationDiverge(Idx num_iter, double max_dev, double err_tol)
+    inline IterationDiverge(std::string msg) : PowerGridError{std::move(msg)} {}
+    inline IterationDiverge(Idx num_iter, double max_dev, double err_tol)
         : PowerGridError{
               std::format("Iteration failed to converge after {} iterations! Max deviation: {}, error tolerance: {}.\n",
                           num_iter, max_dev, err_tol)} {}
@@ -116,74 +116,74 @@ class IterationDiverge : public PowerGridError {
 
 class MaxIterationReached : public IterationDiverge {
   public:
-    MaxIterationReached(std::string_view msg = "")
+    inline MaxIterationReached(std::string_view msg = "")
         : IterationDiverge{std::format("Maximum number of iterations reached! {}\n", msg)} {}
 };
 
 class ConflictID : public PowerGridError {
   public:
-    explicit ConflictID(ID id) : PowerGridError{std::format("Conflicting id detected: {}\n", id)} {}
+    explicit inline ConflictID(ID id) : PowerGridError{std::format("Conflicting id detected: {}\n", id)} {}
 };
 
 class IDNotFound : public PowerGridError {
   public:
-    explicit IDNotFound(ID id) : PowerGridError{std::format("The id cannot be found: {}\n", id)} {}
+    explicit inline IDNotFound(ID id) : PowerGridError{std::format("The id cannot be found: {}\n", id)} {}
 };
 class Idx2DNotFound : public PowerGridError {
   public:
-    explicit Idx2DNotFound(Idx2D id)
+    explicit inline Idx2DNotFound(Idx2D id)
         : PowerGridError{std::format("The idx 2d cannot be found: {{{}, {}}}.\n", id.group, id.pos)} {}
 };
 
 class InvalidMeasuredObject : public PowerGridError {
   public:
-    InvalidMeasuredObject(std::string_view object, std::string_view sensor)
+    inline InvalidMeasuredObject(std::string_view object, std::string_view sensor)
         : PowerGridError{std::format("{} measurement is not supported for object of type {}", sensor, object)} {}
 };
 
 class InvalidMeasuredTerminalType : public PowerGridError {
   public:
-    InvalidMeasuredTerminalType(MeasuredTerminalType const terminal_type, std::string_view sensor)
+    inline InvalidMeasuredTerminalType(MeasuredTerminalType const terminal_type, std::string_view sensor)
         : PowerGridError{std::format("{} measurement is not supported for object of type {}", sensor,
                                      std::to_underlying(terminal_type))} {}
 };
 
 class InvalidRegulatedObject : public PowerGridError {
   public:
-    InvalidRegulatedObject(std::string_view object, std::string_view regulator)
+    inline InvalidRegulatedObject(std::string_view object, std::string_view regulator)
         : PowerGridError{std::format("{} regulator is not supported for object of type {}", regulator, object)} {}
-    InvalidRegulatedObject(ID id, std::string_view regulator)
+    inline InvalidRegulatedObject(ID id, std::string_view regulator)
         : PowerGridError{std::format("{} regulator is not supported for object with ID {}", regulator, id)} {}
 };
 
 class DuplicativelyRegulatedObject : public PowerGridError {
   public:
-    DuplicativelyRegulatedObject()
+    inline DuplicativelyRegulatedObject()
         : PowerGridError{"There are objects regulated by more than one regulator. Maximum one regulator is allowed."} {}
 };
 
 class UnsupportedRegulatorCombinationError : public PowerGridError {
   public:
-    UnsupportedRegulatorCombinationError()
+    inline UnsupportedRegulatorCombinationError()
         : PowerGridError{"The combination of voltage regulators and transformer tap regulators is not supported in the "
                          "same model."} {}
 };
 
 class ConflictingVoltageRegulatorURef : public PowerGridError {
   public:
-    ConflictingVoltageRegulatorURef(std::string const& regulator_ids)
+    inline ConflictingVoltageRegulatorURef(std::string const& regulator_ids)
         : PowerGridError{std::format("Conflicting u_ref values detected for voltage regulators {}.", regulator_ids)} {}
 };
 
 class UnsupportedLoadGenTypeForVoltageRegulator : public PowerGridError {
   public:
-    UnsupportedLoadGenTypeForVoltageRegulator(std::string const& regulator_ids)
+    inline UnsupportedLoadGenTypeForVoltageRegulator(std::string const& regulator_ids)
         : PowerGridError{std::format("Unsupported load_gen type for voltage regulators {}.", regulator_ids)} {}
 };
 
 class UnsupportedVoltageRegulatorSourceCombinationError : public PowerGridError {
   public:
-    UnsupportedVoltageRegulatorSourceCombinationError(ID id)
+    inline UnsupportedVoltageRegulatorSourceCombinationError(ID id)
         : PowerGridError{std::format("Nodes with a source and a voltage regulated load/generator are not supported "
                                      "when both are enabled. Found at node with id {}",
                                      id)} {}
@@ -191,43 +191,43 @@ class UnsupportedVoltageRegulatorSourceCombinationError : public PowerGridError 
 
 class AutomaticTapCalculationError : public PowerGridError {
   public:
-    AutomaticTapCalculationError(ID id)
+    inline AutomaticTapCalculationError(ID id)
         : PowerGridError{std::format(
               "Automatic tap changing regulator with tap_side at LV side is not supported. Found at id {}", id)} {}
 };
 
 class AutomaticTapInputError : public PowerGridError {
   public:
-    AutomaticTapInputError(std::string_view msg)
+    inline AutomaticTapInputError(std::string_view msg)
         : PowerGridError{std::format("Automatic tap changer has invalid configuration. {}", msg)} {}
 };
 
 class IDWrongType : public PowerGridError {
   public:
-    explicit IDWrongType(ID id) : PowerGridError{std::format("Wrong type for object with id {}\n", id)} {}
+    explicit inline IDWrongType(ID id) : PowerGridError{std::format("Wrong type for object with id {}\n", id)} {}
 };
 
 class ConflictingAngleMeasurementType : public PowerGridError {
   public:
-    ConflictingAngleMeasurementType(std::string_view msg)
+    inline ConflictingAngleMeasurementType(std::string_view msg)
         : PowerGridError{std::format("Conflicting angle measurement type. {}", msg)} {}
 };
 
 class CalculationError : public PowerGridError {
   public:
-    explicit CalculationError(std::string msg) : PowerGridError{std::move(msg)} {}
+    explicit inline CalculationError(std::string msg) : PowerGridError{std::move(msg)} {}
 };
 
 class BatchCalculationError : public CalculationError {
   public:
-    BatchCalculationError(std::string msg, IdxVector failed_scenarios, std::vector<std::string> err_msgs)
+    inline BatchCalculationError(std::string msg, IdxVector failed_scenarios, std::vector<std::string> err_msgs)
         : CalculationError{std::move(msg)},
           failed_scenarios_{std::move(failed_scenarios)},
           err_msgs_(std::move(err_msgs)) {}
 
-    IdxVector const& failed_scenarios() const { return failed_scenarios_; }
+    inline IdxVector const& failed_scenarios() const { return failed_scenarios_; }
 
-    std::vector<std::string> const& err_msgs() const { return err_msgs_; }
+    inline std::vector<std::string> const& err_msgs() const { return err_msgs_; }
 
   private:
     IdxVector failed_scenarios_;
@@ -236,22 +236,22 @@ class BatchCalculationError : public CalculationError {
 
 class InvalidCalculationMethod : public CalculationError {
   public:
-    InvalidCalculationMethod() : CalculationError{"The calculation method is invalid for this calculation!"} {}
+    inline InvalidCalculationMethod() : CalculationError{"The calculation method is invalid for this calculation!"} {}
 };
 
 class InvalidShortCircuitType : public PowerGridError {
   public:
-    explicit InvalidShortCircuitType(FaultType short_circuit_type)
+    explicit inline InvalidShortCircuitType(FaultType short_circuit_type)
         : PowerGridError{
               std::format("The short circuit type ({}) is invalid!\n", std::to_underlying(short_circuit_type))} {}
-    InvalidShortCircuitType(bool sym, FaultType short_circuit_type)
+    inline InvalidShortCircuitType(bool sym, FaultType short_circuit_type)
         : PowerGridError{std::format("The short circuit type ({}) does not match the calculation type (symmetric={})\n",
                                      std::to_underlying(short_circuit_type), static_cast<int>(sym))} {}
 };
 
 class InvalidShortCircuitPhases : public PowerGridError {
   public:
-    InvalidShortCircuitPhases(FaultType short_circuit_type, FaultPhase short_circuit_phases)
+    inline InvalidShortCircuitPhases(FaultType short_circuit_type, FaultPhase short_circuit_phases)
         : PowerGridError{std::format("The short circuit phases ({}) do not match the short circuit type ({})\n",
                                      std::to_underlying(short_circuit_phases),
                                      std::to_underlying(short_circuit_type))} {}
@@ -259,18 +259,18 @@ class InvalidShortCircuitPhases : public PowerGridError {
 
 class InvalidShortCircuitPhaseOrType : public PowerGridError {
   public:
-    InvalidShortCircuitPhaseOrType()
+    inline InvalidShortCircuitPhaseOrType()
         : PowerGridError{"During one calculation the short circuit types phases should be similar for all faults\n"} {}
 };
 
 class SerializationError : public PowerGridError {
   public:
-    explicit SerializationError(std::string msg) : PowerGridError{std::move(msg)} {}
+    explicit inline SerializationError(std::string msg) : PowerGridError{std::move(msg)} {}
 };
 
 class DatasetError : public PowerGridError {
   public:
-    explicit DatasetError(std::string_view msg) : PowerGridError{std::format("Dataset error: {}", msg)} {}
+    explicit inline DatasetError(std::string_view msg) : PowerGridError{std::format("Dataset error: {}", msg)} {}
 };
 
 class ExperimentalFeature : public InvalidArguments {
@@ -279,12 +279,12 @@ class ExperimentalFeature : public InvalidArguments {
 
 class NotImplementedError : public PowerGridError {
   public:
-    NotImplementedError() : PowerGridError{"Function not yet implemented"} {}
+    inline NotImplementedError() : PowerGridError{"Function not yet implemented"} {}
 };
 
 class UnreachableHit : public PowerGridError {
   public:
-    UnreachableHit(std::string_view method, std::string_view reason_for_assumption)
+    inline UnreachableHit(std::string_view method, std::string_view reason_for_assumption)
         : PowerGridError{
               std::format("Unreachable code hit when executing {}.\n The following assumption for unreachability "
                           "was not met: {}.\n This may be a bug in the library\n",
@@ -294,7 +294,7 @@ class UnreachableHit : public PowerGridError {
 class TapSearchStrategyIncompatibleError : public InvalidArguments {
   public:
     template <typename T1, typename T2>
-    TapSearchStrategyIncompatibleError(std::string_view method, T1 const& value1, T2 const& value2)
+    inline TapSearchStrategyIncompatibleError(std::string_view method, T1 const& value1, T2 const& value2)
         : InvalidArguments{method, std::format("{} #{} and {} #{}", typeid(T1).name(), std::to_underlying(value1),
                                                typeid(T2).name(), std::to_underlying(value2))} {}
 };

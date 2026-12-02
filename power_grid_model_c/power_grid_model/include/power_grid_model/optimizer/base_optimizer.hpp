@@ -50,18 +50,18 @@ class BaseOptimizer {
     using State = State_;
     using ResultType = state_calculator_result_t<Calculator, State>;
 
-    BaseOptimizer() = default;
-    BaseOptimizer(BaseOptimizer const&) = delete;
-    BaseOptimizer(BaseOptimizer&&) noexcept = default;
-    BaseOptimizer& operator=(BaseOptimizer const&) = delete;
-    BaseOptimizer& operator=(BaseOptimizer&&) noexcept = default;
-    virtual ~BaseOptimizer() = default;
+    inline BaseOptimizer() = default;
+    inline BaseOptimizer(BaseOptimizer const&) = delete;
+    inline BaseOptimizer(BaseOptimizer&&) noexcept = default;
+    inline BaseOptimizer& operator=(BaseOptimizer const&) = delete;
+    inline BaseOptimizer& operator=(BaseOptimizer&&) noexcept = default;
+    virtual inline ~BaseOptimizer() = default;
 
     virtual auto optimize(State const& state, CalculationMethod method) -> MathOutput<ResultType> = 0;
 
     template <std::derived_from<BaseOptimizer> Optimizer, typename... Args>
         requires std::constructible_from<Optimizer, Args...>
-    static auto make_shared(Args&&... args) -> std::shared_ptr<BaseOptimizer> {
+    static inline auto make_shared(Args&&... args) -> std::shared_ptr<BaseOptimizer> {
         return std::static_pointer_cast<BaseOptimizer>(std::make_shared<Optimizer>(std::forward<Args>(args)...));
     }
 };
@@ -85,9 +85,9 @@ class NoOptimizer : public detail::BaseOptimizer<StateCalculator, State_> {
     using typename Base::ResultType;
     using typename Base::State;
 
-    NoOptimizer(Calculator func) : func_{std::move(func)} {}
+    inline NoOptimizer(Calculator func) : func_{std::move(func)} {}
 
-    auto optimize(State const& state, CalculationMethod method) -> MathOutput<ResultType> final {
+    inline auto optimize(State const& state, CalculationMethod method) -> MathOutput<ResultType> final {
         return {.solver_output = func_(state, method), .optimizer_output = {}, .supernode_output = {}};
     }
 

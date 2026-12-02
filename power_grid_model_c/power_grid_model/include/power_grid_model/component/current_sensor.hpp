@@ -32,16 +32,16 @@ class GenericCurrentSensor : public Sensor {
   public:
     static constexpr char const* name = "generic_current_sensor";
 
-    explicit GenericCurrentSensor(GenericCurrentSensorInput const& generic_current_sensor_input)
+    explicit inline GenericCurrentSensor(GenericCurrentSensorInput const& generic_current_sensor_input)
         : Sensor{generic_current_sensor_input},
           terminal_type_{generic_current_sensor_input.measured_terminal_type},
           angle_measurement_type_{generic_current_sensor_input.angle_measurement_type} {}
 
-    MeasuredTerminalType get_terminal_type() const { return terminal_type_; }
-    AngleMeasurementType get_angle_measurement_type() const { return angle_measurement_type_; }
+    inline MeasuredTerminalType get_terminal_type() const { return terminal_type_; }
+    inline AngleMeasurementType get_angle_measurement_type() const { return angle_measurement_type_; }
 
     template <symmetry_tag sym>
-    CurrentSensorOutput<sym> get_output(ComplexValue<sym> const& i, ComplexValue<sym> const& u) const {
+    inline CurrentSensorOutput<sym> get_output(ComplexValue<sym> const& i, ComplexValue<sym> const& u) const {
         if constexpr (is_symmetric_v<sym>) {
             return get_sym_output(i, u);
         } else {
@@ -49,14 +49,14 @@ class GenericCurrentSensor : public Sensor {
         }
     }
 
-    template <symmetry_tag sym> CurrentSensorOutput<sym> get_null_output() const {
+    template <symmetry_tag sym> inline CurrentSensorOutput<sym> get_null_output() const {
         return {.id = id(), .energized = false, .i_residual = {}, .i_angle_residual = {}};
     }
 
-    SensorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
+    inline SensorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
 
     // getter for calculation param
-    template <symmetry_tag sym> CurrentSensorCalcParam<sym> calc_param() const {
+    template <symmetry_tag sym> inline CurrentSensorCalcParam<sym> calc_param() const {
         if constexpr (is_symmetric_v<sym>) {
             return sym_calc_param();
         } else {
@@ -65,8 +65,8 @@ class GenericCurrentSensor : public Sensor {
     }
 
   protected:
-    MeasuredTerminalType terminal_type() const { return terminal_type_; }
-    AngleMeasurementType angle_measurement_type() const { return angle_measurement_type_; }
+    inline MeasuredTerminalType terminal_type() const { return terminal_type_; }
+    inline AngleMeasurementType angle_measurement_type() const { return angle_measurement_type_; }
 
   private:
     MeasuredTerminalType terminal_type_;
@@ -93,7 +93,7 @@ template <symmetry_tag current_sensor_symmetry_> class CurrentSensor : public Ge
     using UpdateType = CurrentSensorUpdate<current_sensor_symmetry>;
     template <symmetry_tag sym_calc> using OutputType = CurrentSensorOutput<sym_calc>;
 
-    explicit CurrentSensor(CurrentSensorInput<current_sensor_symmetry> const& current_sensor_input, double u_rated)
+    explicit inline CurrentSensor(CurrentSensorInput<current_sensor_symmetry> const& current_sensor_input, double u_rated)
         : GenericCurrentSensor{current_sensor_input},
           base_current_{base_power_3p * inv_sqrt3 / u_rated},
           base_current_inv_{1.0 / base_current_},
@@ -114,7 +114,7 @@ template <symmetry_tag current_sensor_symmetry_> class CurrentSensor : public Ge
         }
     };
 
-    UpdateChange update(CurrentSensorUpdate<current_sensor_symmetry> const& update_data) {
+    inline UpdateChange update(CurrentSensorUpdate<current_sensor_symmetry> const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         update_real_value<symmetric_t>(update_data.i_sigma, i_sigma_, base_current_inv_);
@@ -125,7 +125,7 @@ template <symmetry_tag current_sensor_symmetry_> class CurrentSensor : public Ge
         return {.topo = false, .param = false};
     }
 
-    CurrentSensorUpdate<current_sensor_symmetry>
+    inline CurrentSensorUpdate<current_sensor_symmetry>
     inverse(CurrentSensorUpdate<current_sensor_symmetry> update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
@@ -145,25 +145,25 @@ template <symmetry_tag current_sensor_symmetry_> class CurrentSensor : public Ge
     double i_sigma_{};
     RealValue<current_sensor_symmetry> i_measured_{};
 
-    CurrentSensorCalcParam<symmetric_t> sym_calc_param() const final { return calc_decomposed_param<symmetric_t>(); }
-    CurrentSensorCalcParam<asymmetric_t> asym_calc_param() const final { return calc_decomposed_param<asymmetric_t>(); }
+    inline CurrentSensorCalcParam<symmetric_t> sym_calc_param() const final { return calc_decomposed_param<symmetric_t>(); }
+    inline CurrentSensorCalcParam<asymmetric_t> asym_calc_param() const final { return calc_decomposed_param<asymmetric_t>(); }
 
-    template <symmetry_tag sym_calc> CurrentSensorCalcParam<sym_calc> calc_decomposed_param() const {
+    template <symmetry_tag sym_calc> inline CurrentSensorCalcParam<sym_calc> calc_decomposed_param() const {
         auto const i_polar = PolarComplexRandVar<current_sensor_symmetry>(
             {i_measured_, i_sigma_ * i_sigma_}, {i_angle_measured_, i_angle_sigma_ * i_angle_sigma_});
         return CurrentSensorCalcParam<sym_calc>{.angle_measurement_type = angle_measurement_type(),
                                                 .measurement = DecomposedComplexRandVar<sym_calc>(i_polar)};
     }
-    CurrentSensorOutput<symmetric_t> get_sym_output(ComplexValue<symmetric_t> const& i,
+    inline CurrentSensorOutput<symmetric_t> get_sym_output(ComplexValue<symmetric_t> const& i,
                                                     ComplexValue<symmetric_t> const& u) const final {
         return get_generic_output<symmetric_t>(i, u);
     }
-    CurrentSensorOutput<asymmetric_t> get_asym_output(ComplexValue<asymmetric_t> const& i,
+    inline CurrentSensorOutput<asymmetric_t> get_asym_output(ComplexValue<asymmetric_t> const& i,
                                                       ComplexValue<asymmetric_t> const& u) const final {
         return get_generic_output<asymmetric_t>(i, u);
     }
     template <symmetry_tag sym_calc>
-    CurrentSensorOutput<sym_calc> get_generic_output(ComplexValue<sym_calc> const& i,
+    inline CurrentSensorOutput<sym_calc> get_generic_output(ComplexValue<sym_calc> const& i,
                                                      ComplexValue<sym_calc> const& u) const {
         CurrentSensorOutput<sym_calc> output{};
         output.id = id();

@@ -49,15 +49,15 @@ template <symmetry_tag sym> struct NRSEUnknown : public Block<double, sym, false
     using Block<double, sym, false, 4>::Block;
     using Block<double, sym, false, 4>::operator=;
 
-    GetterType<0, 0> theta() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> v() { return this->template get_val<1, 0>(); }
-    GetterType<2, 0> phi_p() { return this->template get_val<2, 0>(); }
-    GetterType<3, 0> phi_q() { return this->template get_val<3, 0>(); }
+    inline GetterType<0, 0> theta() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> v() { return this->template get_val<1, 0>(); }
+    inline GetterType<2, 0> phi_p() { return this->template get_val<2, 0>(); }
+    inline GetterType<3, 0> phi_q() { return this->template get_val<3, 0>(); }
 
-    GetterType<0, 0> eta_theta() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> eta_v() { return this->template get_val<1, 0>(); }
-    GetterType<2, 0> tau_p() { return this->template get_val<2, 0>(); }
-    GetterType<3, 0> tau_q() { return this->template get_val<3, 0>(); }
+    inline GetterType<0, 0> eta_theta() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> eta_v() { return this->template get_val<1, 0>(); }
+    inline GetterType<2, 0> tau_p() { return this->template get_val<2, 0>(); }
+    inline GetterType<3, 0> tau_q() { return this->template get_val<3, 0>(); }
 };
 
 // block class for the right hand side in state estimation equation
@@ -78,31 +78,31 @@ template <symmetry_tag sym> class NRSEGainBlock : public Block<double, sym, true
     using Block<double, sym, true, 4>::Block;
     using Block<double, sym, true, 4>::operator=;
 
-    GetterType<0, 0> g_P_theta() { return this->template get_val<0, 0>(); }
-    GetterType<0, 1> g_P_v() { return this->template get_val<0, 1>(); }
-    GetterType<1, 0> g_Q_theta() { return this->template get_val<1, 0>(); }
-    GetterType<1, 1> g_Q_v() { return this->template get_val<1, 1>(); }
+    inline GetterType<0, 0> g_P_theta() { return this->template get_val<0, 0>(); }
+    inline GetterType<0, 1> g_P_v() { return this->template get_val<0, 1>(); }
+    inline GetterType<1, 0> g_Q_theta() { return this->template get_val<1, 0>(); }
+    inline GetterType<1, 1> g_Q_v() { return this->template get_val<1, 1>(); }
 
     // (Q^T)(X, Y)
-    GetterType<0, 2> qt_P_theta() { return this->template get_val<0, 2>(); }
-    GetterType<0, 3> qt_P_v() { return this->template get_val<0, 3>(); }
-    GetterType<1, 2> qt_Q_theta() { return this->template get_val<1, 2>(); }
-    GetterType<1, 3> qt_Q_v() { return this->template get_val<1, 3>(); }
+    inline GetterType<0, 2> qt_P_theta() { return this->template get_val<0, 2>(); }
+    inline GetterType<0, 3> qt_P_v() { return this->template get_val<0, 3>(); }
+    inline GetterType<1, 2> qt_Q_theta() { return this->template get_val<1, 2>(); }
+    inline GetterType<1, 3> qt_Q_v() { return this->template get_val<1, 3>(); }
 
-    GetterType<2, 0> q_P_theta() { return this->template get_val<2, 0>(); }
-    GetterType<2, 1> q_P_v() { return this->template get_val<2, 1>(); }
-    GetterType<3, 0> q_Q_theta() { return this->template get_val<3, 0>(); }
-    GetterType<3, 1> q_Q_v() { return this->template get_val<3, 1>(); }
+    inline GetterType<2, 0> q_P_theta() { return this->template get_val<2, 0>(); }
+    inline GetterType<2, 1> q_P_v() { return this->template get_val<2, 1>(); }
+    inline GetterType<3, 0> q_Q_theta() { return this->template get_val<3, 0>(); }
+    inline GetterType<3, 1> q_Q_v() { return this->template get_val<3, 1>(); }
 
-    GetterType<2, 2> r_P_theta() { return this->template get_val<2, 2>(); }
-    GetterType<2, 3> r_P_v() { return this->template get_val<2, 3>(); }
-    GetterType<3, 2> r_Q_theta() { return this->template get_val<3, 2>(); }
-    GetterType<3, 3> r_Q_v() { return this->template get_val<3, 3>(); }
+    inline GetterType<2, 2> r_P_theta() { return this->template get_val<2, 2>(); }
+    inline GetterType<2, 3> r_P_v() { return this->template get_val<2, 3>(); }
+    inline GetterType<3, 2> r_Q_theta() { return this->template get_val<3, 2>(); }
+    inline GetterType<3, 3> r_Q_v() { return this->template get_val<3, 3>(); }
 
-    BlockGetterType<0, 0, 2, 2> g() { return this->template get_block_val<0, 0, 2, 2>(); }
-    BlockGetterType<0, 1, 2, 2> qt() { return this->template get_block_val<0, 1, 2, 2>(); }
-    BlockGetterType<1, 0, 2, 2> q() { return this->template get_block_val<1, 0, 2, 2>(); }
-    BlockGetterType<1, 1, 2, 2> r() { return this->template get_block_val<1, 1, 2, 2>(); }
+    inline BlockGetterType<0, 0, 2, 2> g() { return this->template get_block_val<0, 0, 2, 2>(); }
+    inline BlockGetterType<0, 1, 2, 2> qt() { return this->template get_block_val<0, 1, 2, 2>(); }
+    inline BlockGetterType<1, 0, 2, 2> q() { return this->template get_block_val<1, 0, 2, 2>(); }
+    inline BlockGetterType<1, 1, 2, 2> r() { return this->template get_block_val<1, 1, 2, 2>(); }
 };
 
 // solver
@@ -128,20 +128,20 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         RealDiagonalTensor<sym> abs_ui_inv;
         RealDiagonalTensor<sym> abs_uj_inv;
 
-        auto const& u_chi_u_chi_conj(Order ij_voltage_order) const {
+        inline auto const& u_chi_u_chi_conj(Order ij_voltage_order) const {
             return ij_voltage_order == Order::row_major ? ui_ui_conj : uj_uj_conj;
         }
-        auto const& u_chi_u_psi_conj(Order ij_voltage_order) const {
+        inline auto const& u_chi_u_psi_conj(Order ij_voltage_order) const {
             return ij_voltage_order == Order::row_major ? ui_uj_conj : uj_ui_conj;
         }
-        auto const& abs_u_chi_inv(Order ij_voltage_order) const {
+        inline auto const& abs_u_chi_inv(Order ij_voltage_order) const {
             return ij_voltage_order == Order::row_major ? abs_ui_inv : abs_uj_inv;
         }
-        auto const& abs_u_psi_inv(Order ij_voltage_order) const {
+        inline auto const& abs_u_psi_inv(Order ij_voltage_order) const {
             return ij_voltage_order == Order::row_major ? abs_uj_inv : abs_ui_inv;
         }
-        auto const& u_chi(Order ij_voltage_order) const { return ij_voltage_order == Order::row_major ? ui : uj; }
-        auto const& u_psi(Order ij_voltage_order) const { return ij_voltage_order == Order::row_major ? uj : ui; }
+        inline auto const& u_chi(Order ij_voltage_order) const { return ij_voltage_order == Order::row_major ? ui : uj; }
+        inline auto const& u_psi(Order ij_voltage_order) const { return ij_voltage_order == Order::row_major ? uj : ui; }
     };
 
     struct NRSEJacobian {
@@ -150,7 +150,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         RealTensor<sym> dQ_dt;
         RealTensor<sym> dQ_dv;
 
-        NRSEJacobian& operator+=(NRSEJacobian const& other) {
+        inline NRSEJacobian& operator+=(NRSEJacobian const& other) {
             this->dP_dt += other.dP_dt;
             this->dP_dv += other.dP_dv;
             this->dQ_dt += other.dQ_dt;
@@ -160,7 +160,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     };
 
   public:
-    NewtonRaphsonSESolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline NewtonRaphsonSESolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : n_bus_{y_bus.size()},
           math_topo_{topo},
           data_gain_(y_bus.nnz_lu()),
@@ -169,7 +169,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()},
           perm_(y_bus.size()) {}
 
-    SolverOutput<sym> run_state_estimation(YBus<sym> const& y_bus, StateEstimationInput<sym> const& input,
+    inline SolverOutput<sym> run_state_estimation(YBus<sym> const& y_bus, StateEstimationInput<sym> const& input,
                                            double err_tol, Idx max_iter, Logger& log) {
         // prepare
         Timer main_timer;
@@ -235,7 +235,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     SparseLUSolver<NRSEGainBlock<sym>, NRSERhs<sym>, NRSEUnknown<sym>> sparse_solver_;
     SparseLUSolver<NRSEGainBlock<sym>, NRSERhs<sym>, NRSEUnknown<sym>>::BlockPermArray perm_;
 
-    void initialize_unknown(ComplexValueVector<sym>& initial_u, MeasuredValues<sym> const& measured_values) {
+    inline void initialize_unknown(ComplexValueVector<sym>& initial_u, MeasuredValues<sym> const& measured_values) {
         using statistics::detail::cabs_or_real;
 
         reset_unknown();
@@ -255,7 +255,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         }
     }
 
-    void reset_unknown() {
+    inline void reset_unknown() {
         auto const default_unknown = [] {
             NRSERhs<sym> x;
             x.v() = 1.0;
@@ -267,7 +267,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         std::ranges::fill(x_, default_unknown);
     }
 
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_values,
+    inline void prepare_matrix_and_rhs(YBus<sym> const& y_bus, MeasuredValues<sym> const& measured_values,
                                 ComplexValueVector<sym> const& current_u) {
         MathModelParam<sym> const& param = y_bus.math_model_param();
         IdxVector const& row_indptr = y_bus.row_indptr_lu();
@@ -413,14 +413,14 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// Q_ij = 0
     /// R_ii = -1.0, only diagonal
     /// assign -1.0 to diagonal of 3x3 tensor, for asym
-    void virtually_remove_constraints(NRSEGainBlock<sym>& block) const {
+    inline void virtually_remove_constraints(NRSEGainBlock<sym>& block) const {
         block.r_P_theta() = RealTensor<sym>{-1.0};
         block.r_Q_v() = RealTensor<sym>{-1.0};
     }
 
     /// R_ii = -variance, only diagonal
     /// assign variance to diagonal of 3x3 tensor, for asym
-    void process_injection_diagonal(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block, auto const& injection) const {
+    inline void process_injection_diagonal(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block, auto const& injection) const {
         rhs_block.tau_p() += injection.value().real();
         rhs_block.tau_q() += injection.value().imag();
         block.r_P_theta() = RealTensor<sym>{RealValue<sym>{-injection.real_component.variance}};
@@ -438,7 +438,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param rhs_block RHS(r)
     /// @param yij admittance of (row with injection, c)
     /// @param u_state Voltage state of iteration
-    void process_injection_row(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block, NRSERhs<sym>& rhs_block,
+    inline void process_injection_row(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block, NRSERhs<sym>& rhs_block,
                                auto const& yij, auto const& u_state) const {
         auto const hm_ui_uj_yij = hm_complex_form(yij, u_state.ui_uj_conj);
         auto const nl_ui_uj_yij = dot(hm_ui_uj_yij, u_state.abs_uj_inv);
@@ -462,7 +462,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param ys shunt admittance related to the shunt measurement
     /// @param u_state Voltage state of iteration Voltage state of iteration
     /// @param measured_power measured shunt power
-    void process_shunt_measurement(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block, auto const& ys,
+    inline void process_shunt_measurement(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block, auto const& ys,
                                    auto const& u_state, auto const& measured_power) {
         auto const hm_ui_ui_ys = hm_complex_form(-ys, u_state.ui_ui_conj);
         auto const nl_ui_ui_ys = dot(hm_ui_ui_ys, u_state.abs_ui_inv);
@@ -503,7 +503,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param u_state Voltage state of iteration voltage state vector
     /// @param order Order enum to determine if (chi, psi) = (row, col) or (col, row)
     /// @param power_sensor measurement
-    void process_branch_power_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
+    inline void process_branch_power_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
                                           NRSERhs<sym>& rhs_block, auto const& y_xi_xi, auto const& y_xi_mu,
                                           auto const& u_state, Order const order,
                                           PowerSensorCalcParam<sym> const& power_sensor) {
@@ -531,7 +531,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
 
     /// @brief Adds contribution of local angle branch current measurements. Logic is similar to power measurements, but
     /// with an additional voltage division as per mathematical workout.
-    void process_branch_local_current_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
+    inline void process_branch_local_current_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
                                                   NRSERhs<sym>& rhs_block, auto const& y_xi_xi, auto const& y_xi_mu,
                                                   auto const& u_state, Order const order,
                                                   CurrentSensorCalcParam<sym> const& current_sensor) {
@@ -560,7 +560,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     }
 
     /// @brief Adds contribution of global angle branch current measurements.
-    void process_branch_global_current_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
+    inline void process_branch_global_current_measurement(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block,
                                                    NRSERhs<sym>& rhs_block, auto const& y_xi_xi, auto const& y_xi_mu,
                                                    auto const& u_state, Order const order,
                                                    CurrentSensorCalcParam<sym> const& current_sensor) {
@@ -582,7 +582,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         }
     }
 
-    void multiply_add_branch_blocks(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block, NRSERhs<sym>& rhs_block,
+    inline void multiply_add_branch_blocks(NRSEGainBlock<sym>& block, NRSEGainBlock<sym>& diag_block, NRSERhs<sym>& rhs_block,
                                     auto& left_block, auto const& right_block,
                                     DecomposedComplexRandVar<sym> const& measured_flow, auto const& f_x_complex) {
         auto const& block_F_T_k_w = transpose_multiply_weight(left_block, measured_flow);
@@ -595,7 +595,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @brief Fill Q^T(j,i) of LHS(i, j) from the Q(j, i) of LHS(j, i).
     ///
     /// @param y_bus
-    void fill_qt(YBus<sym> const& y_bus) {
+    inline void fill_qt(YBus<sym> const& y_bus) {
         iterate_matrix_skip_fills(
             [this](Idx /* row */, Idx /* col */, Idx data_idx, Idx data_idx_transpose) {
                 data_gain_[data_idx].qt() = hermitian_transpose(data_gain_[data_idx_transpose].q());
@@ -606,7 +606,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @brief Process Lagrange multiplier eta_i(i) = sum( Q^T(j,i) * phi(j) ) for j = 1 to n_bus
     ///
     /// @param y_bus
-    void process_lagrange_multiplier(YBus<sym> const& y_bus) {
+    inline void process_lagrange_multiplier(YBus<sym> const& y_bus) {
         iterate_matrix_skip_fills(
             [this](Idx row, Idx col, Idx data_idx, Idx /* data_idx_transpose */) {
                 auto& block = data_gain_[data_idx];
@@ -621,7 +621,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
 
     template <functor_c Func>
         requires std::invocable<Func, Idx /*row*/, Idx /*col*/, Idx /*data_idx*/, Idx /*data_idx_transpose*/>
-    void iterate_matrix_skip_fills(Func func, YBus<sym> const& y_bus) const {
+    inline void iterate_matrix_skip_fills(Func func, YBus<sym> const& y_bus) const {
         auto const& row_indptr = y_bus.row_indptr_lu();
         // loop data index, all rows and columns
         for (Idx row = 0; row != n_bus_; ++row) {
@@ -650,7 +650,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param rhs_block RHS(row)
     /// @param measured_values
     /// @param bus bus with voltage measurement
-    void process_voltage_measurements(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block,
+    inline void process_voltage_measurements(NRSEGainBlock<sym>& block, NRSERhs<sym>& rhs_block,
                                       MeasuredValues<sym> const& measured_values, Idx const& bus) {
         using statistics::detail::cabs_or_real;
 
@@ -690,7 +690,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param f_x_complex_v_inv (P_i + j * Q_i) / abs(u1)
     /// @param f_x_complex P_i + j * Q_i
     /// @return  second part of F_k block
-    static NRSEJacobian jacobian_diagonal_component(ComplexValue<sym> const& f_x_complex_v_inv,
+    static inline NRSEJacobian jacobian_diagonal_component(ComplexValue<sym> const& f_x_complex_v_inv,
                                                     ComplexValue<sym> const& f_x_complex) {
         NRSEJacobian jacobian{};
         jacobian.dP_dt = RealTensor<sym>{RealValue<sym>{-imag(f_x_complex)}};
@@ -706,7 +706,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param jac_block F_k(u1, u2, y12)
     /// @param measured_flow object with members p_variance and q_variance
     /// @return  F_k(u1, u2, y12)^T . W
-    NRSEJacobian transpose_multiply_weight(NRSEJacobian const& jac_block,
+    inline NRSEJacobian transpose_multiply_weight(NRSEJacobian const& jac_block,
                                            DecomposedComplexRandVar<sym> const& measured_flow) {
         auto const w_p = diagonal_inverse(measured_flow.real_component.variance);
         auto const w_q = diagonal_inverse(measured_flow.imag_component.variance);
@@ -725,7 +725,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param lhs_block LHS(row, col)
     /// @param f_T_k_w F_{k,1}^T . w_k
     /// @param f_i_or_j F_{k,2}^T
-    static void multiply_add_jacobian_blocks_lhs(NRSEGainBlock<sym>& lhs_block, NRSEJacobian const& f_T_k_w,
+    static inline void multiply_add_jacobian_blocks_lhs(NRSEGainBlock<sym>& lhs_block, NRSEJacobian const& f_T_k_w,
                                                  NRSEJacobian const& f_i_or_j) {
         lhs_block.g_P_theta() += dot(f_T_k_w.dP_dt, f_i_or_j.dP_dt) + dot(f_T_k_w.dP_dv, f_i_or_j.dQ_dt);
         lhs_block.g_P_v() += dot(f_T_k_w.dP_dt, f_i_or_j.dP_dv) + dot(f_T_k_w.dP_dv, f_i_or_j.dQ_dv);
@@ -740,7 +740,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param f_T_k_w F_{k,1}^T . w_k
     /// @param measured_flow power or current sensor measurement
     /// @param f_x_complex calculated power
-    static void multiply_add_jacobian_blocks_rhs(NRSERhs<sym>& rhs_block, NRSEJacobian const& f_T_k_w,
+    static inline void multiply_add_jacobian_blocks_rhs(NRSERhs<sym>& rhs_block, NRSEJacobian const& f_T_k_w,
                                                  DecomposedComplexRandVar<sym> const& measured_flow,
                                                  ComplexValue<sym> const& f_x_complex) {
         ComplexValue<sym> const delta_power = measured_flow.value() - f_x_complex;
@@ -748,7 +748,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         rhs_block.eta_v() += dot(f_T_k_w.dQ_dt, real(delta_power)) + dot(f_T_k_w.dQ_dv, imag(delta_power));
     }
 
-    static void add_injection_jacobian(NRSEGainBlock<sym>& block, NRSEJacobian const& jacobian_block) {
+    static inline void add_injection_jacobian(NRSEGainBlock<sym>& block, NRSEJacobian const& jacobian_block) {
         block.q_P_theta() += jacobian_block.dP_dt;
         block.q_P_v() += jacobian_block.dP_dv;
         block.q_Q_theta() += jacobian_block.dQ_dt;
@@ -765,7 +765,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param hm_complex hm_complex
     /// @param nl_complex hm_complex / abs(u2)
     /// @return  F_k(u1, u2, y12)
-    static NRSEJacobian calculate_jacobian(ComplexTensor<sym> const& hm_complex, ComplexTensor<sym> const& nl_complex) {
+    static inline NRSEJacobian calculate_jacobian(ComplexTensor<sym> const& hm_complex, ComplexTensor<sym> const& nl_complex) {
         NRSEJacobian jacobian{};
         jacobian.dP_dt = imag(hm_complex);
         jacobian.dP_dv = real(nl_complex);
@@ -779,11 +779,11 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
     /// @param yij admittance y12
     /// @param ui_uj_conj vector outer product of u1 and conj(u2)
     /// @return  -M(u1, u2, y12) + j * H(u1, u2, y12)
-    static ComplexTensor<sym> hm_complex_form(ComplexTensor<sym> const& yij, ComplexTensor<sym> const& ui_uj_conj) {
+    static inline ComplexTensor<sym> hm_complex_form(ComplexTensor<sym> const& yij, ComplexTensor<sym> const& ui_uj_conj) {
         return conj(yij) * ui_uj_conj;
     }
 
-    double iterate_unknown(ComplexValueVector<sym>& u, MeasuredValues<sym> measured_values) {
+    inline double iterate_unknown(ComplexValueVector<sym>& u, MeasuredValues<sym> measured_values) {
         double max_dev = 0.0;
         // phase shift anti offset of slack bus, phase a
         // if no angle measurement is present
@@ -825,7 +825,7 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
         return max_dev;
     }
 
-    static auto diagonal_inverse(RealValue<sym> const& value) {
+    static inline auto diagonal_inverse(RealValue<sym> const& value) {
         return RealDiagonalTensor<sym>{static_cast<RealValue<sym>>(RealValue<sym>{1.0} / value)};
     }
 };

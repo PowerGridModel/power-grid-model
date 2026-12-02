@@ -31,7 +31,7 @@ class AsymLine : public Branch {
     using UpdateType = BranchUpdate;
     static constexpr char const* name = "asym_line";
 
-    explicit AsymLine(AsymLineInput const& asym_line_input, double system_frequency, double u1, double u2)
+    explicit inline AsymLine(AsymLineInput const& asym_line_input, double system_frequency, double u1, double u2)
         : Branch{asym_line_input}, i_n_{asym_line_input.i_n}, base_i_{base_power_3p / u1 / sqrt3} {
         if (cabs(u1 - u2) > numerical_tolerance) {
             throw ConflictVoltage{id(), from_node(), to_node(), u1, u2};
@@ -47,10 +47,10 @@ class AsymLine : public Branch {
     }
 
     // override getter
-    constexpr double base_i_from() const override { return base_i_; }
-    constexpr double base_i_to() const override { return base_i_; }
-    constexpr double loading(double /* max_s */, double max_i) const override { return max_i / i_n_; };
-    constexpr double phase_shift() const override { return 0.0; }
+    constexpr inline double base_i_from() const override { return base_i_; }
+    constexpr inline double base_i_to() const override { return base_i_; }
+    constexpr inline double loading(double /* max_s */, double max_i) const override { return max_i / i_n_; };
+    constexpr inline double phase_shift() const override { return 0.0; }
 
   private:
     double i_n_{};
@@ -58,7 +58,7 @@ class AsymLine : public Branch {
     ComplexTensor<asymmetric_t> y_series_abc_{};
     ComplexTensor<asymmetric_t> y_shunt_abc_{};
 
-    static ComplexTensor<asymmetric_t>
+    static inline ComplexTensor<asymmetric_t>
     compute_z_series_from_input(const power_grid_model::AsymLineInput& asym_line_input) {
         ComplexTensor<asymmetric_t> z_series_abc;
         if (is_nan(asym_line_input.r_na) && is_nan(asym_line_input.x_na)) {
@@ -84,7 +84,7 @@ class AsymLine : public Branch {
         return z_series_abc;
     }
 
-    static ComplexTensor<asymmetric_t>
+    static inline ComplexTensor<asymmetric_t>
     compute_c_matrix_from_input(const power_grid_model::AsymLineInput& asym_line_input) {
         ComplexTensor<asymmetric_t> c_matrix;
         if (!is_nan(asym_line_input.c0) && !is_nan(asym_line_input.c1)) {
@@ -97,7 +97,7 @@ class AsymLine : public Branch {
         return c_matrix;
     }
 
-    BranchCalcParam<symmetric_t> sym_calc_param() const final {
+    inline BranchCalcParam<symmetric_t> sym_calc_param() const final {
         DoubleComplex const y1_series =
             average_of_diagonal_of_matrix(y_series_abc_) - average_of_off_diagonal_of_matrix(y_series_abc_);
         DoubleComplex const y1_shunt =
@@ -105,7 +105,7 @@ class AsymLine : public Branch {
         return calc_param_y_sym(y1_series, y1_shunt, 1.0);
     }
 
-    BranchCalcParam<asymmetric_t> asym_calc_param() const final {
+    inline BranchCalcParam<asymmetric_t> asym_calc_param() const final {
         BranchCalcParam<asymmetric_t> param{};
         // not both connected
         if (!edge_status()) {

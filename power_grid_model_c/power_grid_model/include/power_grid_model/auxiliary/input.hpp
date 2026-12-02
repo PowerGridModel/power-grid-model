@@ -24,8 +24,8 @@ struct NodeInput {
     double u_rated{nan};  // rated line-line voltage
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct BranchInput {
@@ -36,8 +36,8 @@ struct BranchInput {
     IntS to_status{na_IntS};  // whether the branch is connected at each side
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct Branch3Input {
@@ -50,8 +50,8 @@ struct Branch3Input {
     IntS status_3{na_IntS};  // whether the branch is connected at each side
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct SensorInput {
@@ -59,8 +59,8 @@ struct SensorInput {
     ID measured_object{na_IntID};  // ID of the measured object
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct ApplianceInput {
@@ -69,8 +69,8 @@ struct ApplianceInput {
     IntS status{na_IntS};  // whether the appliance is connected
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct LineInput {
@@ -90,12 +90,12 @@ struct LineInput {
     double i_n{nan};  // rated current
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to BranchInput
-    operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
-    operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
+    inline operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
+    inline operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
 };
 
 struct AsymLineInput {
@@ -135,12 +135,12 @@ struct AsymLineInput {
     double i_n{nan};  // rated current
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to BranchInput
-    operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
-    operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
+    inline operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
+    inline operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
 };
 
 struct GenericBranchInput {
@@ -158,12 +158,12 @@ struct GenericBranchInput {
     double sn{nan};  // rated power for calculation of loading (optional)
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to BranchInput
-    operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
-    operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
+    inline operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
+    inline operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
 };
 
 struct LinkInput {
@@ -174,12 +174,12 @@ struct LinkInput {
     IntS to_status{na_IntS};  // whether the branch is connected at each side
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to BranchInput
-    operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
-    operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
+    inline operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
+    inline operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
 };
 
 struct TransformerInput {
@@ -216,12 +216,12 @@ struct TransformerInput {
     double x_grounding_to{nan};  // grounding information
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to BranchInput
-    operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
-    operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
+    inline operator BranchInput&() { return reinterpret_cast<BranchInput&>(*this); }
+    inline operator BranchInput const&() const { return reinterpret_cast<BranchInput const&>(*this); }
 };
 
 struct ThreeWindingTransformerInput {
@@ -277,12 +277,12 @@ struct ThreeWindingTransformerInput {
     double x_grounding_3{nan};  // grounding information
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to Branch3Input
-    operator Branch3Input&() { return reinterpret_cast<Branch3Input&>(*this); }
-    operator Branch3Input const&() const { return reinterpret_cast<Branch3Input const&>(*this); }
+    inline operator Branch3Input&() { return reinterpret_cast<Branch3Input&>(*this); }
+    inline operator Branch3Input const&() const { return reinterpret_cast<Branch3Input const&>(*this); }
 };
 
 struct GenericLoadGenInput {
@@ -292,12 +292,12 @@ struct GenericLoadGenInput {
     LoadGenType type{static_cast<LoadGenType>(na_IntS)};  // type of the load_gen
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to ApplianceInput
-    operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
-    operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
+    inline operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
+    inline operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -312,16 +312,16 @@ struct LoadGenInput {
     RealValue<sym> q_specified{nan};  // specified active/reactive power
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to ApplianceInput
-    operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
-    operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
+    inline operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
+    inline operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
 
     // implicit conversions to GenericLoadGenInput
-    operator GenericLoadGenInput&() { return reinterpret_cast<GenericLoadGenInput&>(*this); }
-    operator GenericLoadGenInput const&() const { return reinterpret_cast<GenericLoadGenInput const&>(*this); }
+    inline operator GenericLoadGenInput&() { return reinterpret_cast<GenericLoadGenInput&>(*this); }
+    inline operator GenericLoadGenInput const&() const { return reinterpret_cast<GenericLoadGenInput const&>(*this); }
 };
 
 using SymLoadGenInput = LoadGenInput<symmetric_t>;
@@ -337,12 +337,12 @@ struct ShuntInput {
     double b0{nan};  // zero sequence admittance
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to ApplianceInput
-    operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
-    operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
+    inline operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
+    inline operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
 };
 
 struct SourceInput {
@@ -356,12 +356,12 @@ struct SourceInput {
     double z01_ratio{nan};  // short circuit capacity
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to ApplianceInput
-    operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
-    operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
+    inline operator ApplianceInput&() { return reinterpret_cast<ApplianceInput&>(*this); }
+    inline operator ApplianceInput const&() const { return reinterpret_cast<ApplianceInput const&>(*this); }
 };
 
 struct GenericVoltageSensorInput {
@@ -370,12 +370,12 @@ struct GenericVoltageSensorInput {
     double u_sigma{nan};  // sigma of error margin of voltage measurement
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -389,16 +389,16 @@ struct VoltageSensorInput {
     RealValue<sym> u_angle_measured{nan};  // measured voltage magnitude and angle
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 
     // implicit conversions to GenericVoltageSensorInput
-    operator GenericVoltageSensorInput&() { return reinterpret_cast<GenericVoltageSensorInput&>(*this); }
-    operator GenericVoltageSensorInput const&() const { return reinterpret_cast<GenericVoltageSensorInput const&>(*this); }
+    inline operator GenericVoltageSensorInput&() { return reinterpret_cast<GenericVoltageSensorInput&>(*this); }
+    inline operator GenericVoltageSensorInput const&() const { return reinterpret_cast<GenericVoltageSensorInput const&>(*this); }
 };
 
 using SymVoltageSensorInput = VoltageSensorInput<symmetric_t>;
@@ -411,12 +411,12 @@ struct GenericPowerSensorInput {
     double power_sigma{nan};  // sigma of error margin of apparent power measurement
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -433,16 +433,16 @@ struct PowerSensorInput {
     RealValue<sym> q_sigma{nan};  // sigma of error margin of active/reactive power measurement
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 
     // implicit conversions to GenericPowerSensorInput
-    operator GenericPowerSensorInput&() { return reinterpret_cast<GenericPowerSensorInput&>(*this); }
-    operator GenericPowerSensorInput const&() const { return reinterpret_cast<GenericPowerSensorInput const&>(*this); }
+    inline operator GenericPowerSensorInput&() { return reinterpret_cast<GenericPowerSensorInput&>(*this); }
+    inline operator GenericPowerSensorInput const&() const { return reinterpret_cast<GenericPowerSensorInput const&>(*this); }
 };
 
 using SymPowerSensorInput = PowerSensorInput<symmetric_t>;
@@ -458,8 +458,8 @@ struct FaultInput {
     double x_f{nan};  // short circuit impedance
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct RegulatorInput {
@@ -468,8 +468,8 @@ struct RegulatorInput {
     IntS status{na_IntS};  // regulator enabled
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 };
 
 struct TransformerTapRegulatorInput {
@@ -483,12 +483,12 @@ struct TransformerTapRegulatorInput {
     double line_drop_compensation_x{nan};  // line drop compensation reactance
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to RegulatorInput
-    operator RegulatorInput&() { return reinterpret_cast<RegulatorInput&>(*this); }
-    operator RegulatorInput const&() const { return reinterpret_cast<RegulatorInput const&>(*this); }
+    inline operator RegulatorInput&() { return reinterpret_cast<RegulatorInput&>(*this); }
+    inline operator RegulatorInput const&() const { return reinterpret_cast<RegulatorInput const&>(*this); }
 };
 
 struct VoltageRegulatorInput {
@@ -500,12 +500,12 @@ struct VoltageRegulatorInput {
     double q_max{nan};  // reactive power limits
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to RegulatorInput
-    operator RegulatorInput&() { return reinterpret_cast<RegulatorInput&>(*this); }
-    operator RegulatorInput const&() const { return reinterpret_cast<RegulatorInput const&>(*this); }
+    inline operator RegulatorInput&() { return reinterpret_cast<RegulatorInput&>(*this); }
+    inline operator RegulatorInput const&() const { return reinterpret_cast<RegulatorInput const&>(*this); }
 };
 
 struct GenericCurrentSensorInput {
@@ -517,12 +517,12 @@ struct GenericCurrentSensorInput {
     double i_angle_sigma{nan};  // sigma of error margin of current (angle) measurement
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -539,16 +539,16 @@ struct CurrentSensorInput {
     RealValue<sym> i_angle_measured{nan};  // measured current and current angle
 
     // implicit conversions to BaseInput
-    operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
-    operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
+    inline operator BaseInput&() { return reinterpret_cast<BaseInput&>(*this); }
+    inline operator BaseInput const&() const { return reinterpret_cast<BaseInput const&>(*this); }
 
     // implicit conversions to SensorInput
-    operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
-    operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
+    inline operator SensorInput&() { return reinterpret_cast<SensorInput&>(*this); }
+    inline operator SensorInput const&() const { return reinterpret_cast<SensorInput const&>(*this); }
 
     // implicit conversions to GenericCurrentSensorInput
-    operator GenericCurrentSensorInput&() { return reinterpret_cast<GenericCurrentSensorInput&>(*this); }
-    operator GenericCurrentSensorInput const&() const { return reinterpret_cast<GenericCurrentSensorInput const&>(*this); }
+    inline operator GenericCurrentSensorInput&() { return reinterpret_cast<GenericCurrentSensorInput&>(*this); }
+    inline operator GenericCurrentSensorInput const&() const { return reinterpret_cast<GenericCurrentSensorInput const&>(*this); }
 };
 
 using SymCurrentSensorInput = CurrentSensorInput<symmetric_t>;

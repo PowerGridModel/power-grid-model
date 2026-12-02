@@ -92,13 +92,13 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
 
     static constexpr auto is_iterative = true;
 
-    IterativeCurrentPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline IterativeCurrentPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : IterativePFSolver<sym, IterativeCurrentPFSolver>{y_bus, topo},
           rhs_u_(y_bus.size()),
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()} {}
 
     // Add source admittance to Y bus and set variable for prepared y bus to true
-    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+    inline void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
                                    SolverOutput<sym>& output) {
         this->make_average_source_start(input, output.u);
 
@@ -129,7 +129,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
     }
 
     // Prepare matrix calculates injected current, i.e., RHS of solver for each iteration.
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+    inline void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
                                 ComplexValueVector<sym> const& u) {
         std::vector<LoadGenType> const& load_gen_type = this->load_gen_type_.get();
 
@@ -148,10 +148,10 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
 
     // Solve the linear equations I_inj = YU
     // inplace
-    void solve_matrix() { sparse_solver_.solve_with_prefactorized_matrix(*mat_data_, *perm_, rhs_u_, rhs_u_); }
+    inline void solve_matrix() { sparse_solver_.solve_with_prefactorized_matrix(*mat_data_, *perm_, rhs_u_, rhs_u_); }
 
     // Find maximum deviation in voltage among all buses
-    double iterate_unknown(ComplexValueVector<sym>& u, double /*err_tol*/, bool /*cache_run*/) {
+    inline double iterate_unknown(ComplexValueVector<sym>& u, double /*err_tol*/, bool /*cache_run*/) {
         double max_dev = 0.0;
         // loop all buses
         for (Idx bus_number = 0; bus_number != this->n_bus_; ++bus_number) {
@@ -165,7 +165,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
         return max_dev;
     }
 
-    void parameters_changed(bool changed) { parameters_changed_ = parameters_changed_ || changed; }
+    inline void parameters_changed(bool changed) { parameters_changed_ = parameters_changed_ || changed; }
 
   private:
     ComplexValueVector<sym> rhs_u_;
@@ -175,7 +175,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
     std::shared_ptr<BlockPermArray const> perm_;
     bool parameters_changed_ = true;
 
-    void add_loads(IdxRange const& load_gens, Idx bus_number, PowerFlowInput<sym> const& input,
+    inline void add_loads(IdxRange const& load_gens, Idx bus_number, PowerFlowInput<sym> const& input,
                    std::vector<LoadGenType> const& load_gen_type, ComplexValueVector<sym> const& u) {
         for (Idx const load_number : load_gens) {
             // load type
@@ -201,7 +201,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
         }
     }
 
-    void add_sources(IdxRange const& sources, Idx bus_number, YBus<sym> const& y_bus,
+    inline void add_sources(IdxRange const& sources, Idx bus_number, YBus<sym> const& y_bus,
                      PowerFlowInput<sym> const& input) {
         for (Idx const source_number : sources) {
             // I_inj_i += Y_source_j * U_ref_j // NOSONAR(S125)

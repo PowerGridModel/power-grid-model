@@ -40,14 +40,14 @@ template <symmetry_tag sym_type> struct BranchCalcParam {
 
     std::array<ComplexTensor<sym>, 4> value;
     // getter
-    ComplexTensor<sym>& yff() { return value[0]; }
-    ComplexTensor<sym> const& yff() const { return value[0]; }
-    ComplexTensor<sym>& yft() { return value[1]; }
-    ComplexTensor<sym> const& yft() const { return value[1]; }
-    ComplexTensor<sym>& ytf() { return value[2]; }
-    ComplexTensor<sym> const& ytf() const { return value[2]; }
-    ComplexTensor<sym>& ytt() { return value[3]; }
-    ComplexTensor<sym> const& ytt() const { return value[3]; }
+    inline ComplexTensor<sym>& yff() { return value[0]; }
+    inline ComplexTensor<sym> const& yff() const { return value[0]; }
+    inline ComplexTensor<sym>& yft() { return value[1]; }
+    inline ComplexTensor<sym> const& yft() const { return value[1]; }
+    inline ComplexTensor<sym>& ytf() { return value[2]; }
+    inline ComplexTensor<sym> const& ytf() const { return value[2]; }
+    inline ComplexTensor<sym>& ytt() { return value[3]; }
+    inline ComplexTensor<sym> const& ytt() const { return value[3]; }
 };
 
 struct BusSolverOutput {
@@ -188,44 +188,44 @@ struct MathModelTopology {
     DenseGroupedIdxVector tap_regulators_per_branch;
     DenseGroupedIdxVector voltage_regulators_per_load_gen;
 
-    Idx n_bus() const { return static_cast<Idx>(phase_shift.size()); }
+    inline Idx n_bus() const { return static_cast<Idx>(phase_shift.size()); }
 
-    Idx n_branch() const { return static_cast<Idx>(branch_bus_idx.size()); }
+    inline Idx n_branch() const { return static_cast<Idx>(branch_bus_idx.size()); }
 
-    Idx n_source() const { return sources_per_bus.element_size(); }
+    inline Idx n_source() const { return sources_per_bus.element_size(); }
 
-    Idx n_shunt() const { return shunts_per_bus.element_size(); }
+    inline Idx n_shunt() const { return shunts_per_bus.element_size(); }
 
-    Idx n_load_gen() const { return load_gens_per_bus.element_size(); }
+    inline Idx n_load_gen() const { return load_gens_per_bus.element_size(); }
 
-    Idx n_voltage_sensor() const { return voltage_sensors_per_bus.element_size(); }
+    inline Idx n_voltage_sensor() const { return voltage_sensors_per_bus.element_size(); }
 
-    Idx n_source_power_sensor() const { return power_sensors_per_source.element_size(); }
+    inline Idx n_source_power_sensor() const { return power_sensors_per_source.element_size(); }
 
-    Idx n_load_gen_power_sensor() const { return power_sensors_per_load_gen.element_size(); }
+    inline Idx n_load_gen_power_sensor() const { return power_sensors_per_load_gen.element_size(); }
 
-    Idx n_shunt_power_power_sensor() const { return power_sensors_per_shunt.element_size(); }
+    inline Idx n_shunt_power_power_sensor() const { return power_sensors_per_shunt.element_size(); }
 
-    Idx n_branch_from_power_sensor() const { return power_sensors_per_branch_from.element_size(); }
+    inline Idx n_branch_from_power_sensor() const { return power_sensors_per_branch_from.element_size(); }
 
-    Idx n_branch_to_power_sensor() const { return power_sensors_per_branch_to.element_size(); }
+    inline Idx n_branch_to_power_sensor() const { return power_sensors_per_branch_to.element_size(); }
 
-    Idx n_bus_power_sensor() const { return power_sensors_per_bus.element_size(); }
+    inline Idx n_bus_power_sensor() const { return power_sensors_per_bus.element_size(); }
 
-    Idx n_branch_from_current_sensor() const { return current_sensors_per_branch_from.element_size(); }
+    inline Idx n_branch_from_current_sensor() const { return current_sensors_per_branch_from.element_size(); }
 
-    Idx n_branch_to_current_sensor() const { return current_sensors_per_branch_to.element_size(); }
+    inline Idx n_branch_to_current_sensor() const { return current_sensors_per_branch_to.element_size(); }
 
-    Idx n_transformer_tap_regulator() const { return tap_regulators_per_branch.element_size(); }
+    inline Idx n_transformer_tap_regulator() const { return tap_regulators_per_branch.element_size(); }
 
-    Idx n_load_gen_voltage_regulator() const { return voltage_regulators_per_load_gen.element_size(); }
+    inline Idx n_load_gen_voltage_regulator() const { return voltage_regulators_per_load_gen.element_size(); }
 };
 
 struct SourceCalcParam {
     DoubleComplex y1;
     DoubleComplex y0;
 
-    template <symmetry_tag sym> ComplexTensor<sym> y_ref() const {
+    template <symmetry_tag sym> inline ComplexTensor<sym> y_ref() const {
         if constexpr (is_symmetric_v<sym>) {
             return y1;
         } else {
@@ -465,7 +465,7 @@ struct ComponentTopology {
     IdxVector regulated_object_idx; // the index is relative to branch or branch3
     std::vector<ComponentType> regulated_object_type;
 
-    constexpr Idx n_node_total() const { return n_node + std::ssize(branch3_node_idx); }
+    constexpr inline Idx n_node_total() const { return n_node + std::ssize(branch3_node_idx); }
 };
 
 struct ReducedComponentTopology {
@@ -485,9 +485,9 @@ struct ReducedComponentTopology {
     MaybeOwningConstVector<Idx> regulated_object_idx; // the index is relative to branch or branch3
     MaybeOwningConstVector<ComponentType> regulated_object_type;
 
-    constexpr Idx n_node_total() const { return n_node + std::ssize(branch3_node_idx); }
+    constexpr inline Idx n_node_total() const { return n_node + std::ssize(branch3_node_idx); }
 
-    static ReducedComponentTopology from_component_topology(ComponentTopology const& comp_topo) {
+    static inline ReducedComponentTopology from_component_topology(ComponentTopology const& comp_topo) {
         assert(comp_topo.link_node_idx.empty() && "link is not supported in reduced topology");
         return ReducedComponentTopology{
             .n_node = comp_topo.n_node,
@@ -513,7 +513,7 @@ struct TopologicalNode {
     IdxVector user_nodes;
     std::vector<BranchIdx> internal_links;
 
-    constexpr auto is_supernode() const noexcept -> bool { return user_nodes.size() > 1 && !internal_links.empty(); }
+    constexpr inline auto is_supernode() const noexcept -> bool { return user_nodes.size() > 1 && !internal_links.empty(); }
 };
 
 struct ComponentToTopoNodeCoupling {
@@ -559,7 +559,7 @@ struct Idx2DBranch3 {
     // 2: node 2 -> internal node
     std::array<Idx, 3> pos{};
 
-    friend constexpr bool operator==(Idx2DBranch3 const& x, Idx2DBranch3 const& y) = default;
+    friend constexpr inline bool operator==(Idx2DBranch3 const& x, Idx2DBranch3 const& y) = default;
 };
 
 // couple component to math model

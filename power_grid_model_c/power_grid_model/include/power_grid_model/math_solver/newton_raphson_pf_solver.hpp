@@ -187,17 +187,17 @@ template <symmetry_tag sym> struct PolarPhasor : public Block<double, sym, false
     using Block<double, sym, false, 2>::Block;
     using Block<double, sym, false, 2>::operator=;
 
-    GetterType<0, 0> theta() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> v() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> theta() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> v() { return this->template get_val<1, 0>(); }
 
-    GetterType<0, 0> p() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> q() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> p() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> q() { return this->template get_val<1, 0>(); }
 
     // linear solve path getters: x0 = Ur, x1 = Ui and Eq0 = Real, Eq1 = Imag
-    GetterType<0, 0> i_real() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> i_imag() { return this->template get_val<1, 0>(); }
-    GetterType<0, 0> u_real() { return this->template get_val<0, 0>(); }
-    GetterType<1, 0> u_imag() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> i_real() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> i_imag() { return this->template get_val<1, 0>(); }
+    inline GetterType<0, 0> u_real() { return this->template get_val<0, 0>(); }
+    inline GetterType<1, 0> u_imag() { return this->template get_val<1, 0>(); }
 };
 
 // class for complex power
@@ -218,17 +218,17 @@ template <symmetry_tag sym> class PFJacBlock : public Block<double, sym, true, 2
     using Block<double, sym, true, 2>::Block;
     using Block<double, sym, true, 2>::operator=;
 
-    GetterType<0, 0> h() { return this->template get_val<0, 0>(); }
-    GetterType<0, 1> n() { return this->template get_val<0, 1>(); }
-    GetterType<1, 0> m() { return this->template get_val<1, 0>(); }
-    GetterType<1, 1> l() { return this->template get_val<1, 1>(); }
+    inline GetterType<0, 0> h() { return this->template get_val<0, 0>(); }
+    inline GetterType<0, 1> n() { return this->template get_val<0, 1>(); }
+    inline GetterType<1, 0> m() { return this->template get_val<1, 0>(); }
+    inline GetterType<1, 1> l() { return this->template get_val<1, 1>(); }
 
     // linear solve path getters: x0 = Ur, x1 = Ui and Eq0 = Real, Eq1 = Imag
     // System: [[G, -B], [B, G]] * [Ur, Ui]^T = [Ir, Ii]^T
-    GetterType<0, 0> real_real() { return this->template get_val<0, 0>(); }
-    GetterType<0, 1> real_imag() { return this->template get_val<0, 1>(); }
-    GetterType<1, 0> imag_real() { return this->template get_val<1, 0>(); }
-    GetterType<1, 1> imag_imag() { return this->template get_val<1, 1>(); }
+    inline GetterType<0, 0> real_real() { return this->template get_val<0, 0>(); }
+    inline GetterType<0, 1> real_imag() { return this->template get_val<0, 1>(); }
+    inline GetterType<1, 0> imag_real() { return this->template get_val<1, 0>(); }
+    inline GetterType<1, 1> imag_imag() { return this->template get_val<1, 1>(); }
 };
 
 // solver
@@ -242,7 +242,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
 
     static constexpr auto is_iterative = true;
 
-    NewtonRaphsonPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline NewtonRaphsonPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : IterativePFSolver<sym, NewtonRaphsonPFSolver>{y_bus, topo},
           data_jac_(y_bus.nnz_lu()),
           x_(y_bus.size()),
@@ -255,7 +255,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
 
     // Initialize the unknown variable in polar form, from a linear voltage guess or a flat start
     // (PowerFlowInput::initialization). Either way, PV buses then start at their reference magnitude.
-    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+    inline void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
                                    SolverOutput<sym>& output) {
         // Reset reused buffers to zero
         std::ranges::fill(data_jac_, PFJacBlock<sym>{});
@@ -293,7 +293,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     // Flat start: every bus at 1 p.u. with the reference angle of the sources (the angle of their average voltage) plus
     // its topological phase shift, a bus with a source at that source's reference voltage (the mean if there are
     // several). PV buses are set to their reference magnitude afterwards.
-    void make_flat_start(PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) const {
+    inline void make_flat_start(PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) const {
         std::vector<double> const& phase_shift = this->phase_shift_.get();
         double const source_angle = arg(this->average_source_voltage(input));
         for (auto const& [bus, sources] : enumerated_zip_sequence(this->sources_per_bus_.get())) {
@@ -315,7 +315,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     // The complex system (G + jB)(Ur + jUi) = Ir + jIi is mapped to the real system:
     // [[G, -B], [B, G]] [Ur, Ui]^T = [Ir, Ii]^T
     // This mapping ensures that G aligns with the N/M sub-blocks as in the NR Jacobian.
-    void make_linear_start(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) {
+    inline void make_linear_start(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) {
         // Map network admittance to real-domain system
         IdxVector const& map_lu_y_bus = y_bus.map_lu_y_bus();
         ComplexTensorVector<sym> const& ydata = y_bus.admittance();
@@ -346,7 +346,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     }
 
     // Calculate the Jacobian and deviation
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+    inline void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
                                 ComplexValueVector<sym> const& u) {
         build_jacobian_and_rhs(y_bus, input, u, false);
 
@@ -362,10 +362,10 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     }
 
     // Solve the linear Equations
-    void solve_matrix() { sparse_solver_.prefactorize_and_solve(data_jac_, perm_, del_x_pq_, del_x_pq_); }
+    inline void solve_matrix() { sparse_solver_.prefactorize_and_solve(data_jac_, perm_, del_x_pq_, del_x_pq_); }
 
     // Get maximum deviation among all bus voltages
-    double iterate_unknown(ComplexValueVector<sym>& u, double err_tol, bool cache_run) {
+    inline double iterate_unknown(ComplexValueVector<sym>& u, double err_tol, bool cache_run) {
         double max_dev = 0.0;
         // loop each bus as i
         for (Idx i = 0; i != this->n_bus_; ++i) {
@@ -391,7 +391,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return max_dev;
     }
 
-    void finalize_result(PowerFlowInput<sym> const& /*input*/, SolverOutput<sym>& output) {
+    inline void finalize_result(PowerFlowInput<sym> const& /*input*/, SolverOutput<sym>& output) {
         // pass on values needed for distribution of reactive power among voltage regulators in common_solver_function
         output.bus.resize(this->n_bus_);
         for (Idx i = 0; i != this->n_bus_; ++i) {
@@ -440,7 +440,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     // store clamped Q-value for a load_gen in case of a limit violation to avoid recalculation in add_loads()
     std::vector<RealValue<sym>> clamped_regulators_per_load_gen_;
 
-    auto set_bus_types_and_q_limits(PowerFlowInput<sym> const& input) {
+    inline auto set_bus_types_and_q_limits(PowerFlowInput<sym> const& input) {
         auto const& voltage_regulators_per_load_gen = voltage_regulators_per_load_gen_.get();
 
         auto has_usable_q_limits = false;
@@ -487,7 +487,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return has_usable_q_limits;
     }
 
-    void set_reference_voltage_for_pv_buses(ComplexValueVector<sym>& u) {
+    inline void set_reference_voltage_for_pv_buses(ComplexValueVector<sym>& u) {
         for (Idx i = 0; i != this->n_bus_; ++i) {
             if (bus_control_[i].type == BusType::pv) {
                 u[i] = bus_control_[i].u_ref * phase_shift(u[i]);
@@ -502,7 +502,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     /// = real(power_flow_ij)
     /// Mij = -Nij
     /// Lij = Hij
-    static PFJacBlock<sym> calculate_hnml(ComplexTensor<sym> const& yij, ComplexValue<sym> const& ui,
+    static inline PFJacBlock<sym> calculate_hnml(ComplexTensor<sym> const& yij, ComplexValue<sym> const& ui,
                                           ComplexValue<sym> const& uj) {
         PFJacBlock<sym> block{};
         ComplexTensor<sym> const power_flow_ij = vector_outer_product(ui, conj(uj)) * conj(yij);
@@ -513,7 +513,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return block;
     }
 
-    void prepare_matrix_and_rhs_from_network_perspective(YBus<sym> const& y_bus, ComplexValueVector<sym> const& u,
+    inline void prepare_matrix_and_rhs_from_network_perspective(YBus<sym> const& y_bus, ComplexValueVector<sym> const& u,
                                                          IdxVector const& bus_entry, bool partial_rebuild) {
         IdxVector const& indptr = y_bus.row_indptr_lu();
         IdxVector const& indices = y_bus.col_indices_lu();
@@ -563,7 +563,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    void build_jacobian_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+    inline void build_jacobian_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
                                 ComplexValueVector<sym> const& u, bool partial_rebuild) {
         std::vector<LoadGenType> const& load_gen_type = this->load_gen_type_.get();
         IdxVector const& bus_entry = y_bus.lu_diag();
@@ -589,7 +589,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    void apply_pv_constraints(YBus<sym> const& y_bus) {
+    inline void apply_pv_constraints(YBus<sym> const& y_bus) {
         // Apply PV constraints after calculation of Jacobian and potential recalculation of Jacobian
         // in case of PV/PQ switching due to Q-limit violation, but before solving the linear equation.
 
@@ -629,7 +629,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    static LimitViolation violated_limit(RealValue<sym> const& q, double const& q_min, double const& q_max) {
+    static inline LimitViolation violated_limit(RealValue<sym> const& q, double const& q_min, double const& q_max) {
         double q_total;
         if constexpr (is_symmetric_v<sym>) {
             q_total = q;
@@ -646,7 +646,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return LimitViolation::none;
     }
 
-    bool enforce_q_limits(PowerFlowInput<sym> const& input) {
+    inline bool enforce_q_limits(PowerFlowInput<sym> const& input) {
         bool switched = false;
         auto const& regulators_per_load_gen = voltage_regulators_per_load_gen_.get();
 
@@ -746,7 +746,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return switched;
     }
 
-    void add_linear_initial_guess_loads(IdxRange const& load_gens, PFJacBlock<sym>& block,
+    inline void add_linear_initial_guess_loads(IdxRange const& load_gens, PFJacBlock<sym>& block,
                                         PowerFlowInput<sym> const& input) {
         for (Idx const load_number : load_gens) {
             auto const& s_input = input.s_injection[load_number];
@@ -784,7 +784,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    void add_linear_initial_guess_sources(IdxRange const& sources, PFJacBlock<sym>& block, PolarPhasor<sym>& rhs,
+    inline void add_linear_initial_guess_sources(IdxRange const& sources, PFJacBlock<sym>& block, PolarPhasor<sym>& rhs,
                                           YBus<sym> const& y_bus, PowerFlowInput<sym> const& input) {
         for (Idx const source_number : sources) {
             ComplexTensor<sym> const y_source =
@@ -804,7 +804,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    void add_loads(IdxRange const& load_gens, Idx bus_number, Idx diagonal_position, PowerFlowInput<sym> const& input,
+    inline void add_loads(IdxRange const& load_gens, Idx bus_number, Idx diagonal_position, PowerFlowInput<sym> const& input,
                    std::vector<LoadGenType> const& load_gen_type) {
         using enum LoadGenType;
         for (Idx const load_number : load_gens) {
@@ -835,14 +835,14 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         }
     }
 
-    void add_const_power_load(Idx bus_number, Idx load_number, PowerFlowInput<sym> const& input) {
+    inline void add_const_power_load(Idx bus_number, Idx load_number, PowerFlowInput<sym> const& input) {
         // PQ_sp = PQ_base
         del_x_pq_[bus_number].p() += real(input.s_injection[load_number]);
         del_x_pq_[bus_number].q() += imag(input.s_injection[load_number]);
         // -dPQ_sp/dV * V = 0
     }
 
-    void add_const_impedance_load(Idx bus_number, Idx load_number, Idx diagonal_position,
+    inline void add_const_impedance_load(Idx bus_number, Idx load_number, Idx diagonal_position,
                                   PowerFlowInput<sym> const& input) {
         // PQ_sp = PQ_base * V^2
         del_x_pq_[bus_number].p() += real(input.s_injection[load_number]) * x_[bus_number].v() * x_[bus_number].v();
@@ -854,7 +854,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
                  -imag(input.s_injection[load_number]) * 2.0 * x_[bus_number].v() * x_[bus_number].v());
     }
 
-    void add_const_current_load(Idx bus_number, Idx load_number, Idx diagonal_position,
+    inline void add_const_current_load(Idx bus_number, Idx load_number, Idx diagonal_position,
                                 PowerFlowInput<sym> const& input) {
         // PQ_sp = PQ_base * V
         del_x_pq_[bus_number].p() += real(input.s_injection[load_number]) * x_[bus_number].v();
@@ -864,7 +864,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         add_diag(data_jac_[diagonal_position].l(), -imag(input.s_injection[load_number]) * x_[bus_number].v());
     }
 
-    void add_sources(IdxRange const& sources, Idx bus_number, Idx diagonal_position, YBus<sym> const& y_bus,
+    inline void add_sources(IdxRange const& sources, Idx bus_number, Idx diagonal_position, YBus<sym> const& y_bus,
                      PowerFlowInput<sym> const& input, ComplexValueVector<sym> const& u) {
         for (Idx const source_number : sources) {
             ComplexTensor<sym> const y_ref = y_bus.math_model_param().source_param[source_number].template y_ref<sym>();
@@ -896,7 +896,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
 
     // Helper to map complex admittance to real-domain block matrix using PFJacBlock getters.
     // This mapping ensures G aligns with the N/M sub-blocks as in the NR Jacobian.
-    static void set_linear_block(PFJacBlock<sym>& block, ComplexTensor<sym> const& y) {
+    static inline void set_linear_block(PFJacBlock<sym>& block, ComplexTensor<sym> const& y) {
         RealTensor<sym> const g = real(y);
         RealTensor<sym> const b = imag(y);
         block.real_imag() = -b;
@@ -906,7 +906,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     }
 
     // Helper to map complex injection I = Y * U to real-domain RHS [Ir, Ii]^T using PolarPhasor getters.
-    static void add_linear_rhs(PolarPhasor<sym>& rhs, ComplexTensor<sym> const& y, ComplexValue<sym> const& u) {
+    static inline void add_linear_rhs(PolarPhasor<sym>& rhs, ComplexTensor<sym> const& y, ComplexValue<sym> const& u) {
         ComplexValue<sym> const i_rhs = dot(y, u);
         rhs.i_real() += real(i_rhs);
         rhs.i_imag() += imag(i_rhs);

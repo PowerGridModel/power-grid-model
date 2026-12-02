@@ -24,7 +24,7 @@ namespace power_grid_model {
 namespace detail {
 class DegreeLookup {
   public:
-    void set(Idx u, Idx degree) {
+    inline void set(Idx u, Idx degree) {
         if (auto degree_it = vertex_to_degree.find(u); degree_it != vertex_to_degree.end()) {
             remove_degree(u, degree_it->second);
             degree_it->second = degree;
@@ -34,7 +34,7 @@ class DegreeLookup {
         degrees_to_vertex[degree].insert(u);
     }
 
-    void erase(Idx u) {
+    inline void erase(Idx u) {
         auto vertex_it = vertex_to_degree.find(u);
         if (vertex_it == vertex_to_degree.end()) {
             return;
@@ -47,7 +47,7 @@ class DegreeLookup {
     friend auto min_element(DegreeLookup const& dgd);
 
   private:
-    void remove_degree(Idx u, Idx degree) {
+    inline void remove_degree(Idx u, Idx degree) {
         if (auto degree_it = degrees_to_vertex.find(degree); degree_it != degrees_to_vertex.end()) {
             degree_it->second.erase(u);
             if (degree_it->second.empty()) {

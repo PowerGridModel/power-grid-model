@@ -62,7 +62,7 @@ template <symmetry_tag sym_type> class LinearPFSolver {
 
     static constexpr auto is_iterative = false;
 
-    LinearPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline LinearPFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : n_bus_{y_bus.size()},
           load_gens_per_bus_{std::cref(topo.load_gens_per_bus)},
           sources_per_bus_{std::cref(topo.sources_per_bus)},
@@ -70,7 +70,7 @@ template <symmetry_tag sym_type> class LinearPFSolver {
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()},
           perm_(n_bus_) {}
 
-    SolverOutput<sym> run_power_flow(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, Logger& log) {
+    inline SolverOutput<sym> run_power_flow(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, Logger& log) {
         using enum LogEvent;
 
         // output
@@ -108,12 +108,12 @@ template <symmetry_tag sym_type> class LinearPFSolver {
     SparseSolverType sparse_solver_;
     BlockPermArray perm_;
 
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
+    inline void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
         detail::prepare_linear_matrix_and_rhs(y_bus, input, load_gens_per_bus_.get(), sources_per_bus_.get(), output,
                                               mat_data_);
     }
 
-    void calculate_result(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
+    inline void calculate_result(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
         detail::calculate_pf_result(y_bus, input, sources_per_bus_.get(), load_gens_per_bus_.get(), output,
                                     [](Idx /*i*/) { return LoadGenType::const_y; });
     }

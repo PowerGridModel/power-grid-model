@@ -45,7 +45,7 @@ class Transformer : public Branch {
     using UpdateType = TransformerUpdate;
     static constexpr char const* name = "transformer";
 
-    explicit Transformer(TransformerInput const& transformer_input, double u1_rated, double u2_rated)
+    explicit inline Transformer(TransformerInput const& transformer_input, double u1_rated, double u2_rated)
         : Branch{transformer_input},
           u1_{transformer_input.u1},
           u2_{transformer_input.u2},
@@ -96,21 +96,21 @@ class Transformer : public Branch {
     }
 
     // override getter
-    double base_i_from() const final { return base_i_from_; }
-    double base_i_to() const final { return base_i_to_; }
-    double loading(double max_s, double /* max_i */) const final { return max_s / sn_; };
+    inline double base_i_from() const final { return base_i_from_; }
+    inline double base_i_to() const final { return base_i_to_; }
+    inline double loading(double max_s, double /* max_i */) const final { return max_s / sn_; };
     // phase shift is theta_from - theta_to
-    double phase_shift() const final { return clock_ * deg_30; }
+    inline double phase_shift() const final { return clock_ * deg_30; }
     // getters
-    constexpr IntS tap_pos() const { return tap_pos_; }
-    constexpr BranchSide tap_side() const { return tap_side_; }
-    constexpr IntS tap_min() const { return tap_min_; }
-    constexpr IntS tap_max() const { return tap_max_; }
-    constexpr IntS tap_nom() const { return tap_nom_; }
-    constexpr IntS clock() const { return clock_; }
+    constexpr inline IntS tap_pos() const { return tap_pos_; }
+    constexpr inline BranchSide tap_side() const { return tap_side_; }
+    constexpr inline IntS tap_min() const { return tap_min_; }
+    constexpr inline IntS tap_max() const { return tap_max_; }
+    constexpr inline IntS tap_nom() const { return tap_nom_; }
+    constexpr inline IntS clock() const { return clock_; }
 
     // setter
-    constexpr bool set_tap(IntS new_tap) {
+    constexpr inline bool set_tap(IntS new_tap) {
         if (new_tap == na_IntS || new_tap == tap_pos_) {
             return false;
         }
@@ -119,14 +119,14 @@ class Transformer : public Branch {
     }
 
     // update for transformer, hide default update for branch
-    UpdateChange update(TransformerUpdate const& update_data) {
+    inline UpdateChange update(TransformerUpdate const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         bool const topo_changed = set_status(update_data.from_status, update_data.to_status);
         bool const param_changed = set_tap(update_data.tap_pos) || topo_changed;
         return {.topo = topo_changed, .param = param_changed};
     }
 
-    TransformerUpdate inverse(TransformerUpdate update_data) const {
+    inline TransformerUpdate inverse(TransformerUpdate update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         update_data = Branch::inverse(update_data);
@@ -169,21 +169,21 @@ class Transformer : public Branch {
     DoubleComplex z_grounding_to_;
 
     // calculate z in per unit with NaN detection
-    static DoubleComplex calculate_z_pu(double r, double x, double u) {
+    static inline DoubleComplex calculate_z_pu(double r, double x, double u) {
         r = is_nan(r) ? 0 : r;
         x = is_nan(x) ? 0 : x;
         double const base_z = u * u / base_power_3p;
         return {r / base_z, x / base_z};
     }
 
-    constexpr IntS tap_limit(IntS new_tap) const {
+    constexpr inline IntS tap_limit(IntS new_tap) const {
         new_tap = std::min(new_tap, std::max(tap_max_, tap_min_));
         new_tap = std::max(new_tap, std::min(tap_max_, tap_min_));
         return new_tap;
     }
 
     // calculate transformer parameter
-    TransformerParams transformer_params() const {
+    inline TransformerParams transformer_params() const {
         double const base_y_to = base_i_to_ * base_i_to_ / base_power_1p;
         // off nominal tap ratio
         auto const [u1, u2] = [this]() {
@@ -246,11 +246,11 @@ class Transformer : public Branch {
     }
 
     // branch param
-    BranchCalcParam<symmetric_t> sym_calc_param() const final {
+    inline BranchCalcParam<symmetric_t> sym_calc_param() const final {
         auto const [y_series, y_shunt, y0_shunt, k] = transformer_params();
         return calc_param_y_sym(y_series, y_shunt, k * std::exp(1.0i * (clock_ * deg_30)));
     }
-    BranchCalcParam<asymmetric_t> asym_calc_param() const final {
+    inline BranchCalcParam<asymmetric_t> asym_calc_param() const final {
         auto const [y_series, y_shunt, y0_shunt, k] = transformer_params();
         // positive sequence
         auto const param1 = calc_param_y_sym(y_series, y_shunt, k * std::exp(1.0i * (clock_ * deg_30)));

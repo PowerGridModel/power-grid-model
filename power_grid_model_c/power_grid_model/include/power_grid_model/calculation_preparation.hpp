@@ -58,23 +58,23 @@ class SolversCacheState {
     SequenceIdx changed_components_indices_{};
 
   public:
-    SequenceIdx const& changed_components_indices() const { return changed_components_indices_; }
-    SequenceIdx& changed_components_indices() { return changed_components_indices_; }
-    void clear_changed_components_indices() {
+    inline SequenceIdx const& changed_components_indices() const { return changed_components_indices_; }
+    inline SequenceIdx& changed_components_indices() { return changed_components_indices_; }
+    inline void clear_changed_components_indices() {
         std::ranges::for_each(changed_components_indices(), [](auto& comps) { comps.clear(); });
     }
 
-    bool is_topology_valid() const { return topology_cache_validity; }
-    void set_topology_status(bool topology) { topology_cache_validity = topology; }
+    inline bool is_topology_valid() const { return topology_cache_validity; }
+    inline void set_topology_status(bool topology) { topology_cache_validity = topology; }
 
-    template <symmetry_tag sym> bool is_parameter_valid() const {
+    template <symmetry_tag sym> inline bool is_parameter_valid() const {
         if constexpr (is_symmetric_v<sym>) {
             return parameter_cache_validity.sym;
         } else {
             return parameter_cache_validity.asym;
         }
     }
-    template <symmetry_tag sym> void set_parameter_status(bool parameter) {
+    template <symmetry_tag sym> inline void set_parameter_status(bool parameter) {
         if constexpr (is_symmetric_v<sym>) {
             parameter_cache_validity.sym = parameter;
         } else {
@@ -82,7 +82,7 @@ class SolversCacheState {
         }
     }
 
-    template <symmetry_tag sym> bool is_symmetry_mode_conserved() const {
+    template <symmetry_tag sym> inline bool is_symmetry_mode_conserved() const {
         if (previous_symmetry_mode == SymmetryMode::not_set) {
             return false; // No previous calculation
         }
@@ -93,7 +93,7 @@ class SolversCacheState {
             return previous_symmetry_mode == SymmetryMode::asymmetric;
         }
     }
-    template <symmetry_tag sym> void set_previous_symmetry_mode() {
+    template <symmetry_tag sym> inline void set_previous_symmetry_mode() {
         if constexpr (is_symmetric_v<sym>) {
             previous_symmetry_mode = SymmetryMode::symmetric;
         } else {
@@ -101,7 +101,7 @@ class SolversCacheState {
         }
     }
 
-    void update(UpdateChange const& changes) {
+    inline void update(UpdateChange const& changes) {
         // if topology changed, everything is not up to date
         // if only param changed, set param to not up to date
         if (changes.topo || !is_topology_valid()) {

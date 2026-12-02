@@ -32,8 +32,8 @@ struct NodeOutput {
     RealValue<sym> q{nan};  // node injection
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymNodeOutput = NodeOutput<symmetric_t>;
@@ -56,8 +56,8 @@ struct BranchOutput {
     RealValue<sym> s_to{nan};  // power flow at to-side
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymBranchOutput = BranchOutput<symmetric_t>;
@@ -87,8 +87,8 @@ struct Branch3Output {
     RealValue<sym> s_3{nan};  // power flow at side 3
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymBranch3Output = Branch3Output<symmetric_t>;
@@ -107,8 +107,8 @@ struct ApplianceOutput {
     RealValue<sym> pf{nan};  // power flow of the appliance
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymApplianceOutput = ApplianceOutput<symmetric_t>;
@@ -124,8 +124,8 @@ struct VoltageSensorOutput {
     RealValue<sym> u_angle_residual{nan};  // deviation between the measured value and calculated value
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymVoltageSensorOutput = VoltageSensorOutput<symmetric_t>;
@@ -141,8 +141,8 @@ struct PowerSensorOutput {
     RealValue<sym> q_residual{nan};  // deviation between the measured value and calculated value
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymPowerSensorOutput = PowerSensorOutput<symmetric_t>;
@@ -153,8 +153,8 @@ struct FaultOutput {
     IntS energized{na_IntS};  // whether the object is energized
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct FaultShortCircuitOutput {
@@ -164,8 +164,8 @@ struct FaultShortCircuitOutput {
     RealValue<asymmetric_t> i_f_angle{nan};  // three phase short circuit current angle
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct NodeShortCircuitOutput {
@@ -176,8 +176,8 @@ struct NodeShortCircuitOutput {
     RealValue<asymmetric_t> u_angle{nan};  // initial three phase line-to-ground short circuit voltage magnitude and angle
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct BranchShortCircuitOutput {
@@ -189,8 +189,8 @@ struct BranchShortCircuitOutput {
     RealValue<asymmetric_t> i_to_angle{nan};  // initial three phase short circuit current flow at to-side
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct Branch3ShortCircuitOutput {
@@ -204,8 +204,8 @@ struct Branch3ShortCircuitOutput {
     RealValue<asymmetric_t> i_3_angle{nan};  // initial three phase short circuit current flow at side 3
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct ApplianceShortCircuitOutput {
@@ -215,8 +215,8 @@ struct ApplianceShortCircuitOutput {
     RealValue<asymmetric_t> i_angle{nan};  // initial three phase short circuit current flow of the appliance
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct SensorShortCircuitOutput {
@@ -224,8 +224,8 @@ struct SensorShortCircuitOutput {
     IntS energized{na_IntS};  // whether the object is energized
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct TransformerTapRegulatorOutput {
@@ -234,8 +234,8 @@ struct TransformerTapRegulatorOutput {
     IntS tap_pos{na_IntS};  // result of regulated tap position
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct VoltageRegulatorOutput {
@@ -244,8 +244,8 @@ struct VoltageRegulatorOutput {
     IntS limit_violated{na_IntS};  // indicates whether voltage limits are violated
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 struct RegulatorShortCircuitOutput {
@@ -253,8 +253,8 @@ struct RegulatorShortCircuitOutput {
     IntS energized{na_IntS};  // whether the object is energized
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 template <symmetry_tag sym_type>
@@ -267,8 +267,8 @@ struct CurrentSensorOutput {
     RealValue<sym> i_angle_residual{nan};  // deviation between the measured value and calculated value
 
     // implicit conversions to BaseOutput
-    operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
-    operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
+    inline operator BaseOutput&() { return reinterpret_cast<BaseOutput&>(*this); }
+    inline operator BaseOutput const&() const { return reinterpret_cast<BaseOutput const&>(*this); }
 };
 
 using SymCurrentSensorOutput = CurrentSensorOutput<symmetric_t>;

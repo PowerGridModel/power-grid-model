@@ -317,7 +317,7 @@ struct SpanningTreeContext {
     bool downwind;
 
     // Helper to modify status and track changes for rollback
-    void modify_status(ConnectivityStatus& status_ref, ConnectivityStatus new_value) const {
+    inline void modify_status(ConnectivityStatus& status_ref, ConnectivityStatus new_value) const {
         if (status_ref != new_value) {
             modifications->push_back({.ptr = &status_ref, .old_value = status_ref});
             status_ref = new_value;
@@ -645,7 +645,7 @@ namespace observability {
 struct ObservabilityResult {
     bool is_observable{false};
     bool is_possibly_ill_conditioned{false};
-    constexpr bool use_perturbation() const { return is_possibly_ill_conditioned && is_observable; }
+    constexpr inline bool use_perturbation() const { return is_possibly_ill_conditioned && is_observable; }
 };
 
 template <symmetry_tag sym>

@@ -36,7 +36,7 @@ namespace power_grid_model::math_solver {
 template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
   public:
     friend DerivedSolver;
-    SolverOutput<sym> run_power_flow(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, double err_tol,
+    inline SolverOutput<sym> run_power_flow(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, double err_tol,
                                      Idx max_iter, bool cache_run, Logger& log) {
         auto& derived_solver = static_cast<DerivedSolver&>(*this);
 
@@ -94,13 +94,13 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
         return output;
     }
 
-    void calculate_result(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
+    inline void calculate_result(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output) {
         detail::calculate_pf_result(y_bus, input, sources_per_bus_.get(), load_gens_per_bus_.get(), output,
                                     [this](Idx i) { return (load_gen_type_.get())[i]; });
     }
 
     // Average reference voltage of all sources, with the topological phase shift of the source buses offset
-    DoubleComplex average_source_voltage(PowerFlowInput<sym> const& input) const {
+    inline DoubleComplex average_source_voltage(PowerFlowInput<sym> const& input) const {
         std::vector<double> const& phase_shift = phase_shift_.get();
         DoubleComplex sum_u_ref = 0.0;
         for (auto const& [bus, sources] : enumerated_zip_sequence(sources_per_bus_.get())) {
@@ -113,7 +113,7 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
 
     // Initialize every bus to the average reference voltage of all sources, with the topological phase shift of each
     // bus accounted for
-    void make_average_source_start(PowerFlowInput<sym> const& input, ComplexValueVector<sym>& output_u) const {
+    inline void make_average_source_start(PowerFlowInput<sym> const& input, ComplexValueVector<sym>& output_u) const {
         std::vector<double> const& phase_shift = phase_shift_.get();
         DoubleComplex const u_ref = average_source_voltage(input);
         for (Idx i = 0; i != n_bus_; ++i) {
@@ -128,7 +128,7 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
     std::reference_wrapper<SparseGroupedIdxVector const> load_gens_per_bus_;
     std::reference_wrapper<DenseGroupedIdxVector const> sources_per_bus_;
     std::reference_wrapper<std::vector<LoadGenType> const> load_gen_type_;
-    IterativePFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline IterativePFSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : n_bus_{y_bus.size()},
           phase_shift_{std::cref(topo.phase_shift)},
           load_gens_per_bus_{std::cref(topo.load_gens_per_bus)},

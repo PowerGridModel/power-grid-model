@@ -20,20 +20,20 @@ struct IdxRange : public std::ranges::view_interface<IdxRange> {
     underlying_t view_;
 
   public:
-    constexpr IdxRange() = default;
+    constexpr inline IdxRange() = default;
     template <typename Stop>
         requires std::constructible_from<underlying_t, Idx, Stop>
-    constexpr IdxRange(Stop stop) : view_{Idx{0}, stop} {}
+    constexpr inline IdxRange(Stop stop) : view_{Idx{0}, stop} {}
     template <typename Start, typename Stop>
         requires std::constructible_from<underlying_t, Start, Stop>
-    constexpr IdxRange(Start start, Stop stop) : view_{start, stop} {}
+    constexpr inline IdxRange(Start start, Stop stop) : view_{start, stop} {}
 
-    constexpr auto begin() const { return view_.begin(); }
-    constexpr auto end() const { return view_.end(); }
-    constexpr auto begin() { return view_.begin(); }
-    constexpr auto end() { return view_.end(); }
+    constexpr inline auto begin() const { return view_.begin(); }
+    constexpr inline auto end() const { return view_.end(); }
+    constexpr inline auto begin() { return view_.begin(); }
+    constexpr inline auto end() { return view_.end(); }
 
-    constexpr auto size() const { return view_.size(); }
+    constexpr inline auto size() const { return view_.size(); }
 };
 
 static_assert(std::ranges::sized_range<IdxRange>);

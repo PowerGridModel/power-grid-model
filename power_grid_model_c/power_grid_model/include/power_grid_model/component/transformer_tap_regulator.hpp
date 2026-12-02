@@ -34,7 +34,7 @@ class TransformerTapRegulator : public Regulator {
 
     static constexpr char const* name = "transformer_tap_regulator";
 
-    explicit TransformerTapRegulator(TransformerTapRegulatorInput const& transformer_tap_regulator_input,
+    explicit inline TransformerTapRegulator(TransformerTapRegulatorInput const& transformer_tap_regulator_input,
                                      ComponentType regulated_object_type, double u_rated)
         : Regulator{transformer_tap_regulator_input, regulated_object_type},
           control_side_{transformer_tap_regulator_input.control_side},
@@ -45,7 +45,7 @@ class TransformerTapRegulator : public Regulator {
           line_drop_compensation_x_{transformer_tap_regulator_input.line_drop_compensation_x} {}
 
     // update for transformer tap regulator, hide default update for branch
-    UpdateChange update(TransformerTapRegulatorUpdate const& update_data) {
+    inline UpdateChange update(TransformerTapRegulatorUpdate const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         set_status(update_data.status);
         update_real_value<symmetric_t>(update_data.u_set, u_set_, 1.0);
@@ -55,7 +55,7 @@ class TransformerTapRegulator : public Regulator {
         return {.topo = false, .param = false};
     }
 
-    TransformerTapRegulatorUpdate inverse(TransformerTapRegulatorUpdate update_data) const {
+    inline TransformerTapRegulatorUpdate inverse(TransformerTapRegulatorUpdate update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         update_data = Regulator::inverse(update_data);
@@ -67,19 +67,19 @@ class TransformerTapRegulator : public Regulator {
         return update_data;
     }
 
-    constexpr TransformerTapRegulatorOutput get_null_output() const {
+    constexpr inline TransformerTapRegulatorOutput get_null_output() const {
         return {.id = id(), .energized = 0, .tap_pos = na_IntS};
     }
-    TransformerTapRegulatorOutput get_output(IntS const& tap_pos) const {
+    inline TransformerTapRegulatorOutput get_output(IntS const& tap_pos) const {
         TransformerTapRegulatorOutput output{};
         output.id = id();
         output.energized = status_to_int(energized(true));
         output.tap_pos = tap_pos;
         return output;
     }
-    constexpr RegulatorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
+    constexpr inline RegulatorShortCircuitOutput get_null_sc_output() const { return {.id = id(), .energized = 0}; }
 
-    template <symmetry_tag sym> TransformerTapRegulatorCalcParam calc_param() const {
+    template <symmetry_tag sym> inline TransformerTapRegulatorCalcParam calc_param() const {
         TransformerTapRegulatorCalcParam param{};
         param.u_set = u_set_ / u_rated_;
         param.u_band = u_band_ / u_rated_;
@@ -92,7 +92,7 @@ class TransformerTapRegulator : public Regulator {
     }
 
     // getter
-    ControlSide control_side() const { return control_side_; }
+    inline ControlSide control_side() const { return control_side_; }
 
   private:
     // transformer tap regulator parameters

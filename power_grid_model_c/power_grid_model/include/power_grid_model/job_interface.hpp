@@ -21,7 +21,7 @@ class JobInterface {
   public:
     // the multiple  NOSONARs are used to avoid the complaints about the unnamed concepts
     template <typename Self, typename ResultDataset>
-    void calculate(this Self& self, ResultDataset const& result_data, Idx pos, Logger& logger)
+    inline void calculate(this Self& self, ResultDataset const& result_data, Idx pos, Logger& logger)
         requires requires { // NOSONAR
             { self.calculate_impl(result_data, pos, logger) } -> std::same_as<void>;
         }
@@ -30,12 +30,12 @@ class JobInterface {
     }
 
     template <typename Self, typename ResultDataset>
-    void calculate(this Self& self, ResultDataset const& result_data, Logger& logger) {
+    inline void calculate(this Self& self, ResultDataset const& result_data, Logger& logger) {
         self.calculate(result_data, Idx{}, logger);
     }
 
     template <typename Self>
-    void cache_calculate(this Self& self, Logger& logger)
+    inline void cache_calculate(this Self& self, Logger& logger)
         requires requires { // NOSONAR
             { self.cache_calculate_impl(logger) } -> std::same_as<void>;
         }
@@ -44,7 +44,7 @@ class JobInterface {
     }
 
     template <typename Self, typename UpdateDataset>
-    void prepare_job_dispatch(this Self& self, UpdateDataset const& update_data)
+    inline void prepare_job_dispatch(this Self& self, UpdateDataset const& update_data)
         requires requires { // NOSONAR
             { self.prepare_job_dispatch_impl(update_data) } -> std::same_as<void>;
         }
@@ -53,7 +53,7 @@ class JobInterface {
     }
 
     template <typename Self, typename UpdateDataset>
-    void setup(this Self& self, UpdateDataset const& update_data, Idx scenario_idx)
+    inline void setup(this Self& self, UpdateDataset const& update_data, Idx scenario_idx)
         requires requires { // NOSONAR
             { self.setup_impl(update_data, scenario_idx) } -> std::same_as<void>;
         }
@@ -62,7 +62,7 @@ class JobInterface {
     }
 
     template <typename Self>
-    void winddown(this Self& self)
+    inline void winddown(this Self& self)
         requires requires { // NOSONAR
             { self.winddown_impl() } -> std::same_as<void>;
         }
@@ -71,12 +71,12 @@ class JobInterface {
     }
 
   protected:
-    JobInterface() = default;
-    JobInterface(const JobInterface& /*other*/) = default;
-    JobInterface& operator=(const JobInterface& /*other*/) = default;
-    JobInterface(JobInterface&& /*other*/) noexcept = default;
-    JobInterface& operator=(JobInterface&& /*other*/) noexcept = default;
-    ~JobInterface() = default;
+    inline JobInterface() = default;
+    inline JobInterface(const JobInterface& /*other*/) = default;
+    inline JobInterface& operator=(const JobInterface& /*other*/) = default;
+    inline JobInterface(JobInterface&& /*other*/) noexcept = default;
+    inline JobInterface& operator=(JobInterface&& /*other*/) noexcept = default;
+    inline ~JobInterface() = default;
 };
 
 } // namespace power_grid_model

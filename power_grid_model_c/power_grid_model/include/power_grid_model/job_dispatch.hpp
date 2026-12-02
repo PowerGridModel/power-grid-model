@@ -39,7 +39,7 @@ class JobDispatch {
   public:
     template <typename Adapter, typename ResultDataset, typename UpdateDataset>
         requires std::is_base_of_v<JobInterface, Adapter>
-    static BatchParameter batch_calculation(Adapter& adapter, ResultDataset const& result_data,
+    static inline BatchParameter batch_calculation(Adapter& adapter, ResultDataset const& result_data,
                                             UpdateDataset const& update_data, Idx threading,
                                             common::logging::MultiThreadedLogger& log) {
         if (update_data.empty()) {
@@ -73,7 +73,7 @@ class JobDispatch {
     }
 
     // Lippincott pattern
-    static auto scenario_exception_handler(std::vector<std::string>& messages) {
+    static inline auto scenario_exception_handler(std::vector<std::string>& messages) {
         return [&messages](Idx scenario_idx) {
             assert(0 <= scenario_idx);
             assert(scenario_idx < std::ssize(messages));
@@ -89,7 +89,7 @@ class JobDispatch {
     }
 
     template <typename Adapter, typename ResultDataset, typename UpdateDataset>
-    static auto single_thread_job(Adapter& base_adapter, ResultDataset const& result_data,
+    static inline auto single_thread_job(Adapter& base_adapter, ResultDataset const& result_data,
                                   UpdateDataset const& update_data, std::vector<std::string>& exceptions,
                                   common::logging::MultiThreadedLogger& base_log) {
         return [&base_adapter, &exceptions, &result_data, &update_data, &base_log](Idx start, Idx stride,
@@ -143,7 +143,7 @@ class JobDispatch {
 
     template <typename RunSingleJobFn>
         requires std::invocable<std::remove_cvref_t<RunSingleJobFn>, Idx /*start*/, Idx /*stride*/, Idx /*n_scenarios*/>
-    static void job_dispatch(RunSingleJobFn single_thread_job, Idx n_scenarios, Idx threading) {
+    static inline void job_dispatch(RunSingleJobFn single_thread_job, Idx n_scenarios, Idx threading) {
         // run batches sequential or parallel
         auto const n_thread = n_threads(n_scenarios, threading);
         if (n_thread == 1) {
@@ -167,7 +167,7 @@ class JobDispatch {
     //    specified threading < 0
     //    use hardware threads, but it is either unknown (0) or only has one thread (1)
     //    specified threading = 1
-    static Idx n_threads(Idx n_scenarios, Idx threading) {
+    static inline Idx n_threads(Idx n_scenarios, Idx threading) {
         auto const hardware_thread = static_cast<Idx>(std::jthread::hardware_concurrency());
         if (threading < 0 || threading == 1 || (threading == 0 && hardware_thread < 2)) {
             return 1; // sequential
@@ -182,7 +182,7 @@ class JobDispatch {
                  std::invocable<std::remove_cvref_t<WinddownFn>> &&
                  std::invocable<std::remove_cvref_t<HandleExceptionFn>, Args const&...> &&
                  std::invocable<std::remove_cvref_t<RecoverFromBadFn>>
-    static auto call_with(RunFn run, SetupFn setup, WinddownFn winddown, HandleExceptionFn handle_exception,
+    static inline auto call_with(RunFn run, SetupFn setup, WinddownFn winddown, HandleExceptionFn handle_exception,
                           RecoverFromBadFn recover_from_bad) {
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -209,7 +209,7 @@ class JobDispatch {
 #endif // _MSC_VER
     }
 
-    static void handle_batch_exceptions(std::vector<std::string> const& exceptions) {
+    static inline void handle_batch_exceptions(std::vector<std::string> const& exceptions) {
         std::string combined_error_message;
         IdxVector failed_scenarios;
         std::vector<std::string> err_msgs;

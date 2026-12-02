@@ -38,9 +38,9 @@ class Branch3 : public Base {
     using SideType = Branch3Side;
 
     static constexpr char const* name = "branch3";
-    ComponentType math_model_type() const final { return ComponentType::branch3; }
+    inline ComponentType math_model_type() const final { return ComponentType::branch3; }
 
-    explicit Branch3(Branch3Input const& branch3_input)
+    explicit inline Branch3(Branch3Input const& branch3_input)
         : Base{branch3_input},
           node_1_{branch3_input.node_1},
           node_2_{branch3_input.node_2},
@@ -50,10 +50,10 @@ class Branch3 : public Base {
           status_3_{static_cast<bool>(branch3_input.status_3)} {}
 
     // getter
-    constexpr ID node_1() const { return node_1_; }
-    constexpr ID node_2() const { return node_2_; }
-    constexpr ID node_3() const { return node_3_; }
-    constexpr ID node(Branch3Side side) const {
+    constexpr inline ID node_1() const { return node_1_; }
+    constexpr inline ID node_2() const { return node_2_; }
+    constexpr inline ID node_3() const { return node_3_; }
+    constexpr inline ID node(Branch3Side side) const {
         using enum Branch3Side;
 
         switch (side) {
@@ -67,13 +67,13 @@ class Branch3 : public Base {
             throw MissingCaseForEnumError{"node(Branch3Side)", side};
         }
     }
-    constexpr bool status_1() const { return status_1_; }
-    constexpr bool status_2() const { return status_2_; }
-    constexpr bool status_3() const { return status_3_; }
-    constexpr bool branch3_status() const {
+    constexpr inline bool status_1() const { return status_1_; }
+    constexpr inline bool status_2() const { return status_2_; }
+    constexpr inline bool status_3() const { return status_3_; }
+    constexpr inline bool branch3_status() const {
         return status_1() && status_2() && status_3(); // TODO: check if this makes sense for branch3
     }
-    constexpr bool status(Branch3Side side) const {
+    constexpr inline bool status(Branch3Side side) const {
         using enum Branch3Side;
 
         switch (side) {
@@ -89,7 +89,7 @@ class Branch3 : public Base {
     }
 
     // virtual getter
-    constexpr bool energized(bool is_connected_to_source = true) const final {
+    constexpr inline bool energized(bool is_connected_to_source = true) const final {
         return is_connected_to_source && (status_1_ || status_2_ || status_3_);
     }
     virtual double base_i_1() const = 0;
@@ -98,13 +98,13 @@ class Branch3 : public Base {
     virtual double loading_1(double s_1) const = 0;
     virtual double loading_2(double s_2) const = 0;
     virtual double loading_3(double s_3) const = 0;
-    double loading(double s_1, double s_2, double s_3) const {
+    inline double loading(double s_1, double s_2, double s_3) const {
         return std::max({loading_1(s_1), loading_2(s_2), loading_3(s_3)});
     }
     virtual std::array<double, 3> phase_shift() const = 0;
 
     template <symmetry_tag sym>
-    std::array<BranchCalcParam<sym>, 3> calc_param(bool is_connected_to_source = true) const {
+    inline std::array<BranchCalcParam<sym>, 3> calc_param(bool is_connected_to_source = true) const {
         if (!energized(is_connected_to_source)) {
             return std::array<BranchCalcParam<sym>, 3>{};
         }
@@ -116,7 +116,7 @@ class Branch3 : public Base {
     }
 
     template <symmetry_tag sym>
-    Branch3Output<sym> get_output(BranchSolverOutput<sym> const& branch_solver_output1,
+    inline Branch3Output<sym> get_output(BranchSolverOutput<sym> const& branch_solver_output1,
                                   BranchSolverOutput<sym> const& branch_solver_output2,
                                   BranchSolverOutput<sym> const& branch_solver_output3) const {
         // result object
@@ -146,7 +146,7 @@ class Branch3 : public Base {
         return output;
     }
 
-    Branch3ShortCircuitOutput get_sc_output(ComplexValue<asymmetric_t> const& i_1,
+    inline Branch3ShortCircuitOutput get_sc_output(ComplexValue<asymmetric_t> const& i_1,
                                             ComplexValue<asymmetric_t> const& i_2,
                                             ComplexValue<asymmetric_t> const& i_3) const {
         // result object
@@ -161,7 +161,7 @@ class Branch3 : public Base {
         output.i_3_angle = arg(i_3);
         return output;
     }
-    Branch3ShortCircuitOutput get_sc_output(ComplexValue<symmetric_t> const& i_1, ComplexValue<symmetric_t> const& i_2,
+    inline Branch3ShortCircuitOutput get_sc_output(ComplexValue<symmetric_t> const& i_1, ComplexValue<symmetric_t> const& i_2,
                                             ComplexValue<symmetric_t> const& i_3) const {
         ComplexValue<asymmetric_t> const iabc_1{i_1};
         ComplexValue<asymmetric_t> const iabc_2{i_2};
@@ -169,13 +169,13 @@ class Branch3 : public Base {
         return get_sc_output(iabc_1, iabc_2, iabc_3);
     }
     template <symmetry_tag sym>
-    Branch3ShortCircuitOutput get_sc_output(BranchShortCircuitSolverOutput<sym> const& branch_solver_output1,
+    inline Branch3ShortCircuitOutput get_sc_output(BranchShortCircuitSolverOutput<sym> const& branch_solver_output1,
                                             BranchShortCircuitSolverOutput<sym> const& branch_solver_output2,
                                             BranchShortCircuitSolverOutput<sym> const& branch_solver_output3) const {
         return get_sc_output(branch_solver_output1.i_f, branch_solver_output2.i_f, branch_solver_output3.i_f);
     }
 
-    template <symmetry_tag sym> Branch3Output<sym> get_null_output() const {
+    template <symmetry_tag sym> inline Branch3Output<sym> get_null_output() const {
         Branch3Output<sym> output{
             .loading = {},
             .p_1 = {},
@@ -195,7 +195,7 @@ class Branch3 : public Base {
         return output;
     }
 
-    Branch3ShortCircuitOutput get_null_sc_output() const {
+    inline Branch3ShortCircuitOutput get_null_sc_output() const {
         Branch3ShortCircuitOutput output{
             .i_1 = {}, .i_1_angle = {}, .i_2 = {}, .i_2_angle = {}, .i_3 = {}, .i_3_angle = {}};
         static_cast<BaseOutput&>(output) = base_output(false);
@@ -203,7 +203,7 @@ class Branch3 : public Base {
     }
 
     // setter
-    bool set_status(IntS new_status_1, IntS new_status_2, IntS new_status_3) {
+    inline bool set_status(IntS new_status_1, IntS new_status_2, IntS new_status_3) {
         // we cannot directly write update(1) || update(2) || update(3) because we need to ensure all updates are
         // applied even if one of them returns true
         bool changed = false;
@@ -214,14 +214,14 @@ class Branch3 : public Base {
     }
 
     // default update for branch3, will be hidden for three winding transformer
-    UpdateChange update(Branch3Update const& update_data) {
+    inline UpdateChange update(Branch3Update const& update_data) {
         assert(update_data.id == this->id() || is_nan(update_data.id));
         bool const changed = set_status(update_data.status_1, update_data.status_2, update_data.status_3);
         // change in branch3 connection will change both topo and param
         return {.topo = changed, .param = changed};
     }
 
-    auto inverse(std::convertible_to<Branch3Update> auto update_data) const {
+    inline auto inverse(std::convertible_to<Branch3Update> auto update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
 
         set_if_not_nan(update_data.status_1, status_to_int(status_1_));

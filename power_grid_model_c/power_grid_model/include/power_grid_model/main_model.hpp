@@ -61,11 +61,11 @@ class MainModel {
 
     void get_indexer(std::string_view component_type, ID const* id_begin, Idx size, Idx* indexer_begin) const;
 
-    void set_logger(MultiThreadedLogger& logger) { logger_ = logger; }
+    inline void set_logger(MultiThreadedLogger& logger) { logger_ = logger; }
 
-    bool logger_empty() const noexcept { return std::addressof(logger_.get()) == std::addressof(no_logger_); }
+    inline bool logger_empty() const noexcept { return std::addressof(logger_.get()) == std::addressof(no_logger_); }
 
-    void reset_logger() noexcept { logger_ = no_logger_; }
+    inline void reset_logger() noexcept { logger_ = no_logger_; }
 
     template <cache_type_c CacheType> void update_components(ConstDataset const& update_data);
 
@@ -90,11 +90,11 @@ class MainModel {
     void check_no_future_deprecations(Options const& options, ConstDataset const* batch_dataset) const;
 
   private:
-    Impl& impl() {
+    inline Impl& impl() {
         assert(impl_ != nullptr);
         return *impl_;
     }
-    Impl const& impl() const {
+    inline Impl const& impl() const {
         assert(impl_ != nullptr);
         return *impl_;
     }

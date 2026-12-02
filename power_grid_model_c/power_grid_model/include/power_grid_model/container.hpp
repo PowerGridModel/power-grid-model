@@ -84,13 +84,13 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     template <typename T> static constexpr bool is_gettable_v = supported_type_c<T, GettableTypes...>;
 
     // reserve space
-    template <supported_type_c<StorageableTypes...> Storageable> void reserve(size_t size) {
+    template <supported_type_c<StorageableTypes...> Storageable> inline void reserve(size_t size) {
         auto& vec = std::get<std::vector<Storageable>>(vectors_);
         vec.reserve(size);
     }
 
     // emplace component
-    template <supported_type_c<StorageableTypes...> Storageable, class... Args> void emplace(ID id, Args&&... args) {
+    template <supported_type_c<StorageableTypes...> Storageable, class... Args> inline void emplace(ID id, Args&&... args) {
         // template<class... Args> Args&&... args perfect forwarding
         assert(!construction_complete_);
         // throw if id already exists
@@ -108,14 +108,14 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     }
 
     // get item based on Idx2D
-    template <supported_type_c<GettableTypes...> Gettable> Gettable& get_item(Idx2D idx_2d) {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable& get_item(Idx2D idx_2d) {
         constexpr std::array<GetItemFuncPtr<Gettable>, num_storageable> func_arr{
             select_get_item_func_ptr<Gettable, StorageableTypes>::ptr...};
         // selected group should be de derived class of Gettable
         assert(is_base<Gettable>[idx_2d.group]);
         return (this->*(func_arr[idx_2d.group]))(idx_2d.pos);
     }
-    template <supported_type_c<GettableTypes...> Gettable> Gettable const& get_item(Idx2D idx_2d) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable const& get_item(Idx2D idx_2d) const {
         constexpr std::array<GetItemFuncPtrConst<Gettable>, num_storageable> func_arr{
             select_get_item_func_ptr<Gettable, StorageableTypes>::ptr_const...};
         // selected group should be de derived class of Gettable
@@ -125,7 +125,7 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
 
 #ifndef NDEBUG
     // get id by idx, only for debugging purpose
-    ID get_id_by_idx(Idx2D idx_2d) const {
+    inline ID get_id_by_idx(Idx2D idx_2d) const {
         if (auto it = std::ranges::find(map_, idx_2d, &std::pair<const ID, Idx2D>::second); it != map_.end()) {
             return it->first;
         }
@@ -134,59 +134,59 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
 #endif // NDEBUG
 
     // get idx by id
-    Idx2D get_idx_by_id(ID id) const {
+    inline Idx2D get_idx_by_id(ID id) const {
         auto const found = map_.find(id);
         if (found == map_.end()) {
             throw IDNotFound{id};
         }
         return found->second;
     }
-    template <supported_type_c<GettableTypes...> Gettable> Idx2D get_idx_by_id(ID id) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx2D get_idx_by_id(ID id) const {
         auto const result = get_idx_by_id(id);
         if (!is_base<Gettable>[result.group]) {
             throw IDWrongType{id};
         }
         return result;
     }
-    template <supported_type_c<StorageableTypes...> Storageable> constexpr Idx get_group_idx() const {
+    template <supported_type_c<StorageableTypes...> Storageable> constexpr inline Idx get_group_idx() const {
         return static_cast<Idx>(get_cls_pos_v<Storageable, StorageableTypes...>);
     }
 
     // get item based on ID
-    template <supported_type_c<GettableTypes...> Gettable> Gettable& get_item(ID id) {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable& get_item(ID id) {
         Idx2D const idx = get_idx_by_id<Gettable>(id);
         return get_item<Gettable>(idx);
     }
-    template <supported_type_c<GettableTypes...> Gettable> Gettable const& get_item(ID id) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable const& get_item(ID id) const {
         Idx2D const idx = get_idx_by_id<Gettable>(id);
         return get_item<Gettable>(idx);
     }
     // get item based on sequence
-    template <supported_type_c<GettableTypes...> Gettable> Gettable& get_item_by_seq(Idx seq) {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable& get_item_by_seq(Idx seq) {
         assert(construction_complete_);
         return get_item<Gettable>(get_idx_2d_by_seq<Gettable>(seq));
     }
-    template <supported_type_c<GettableTypes...> Gettable> Gettable const& get_item_by_seq(Idx seq) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Gettable const& get_item_by_seq(Idx seq) const {
         assert(construction_complete_);
         return get_item<Gettable>(get_idx_2d_by_seq<Gettable>(seq));
     }
 
     // get size
-    template <supported_type_c<GettableTypes...> Gettable> Idx size() const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx size() const {
         assert(construction_complete_);
         return size_[get_cls_pos_v<Gettable, GettableTypes...>];
     }
 
     // get sequence idx based on idx_2d
     // E.g. when you know the idx_2d of the derived class but want to know the index of the base class getter
-    template <supported_type_c<GettableTypes...> Gettable> Idx get_seq(Idx2D idx_2d) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx get_seq(Idx2D idx_2d) const {
         assert(construction_complete_);
         std::array<Idx, num_storageable + 1> const& cum_size = cum_size_[get_cls_pos_v<Gettable, GettableTypes...>];
         return cum_size[idx_2d.group] + idx_2d.pos;
     }
 
     // get sequence idx based on id
-    template <supported_type_c<GettableTypes...> Gettable> Idx get_seq(ID id) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx get_seq(ID id) const {
         assert(construction_complete_);
         auto const found = map_.find(id);
         assert(found != map_.end());
@@ -194,7 +194,7 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     }
 
     // get idx_2d based on sequence
-    template <supported_type_c<GettableTypes...> Gettable> Idx2D get_idx_2d_by_seq(Idx seq) const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx2D get_idx_2d_by_seq(Idx seq) const {
         assert(construction_complete_);
         assert(seq >= 0);
         std::array<Idx, num_storageable + 1> const& cum_size = cum_size_[get_cls_pos_v<Gettable, GettableTypes...>];
@@ -209,17 +209,17 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     // the StorageableSubType specifies a subset of iterator range of GettableBaseType
     // the function returns the start index of the first StorageableSubType (or its subclass)
     //      in the iterator range of U
-    template <supported_type_c<GettableTypes...> GettableBaseType, class StorageableSubType> Idx get_start_idx() const {
+    template <supported_type_c<GettableTypes...> GettableBaseType, class StorageableSubType> inline Idx get_start_idx() const {
         std::array<Idx, num_storageable + 1> const& cum_size =
             cum_size_[get_cls_pos_v<GettableBaseType, GettableTypes...>];
         return cum_size[get_sub_cls_pos_v<StorageableSubType, StorageableTypes...>];
     }
 
-    template <supported_type_c<StorageableTypes...> Storageable> static constexpr Idx get_type_idx() {
+    template <supported_type_c<StorageableTypes...> Storageable> static constexpr inline Idx get_type_idx() {
         return static_cast<Idx>(get_type_index<Storageable, StorageableTypes...>());
     }
 
-    void set_construction_complete() {
+    inline void set_construction_complete() {
 #ifndef NDEBUG
         // set construction complete for debug assertions
         construction_complete_ = true;
@@ -242,12 +242,12 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     // get item per type
     template <supported_type_c<GettableTypes...> GettableBaseType, class StorageableSubType>
         requires std::derived_from<StorageableSubType, GettableBaseType>
-    GettableBaseType& get_raw(Idx pos) {
+    inline GettableBaseType& get_raw(Idx pos) {
         return std::get<std::vector<StorageableSubType>>(vectors_)[pos];
     }
     template <supported_type_c<GettableTypes...> GettableBaseType, class StorageableSubType>
         requires std::derived_from<StorageableSubType, GettableBaseType>
-    GettableBaseType const& get_raw(Idx pos) const {
+    inline GettableBaseType const& get_raw(Idx pos) const {
         return std::get<std::vector<StorageableSubType>>(vectors_)[pos];
     }
 
@@ -280,7 +280,7 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
 #endif // _MSC_VER
 
     // array of relevant vector size, for a non-derived class, the size is zero
-    template <supported_type_c<GettableTypes...> Gettable> std::array<Idx, num_storageable> size_per_vector() const {
+    template <supported_type_c<GettableTypes...> Gettable> inline std::array<Idx, num_storageable> size_per_vector() const {
         assert(construction_complete_);
         return std::array<Idx, num_storageable>{
             std::is_base_of_v<Gettable, StorageableTypes>
@@ -288,13 +288,13 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
                 : 0 ...};
     }
     // total size of a type
-    template <supported_type_c<GettableTypes...> Gettable> Idx size_per_type() const {
+    template <supported_type_c<GettableTypes...> Gettable> inline Idx size_per_type() const {
         assert(construction_complete_);
         std::array<Idx, num_storageable> const size_vec = size_per_vector<Gettable>();
         return std::reduce(size_vec.begin(), size_vec.end(), Idx{});
     }
     template <supported_type_c<GettableTypes...> Gettable>
-    std::array<Idx, num_storageable + 1> accumulate_size_per_vector() const {
+    inline std::array<Idx, num_storageable + 1> accumulate_size_per_vector() const {
         assert(construction_complete_);
         std::array<Idx, num_storageable> const size_vec = size_per_vector<Gettable>();
         std::array<Idx, num_storageable + 1> res{};
@@ -314,36 +314,36 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
         using base_type = std::remove_cv_t<Gettable>;
         using container_type = std::conditional_t<is_const, Container const, Container>;
         // constructor including default
-        explicit Iterator(container_type* container_ptr = nullptr, Idx idx = 0)
+        explicit inline Iterator(container_type* container_ptr = nullptr, Idx idx = 0)
             : IteratorFacade{*this}, container_ptr_{container_ptr}, idx_{idx} {}
         // conversion to const iterator
         template <class ConstGettable = Gettable>
             requires(!is_const)
-        explicit operator Iterator<ConstGettable const>() const {
+        explicit inline operator Iterator<ConstGettable const>() const {
             return Iterator<ConstGettable const>{container_ptr_, idx_};
         }
 
-        constexpr Gettable const& operator*() const {
+        constexpr inline Gettable const& operator*() const {
             return container_ptr_->template get_item_by_seq<base_type>(idx_);
         }
-        constexpr Gettable& operator*() { return container_ptr_->template get_item_by_seq<base_type>(idx_); }
+        constexpr inline Gettable& operator*() { return container_ptr_->template get_item_by_seq<base_type>(idx_); }
 
-        constexpr auto operator+=(Idx n) -> std::add_lvalue_reference_t<Iterator> {
+        constexpr inline auto operator+=(Idx n) -> std::add_lvalue_reference_t<Iterator> {
             idx_ += n;
             return *this;
         }
 
-        friend constexpr auto operator<=>(Iterator const& first, Iterator const& second) -> std::strong_ordering {
+        friend constexpr inline auto operator<=>(Iterator const& first, Iterator const& second) -> std::strong_ordering {
             assert(first.container_ptr_ == second.container_ptr_);
             return first.idx_ <=> second.idx_;
         }
-        friend constexpr auto operator-(Iterator const& first, Iterator const& second) -> difference_type {
+        friend constexpr inline auto operator-(Iterator const& first, Iterator const& second) -> difference_type {
             assert(first.container_ptr_ == second.container_ptr_);
             return first.idx_ - second.idx_;
         }
 
       private:
-        constexpr void advance(Idx n) { idx_ += n; }
+        constexpr inline void advance(Idx n) { idx_ += n; }
 
         // store container pointer
         // and idx
@@ -352,15 +352,15 @@ class Container<RetrievableTypes<GettableTypes...>, StorageableTypes...> {
     };
 
   public:
-    template <supported_type_c<GettableTypes...> Gettable> auto iter() {
+    template <supported_type_c<GettableTypes...> Gettable> inline auto iter() {
         return std::ranges::subrange{Iterator<Gettable>{this, 0},
                                      Iterator<Gettable>{this, this->template size<std::remove_cv_t<Gettable>>()}};
     }
-    template <supported_type_c<GettableTypes...> Gettable> auto iter() const {
+    template <supported_type_c<GettableTypes...> Gettable> inline auto iter() const {
         return std::ranges::subrange{Iterator<Gettable const>{this, 0},
                                      Iterator<Gettable const>{this, this->template size<std::remove_cv_t<Gettable>>()}};
     }
-    template <supported_type_c<GettableTypes...> Gettable> auto citer() const { return iter<Gettable>(); }
+    template <supported_type_c<GettableTypes...> Gettable> inline auto citer() const { return iter<Gettable>(); }
 };
 
 // with no extra types, default all vector value types

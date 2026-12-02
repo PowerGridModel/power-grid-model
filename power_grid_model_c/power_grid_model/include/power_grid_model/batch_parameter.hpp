@@ -8,7 +8,7 @@ namespace power_grid_model {
 
 // batch parameter
 struct BatchParameter {
-    bool operator==(const BatchParameter&) const = default;
+    inline bool operator==(const BatchParameter&) const = default;
 };
 
 } // namespace power_grid_model

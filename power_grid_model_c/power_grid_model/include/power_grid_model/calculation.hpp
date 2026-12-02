@@ -84,7 +84,7 @@ template <typename T, typename sym> struct Calculator;
 
 template <symmetry_tag sym> struct Calculator<power_flow_t, sym> {
     template <typename State>
-    static auto preparer(State const& state, ComponentToMathCoupling& /*comp_coup*/, MainModelOptions const& options) {
+    static inline auto preparer(State const& state, ComponentToMathCoupling& /*comp_coup*/, MainModelOptions const& options) {
         return [&state, initialization = options.calculation_initialization](Idx n_math_solvers) {
             auto input = main_core::prepare_power_flow_input<sym>(state, n_math_solvers);
             for (auto& math_input : input) {
@@ -93,7 +93,7 @@ template <symmetry_tag sym> struct Calculator<power_flow_t, sym> {
             return input;
         };
     }
-    static auto solver(CalculationMethod calculation_method, MainModelOptions const& options, bool cache_run,
+    static inline auto solver(CalculationMethod calculation_method, MainModelOptions const& options, bool cache_run,
                        Logger& logger) {
         return [calculation_method, err_tol = options.err_tol, max_iter = options.max_iter, &logger,
                 cache_run](MathSolverProxy<sym>& solver, YBus<sym> const& y_bus, PowerFlowInput<sym> const& input) {
@@ -103,13 +103,13 @@ template <symmetry_tag sym> struct Calculator<power_flow_t, sym> {
 };
 template <symmetry_tag sym> struct Calculator<state_estimation_t, sym> {
     template <typename State>
-    static auto preparer(State const& state, ComponentToMathCoupling& /*comp_coup*/,
+    static inline auto preparer(State const& state, ComponentToMathCoupling& /*comp_coup*/,
                          MainModelOptions const& /*options*/) {
         return [&state](Idx n_math_solvers) {
             return main_core::prepare_state_estimation_input<sym>(state, n_math_solvers);
         };
     }
-    static auto solver(CalculationMethod calculation_method, MainModelOptions const& options, bool /*cache_run*/,
+    static inline auto solver(CalculationMethod calculation_method, MainModelOptions const& options, bool /*cache_run*/,
                        Logger& logger) {
         return [calculation_method, err_tol = options.err_tol, max_iter = options.max_iter,
                 &logger](MathSolverProxy<sym>& solver, YBus<sym> const& y_bus, StateEstimationInput<sym> const& input) {
@@ -120,12 +120,12 @@ template <symmetry_tag sym> struct Calculator<state_estimation_t, sym> {
 
 template <symmetry_tag sym> struct Calculator<short_circuit_t, sym> {
     template <typename State>
-    static auto preparer(State const& state, ComponentToMathCoupling& comp_coup, MainModelOptions const& options) {
+    static inline auto preparer(State const& state, ComponentToMathCoupling& comp_coup, MainModelOptions const& options) {
         return [&state, &comp_coup, voltage_scaling = options.short_circuit_voltage_scaling](Idx n_math_solvers) {
             return main_core::prepare_short_circuit_input<sym>(state, comp_coup, n_math_solvers, voltage_scaling);
         };
     }
-    static auto solver(CalculationMethod calculation_method, MainModelOptions const& /*options*/, bool /*cache_run*/,
+    static inline auto solver(CalculationMethod calculation_method, MainModelOptions const& /*options*/, bool /*cache_run*/,
                        Logger& logger) {
         return [calculation_method, &logger](MathSolverProxy<sym>& solver, YBus<sym> const& y_bus,
                                              ShortCircuitInput const& input) {

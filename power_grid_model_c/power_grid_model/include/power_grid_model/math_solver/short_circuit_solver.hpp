@@ -39,7 +39,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
     using BlockPermArray = SparseLUSolver<ComplexTensor<sym>, ComplexValue<sym>, ComplexValue<sym>>::BlockPermArray;
 
   public:
-    ShortCircuitSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
+    inline ShortCircuitSolver(YBus<sym> const& y_bus, MathModelTopology const& topo)
         : n_bus_{y_bus.size()},
           n_source_{topo.n_source()},
           sources_per_bus_{std::cref(topo.sources_per_bus)},
@@ -47,7 +47,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()},
           perm_{static_cast<BlockPermArray>(n_bus_)} {}
 
-    ShortCircuitSolverOutput<sym> run_short_circuit(YBus<sym> const& y_bus, ShortCircuitInput const& input) {
+    inline ShortCircuitSolverOutput<sym> run_short_circuit(YBus<sym> const& y_bus, ShortCircuitInput const& input) {
         check_input_valid(input);
 
         auto const [fault_type, fault_phase] = extract_fault_type_phase(input.faults);
@@ -87,7 +87,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
     SparseLUSolver<ComplexTensor<sym>, ComplexValue<sym>, ComplexValue<sym>> sparse_solver_;
     BlockPermArray perm_;
 
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, ShortCircuitInput const& input,
+    inline void prepare_matrix_and_rhs(YBus<sym> const& y_bus, ShortCircuitInput const& input,
                                 ShortCircuitSolverOutput<sym>& output, IdxVector& infinite_admittance_fault_counter,
                                 FaultType const& fault_type, IntS phase_1, IntS phase_2) {
         IdxVector const& bus_entry = y_bus.lu_diag();
@@ -108,13 +108,13 @@ template <symmetry_tag sym> class ShortCircuitSolver {
     // Source admittance is calculated from sk for a specific u_ref in PGM's power-flow solvers. In short-circuit
     // calculations, sk is defined at rated voltage, so the source-equivalent impedance scales with c and the
     // corresponding admittance scales with 1 / c = 1 / cabs(input.source[source_number]).
-    static ComplexTensor<sym> source_admittance(YBus<sym> const& y_bus, ShortCircuitInput const& input,
+    static inline ComplexTensor<sym> source_admittance(YBus<sym> const& y_bus, ShortCircuitInput const& input,
                                                 Idx source_number) {
         double const scaling = 1.0 / cabs(input.source[source_number]);
         return scaling * y_bus.math_model_param().source_param[source_number].template y_ref<sym>();
     }
 
-    static void add_sources(IdxRange const& sources, YBus<sym> const& y_bus, ShortCircuitInput const& input,
+    static inline void add_sources(IdxRange const& sources, YBus<sym> const& y_bus, ShortCircuitInput const& input,
                             ComplexTensor<sym>& diagonal_element, ComplexValue<sym>& u_bus) {
         for (Idx const source_number : sources) {
             ComplexTensor<sym> const y_source = source_admittance(y_bus, input, source_number);
@@ -123,7 +123,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         }
     }
 
-    void add_faults(IdxRange const& faults, Idx bus_number, YBus<sym> const& y_bus, ShortCircuitInput const& input,
+    inline void add_faults(IdxRange const& faults, Idx bus_number, YBus<sym> const& y_bus, ShortCircuitInput const& input,
                     ComplexTensor<sym>& diagonal_element, ComplexValue<sym>& u_bus,
                     IdxVector& infinite_admittance_fault_counter, FaultType const& fault_type, IntS phase_1,
                     IntS phase_2) {
@@ -147,7 +147,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         }
     }
 
-    void add_fault_with_infinite_impedance(Idx bus_number, YBus<sym> const& y_bus, ComplexTensor<sym>& diagonal_element,
+    inline void add_fault_with_infinite_impedance(Idx bus_number, YBus<sym> const& y_bus, ComplexTensor<sym>& diagonal_element,
                                            ComplexValue<sym>& u_bus, FaultType const& fault_type, IntS phase_1,
                                            IntS phase_2) {
         using enum FaultType;
@@ -212,7 +212,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         }
     }
 
-    void add_fault(DoubleComplex const& y_fault, Idx bus_number, YBus<sym> const& y_bus,
+    inline void add_fault(DoubleComplex const& y_fault, Idx bus_number, YBus<sym> const& y_bus,
                    ComplexTensor<sym>& diagonal_element, ComplexValue<sym>& u_bus, FaultType const& fault_type,
                    IntS phase_1, IntS phase_2) {
         using enum FaultType;
@@ -258,7 +258,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         }
     }
 
-    void calculate_result(YBus<sym> const& y_bus, ShortCircuitInput const& input, ShortCircuitSolverOutput<sym>& output,
+    inline void calculate_result(YBus<sym> const& y_bus, ShortCircuitInput const& input, ShortCircuitSolverOutput<sym>& output,
                           IdxVector const& infinite_admittance_fault_counter, FaultType const fault_type,
                           int const phase_1, int const phase_2) const {
         using enum FaultType;
@@ -395,7 +395,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         output.shunt = y_bus.template calculate_shunt_flow<ApplianceShortCircuitSolverOutput<sym>>(output.u_bus);
     }
 
-    static constexpr auto set_phase_index(FaultPhase fault_phase) {
+    static constexpr inline auto set_phase_index(FaultPhase fault_phase) {
         IntS phase_1{-1};
         IntS phase_2{-1};
 
@@ -438,7 +438,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         return std::make_pair(phase_1, phase_2);
     }
 
-    static constexpr auto extract_fault_type_phase(std::vector<FaultCalcParam> const& faults) {
+    static constexpr inline auto extract_fault_type_phase(std::vector<FaultCalcParam> const& faults) {
         if (faults.empty()) {
             return std::pair{FaultType::nan, FaultPhase::nan};
         }
@@ -447,7 +447,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         return std::pair{first.fault_type, first.fault_phase};
     }
 
-    static void check_input_valid(ShortCircuitInput const& input) {
+    static inline void check_input_valid(ShortCircuitInput const& input) {
         if (!input.faults.empty()) {
             // For one calculation all faults should be of the same type and have the same phase
             if (!all_fault_type_phase_equal(input.faults)) {
@@ -462,7 +462,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
         }
     }
 
-    static constexpr bool all_fault_type_phase_equal(std::vector<FaultCalcParam> const& vec) {
+    static constexpr inline bool all_fault_type_phase_equal(std::vector<FaultCalcParam> const& vec) {
         if (vec.empty()) {
             return true;
         }

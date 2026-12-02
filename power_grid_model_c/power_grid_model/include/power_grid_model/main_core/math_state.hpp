@@ -24,8 +24,8 @@ namespace power_grid_model::main_core {
 
 class MathState {
   public:
-    MathState() = default;
-    MathState(MathState const& other)
+    inline MathState() = default;
+    inline MathState(MathState const& other)
         : y_bus_vec_sym_{other.y_bus_vec_sym_},
           y_bus_vec_asym_{other.y_bus_vec_asym_},
           math_solvers_sym_{other.math_solvers_sym_},
@@ -35,20 +35,20 @@ class MathState {
         link_solvers(y_bus_vec_sym_, math_solvers_sym_);
         link_solvers(y_bus_vec_asym_, math_solvers_asym_);
     }
-    MathState(MathState&& other) noexcept
+    inline MathState(MathState&& other) noexcept
         : // Move-construct each vector; the moved-from vectors are left in a valid but unspecified state
           y_bus_vec_sym_{std::move(other.y_bus_vec_sym_)},
           y_bus_vec_asym_{std::move(other.y_bus_vec_asym_)},
           math_solvers_sym_{std::move(other.math_solvers_sym_)},
           math_solvers_asym_{std::move(other.math_solvers_asym_)} {}
-    MathState& operator=(MathState const& other) {
+    inline MathState& operator=(MathState const& other) {
         if (this != &other) {
             // copy-and-move: the copy constructor performs the re-linking; the move preserves element addresses
             *this = MathState{other};
         }
         return *this;
     }
-    MathState& operator=(MathState&& other) noexcept {
+    inline MathState& operator=(MathState&& other) noexcept {
         if (this != &other) {
             y_bus_vec_sym_ = std::move(other.y_bus_vec_sym_);
             y_bus_vec_asym_ = std::move(other.y_bus_vec_asym_);
@@ -57,11 +57,11 @@ class MathState {
         }
         return *this;
     }
-    ~MathState() { clear(); }
+    inline ~MathState() { clear(); }
 
     // register a parameter-change callback from each Y-bus to its corresponding solver
     template <symmetry_tag sym>
-    static void link_solvers(std::vector<YBus<sym>>& y_bus_vec, std::vector<MathSolverProxy<sym>>& solvers) {
+    static inline void link_solvers(std::vector<YBus<sym>>& y_bus_vec, std::vector<MathSolverProxy<sym>>& solvers) {
         assert(y_bus_vec.size() == solvers.size());
         for (Idx idx = 0; idx != std::ssize(y_bus_vec); ++idx) {
             y_bus_vec[idx].add_parameters_changed_callback([solver = std::ref(solvers[idx])](bool changed) {
@@ -72,14 +72,14 @@ class MathState {
         }
     }
 
-    void clear() {
+    inline void clear() {
         math_solvers_sym_.clear();
         math_solvers_asym_.clear();
         y_bus_vec_sym_.clear();
         y_bus_vec_asym_.clear();
     }
 
-    template <symmetry_tag sym> auto& get_solvers(this auto& math_state) {
+    template <symmetry_tag sym> inline auto& get_solvers(this auto& math_state) {
         if constexpr (is_symmetric_v<sym>) {
             return math_state.math_solvers_sym_;
         } else {
@@ -87,7 +87,7 @@ class MathState {
         }
     }
 
-    template <symmetry_tag sym> auto& get_y_bus(this auto& math_state) {
+    template <symmetry_tag sym> inline auto& get_y_bus(this auto& math_state) {
         if constexpr (is_symmetric_v<sym>) {
             return math_state.y_bus_vec_sym_;
         } else {
