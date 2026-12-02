@@ -10,13 +10,9 @@
 #include <power_grid_model/validation/rule_adapters.hpp>
 #include <power_grid_model/validation/rules.hpp>
 
-// TODO(figueroa1395): Remove this dependency on meta_data.hpp
-#include <power_grid_model/auxiliary/meta_data.hpp>
-
 #include <doctest/doctest.h>
 
 #include <array>
-
 #include <string_view>
 #include <vector>
 

@@ -12,7 +12,7 @@
 
 namespace power_grid_model::validation {
 
-inline bool should_validate_component(ConstDataset const& dataset, std::string_view component) {
+inline bool should_validate_component(ConstDataset const& dataset, std::string_view component, bool is_update = false) {
     // TODO(figueroa1395): Make sure this is either asserted or tested correctly
     auto const component_idx = dataset.find_component(component, false);
     if (component_idx < 0) {
@@ -20,9 +20,17 @@ inline bool should_validate_component(ConstDataset const& dataset, std::string_v
     }
 
     auto const& buffer = dataset.get_buffer(component_idx);
-    return dataset.is_row_based(buffer) || std::ranges::any_of(buffer.attributes, [](auto const& attribute_buffer) {
-               return std::string_view{attribute_buffer.meta_attribute->name} == "id";
-           });
+    if (dataset.is_row_based(buffer)) {
+        return true;
+    }
+    // TODO(figueroa1395): This is so update component buffers with optional IDs are not skipped.
+    // To be done properly after handling of IDs is fully implemented.
+    if (is_update && !buffer.attributes.empty()) {
+        return true;
+    }
+    return std::ranges::any_of(buffer.attributes, [](auto const& attribute_buffer) {
+        return std::string_view{attribute_buffer.meta_attribute->name} == "id";
+    });
 }
 
 inline void validate_dataset_type(ConstDataset const& dataset) {
