@@ -69,10 +69,9 @@ TEST_CASE("Validation integration") {
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
-        std::vector<LineInput> const lines{
-            {.id = 10, .from_node = 1, .to_node = 2, .from_status = 2, .to_status = 1, .r1 = 1.0}};
+        std::vector<LinkInput> const links{{.id = 10, .from_node = 1, .to_node = 2, .from_status = 2, .to_status = 1}};
         ConstDataset input_dataset{false, 1, "input", meta_data};
-        input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
+        input_dataset.add_buffer("link", links.size(), links.size(), nullptr, links.data());
 
         auto const report = validate_input_dataset(input_dataset, {});
 
@@ -83,7 +82,7 @@ TEST_CASE("Validation integration") {
         REQUIRE(report.scopes.front().issues.size() == 1);
         auto const from_status = report.scopes.front().issues.front();
         CHECK(from_status.rule == RuleCode::not_boolean);
-        CHECK(from_status.component == "line");
+        CHECK(from_status.component == "link");
         CHECK(from_status.field == "from_status");
         CHECK(from_status.ids == std::vector<ID>{10});
     }
