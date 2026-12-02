@@ -17,28 +17,47 @@
 #include <vector>
 
 namespace {
-struct CountingRule {
+class CountingRule {
+  public:
     static constexpr power_grid_model::validation::RuleCode code{power_grid_model::validation::RuleCode::infinity};
 
-    CountingRule(int& calls_, bool result_) : calls{&calls_}, result{result_} {}
-
-    int* calls;
-    bool result;
+    CountingRule(int& calls, bool result) : calls_{&calls}, result_{result} {}
 
     bool operator()(double /*unused*/) const {
-        ++(*calls);
-        return result;
+        ++(*calls_);
+        return result_;
     }
+
+  private:
+    int* calls_;
+    bool result_;
 };
+
+class RecordingRule {
+  public:
+    static constexpr power_grid_model::validation::RuleCode code{power_grid_model::validation::RuleCode::infinity};
+
+    RecordingRule(std::vector<double>& values, bool result) : values_{&values}, result_{result} {}
+
+    bool operator()(double value) const {
+        values_->push_back(value);
+        return result_;
+    }
+
+  private:
+    std::vector<double>* values_;
+    bool result_;
+};
+
+using namespace power_grid_model;
+using namespace power_grid_model::validation;
+using namespace test;
+using test::make_empty_dataset;
+using test::TestComponent;
+using test::TestInput;
 } // namespace
 
-TEST_CASE("Unary rule adapter behavior") {
-    using namespace power_grid_model;
-    using namespace power_grid_model::validation;
-    using test::make_empty_dataset;
-    using test::TestComponent;
-    using test::TestInput;
-
+TEST_CASE("Unary rule adapter behavior for input data") {
     SUBCASE("maps one field to an issue") {
         auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required);
         CHECK(rule.code == RuleCode::missing_value);
@@ -123,13 +142,215 @@ TEST_CASE("Unary rule adapter behavior") {
     }
 }
 
-TEST_CASE("Unary rule factory behavior") {
-    using namespace power_grid_model;
-    using namespace power_grid_model::validation;
-    using test::make_empty_dataset;
-    using test::TestComponent;
-    using test::TestInput;
+TEST_CASE("Unary rule adapter behavior for update data") {
+    std::array<TestInput, 2> const input_rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
+    std::array<ID, 2> const input_ids{41, 42};
+    std::array<double, 2> const input_values{power_grid_model::nan, 1.0};
+    std::array<TestUpdate, 2> const update_rows{{{.id = 41, .value = 1.0}, {.id = 42, .value = power_grid_model::nan}}};
+    std::array<ID, 2> const update_ids{41, 42};
+    std::array<double, 2> const update_values{1.0, power_grid_model::nan};
 
+    SUBCASE("maps one field to an issue") {
+        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+
+        CHECK(rule.code == RuleCode::missing_value);
+        REQUIRE(rule.fields.size() == 1);
+        CHECK(rule.fields.front() == TestInput::value_name);
+
+        auto const check_formats = [&](bool input_columnar, bool update_columnar) {
+            auto input = make_empty_dataset(false, "input");
+            if (input_columnar) {
+                input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+                input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, input_values.data());
+            } else {
+                input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            }
+            auto update = make_empty_dataset(true, "update");
+            if (update_columnar) {
+                update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
+                update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+                update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_values.data());
+            } else {
+                update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr,
+                                  update_rows.data());
+            }
+            ValidationContext context{.input = input, .update = update};
+            Issues issues;
+
+            rule.apply(TestComponent::name, context, issues, 0);
+
+            REQUIRE(issues.size() == 1);
+            CHECK(issues.front().component == TestComponent::name);
+            CHECK(issues.front().field == TestInput::value_name);
+            CHECK(issues.front().ids == std::vector<ID>{42});
+        };
+
+        SUBCASE("row input and row update") { check_formats(false, false); }
+        SUBCASE("row input and columnar update") { check_formats(false, true); }
+        SUBCASE("columnar input and row update") { check_formats(true, false); }
+        SUBCASE("columnar input and columnar update") { check_formats(true, true); }
+
+        auto const check_missing_update_column = [&](bool input_columnar) {
+            auto input = make_empty_dataset(false, "input");
+            if (input_columnar) {
+                input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+                input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, input_values.data());
+            } else {
+                input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            }
+            auto update = make_empty_dataset(true, "update");
+            update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
+            update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+            ValidationContext context{.input = input, .update = update};
+            Issues issues;
+
+            rule.apply(TestComponent::name, context, issues, 0);
+
+            REQUIRE(issues.size() == 1);
+            CHECK(issues.front().component == TestComponent::name);
+            CHECK(issues.front().field == TestInput::value_name);
+            CHECK(issues.front().ids == std::vector<ID>{41});
+        };
+
+        SUBCASE("missing update column falls back to row input") { check_missing_update_column(false); }
+        SUBCASE("missing update column falls back to columnar input") { check_missing_update_column(true); }
+    }
+
+    SUBCASE("missing updates fall back to input values per scenario") {
+        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+        std::array<Idx, 3> const indptr{0, 1, 2};
+        std::array<TestUpdate, 2> const sparse_update_rows{{{.id = 41, .value = 1.0}, {.id = 42, .value = 2.0}}};
+        std::array<ID, 2> const sparse_update_ids{41, 42};
+        std::array<double, 2> const sparse_update_values{1.0, 2.0};
+
+        auto const check_formats = [&](bool input_columnar, bool update_columnar) {
+            auto input = make_empty_dataset(false, "input");
+            if (input_columnar) {
+                input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+                input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, input_values.data());
+            } else {
+                input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            }
+            auto update = make_empty_dataset(true, "update", 2);
+            if (update_columnar) {
+                update.add_buffer(TestComponent::name, -1, sparse_update_ids.size(), indptr.data(), nullptr);
+                update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, sparse_update_ids.data());
+                update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, sparse_update_values.data());
+            } else {
+                update.add_buffer(TestComponent::name, -1, sparse_update_rows.size(), indptr.data(),
+                                  sparse_update_rows.data());
+            }
+            ValidationContext context{.input = input, .update = update};
+            Issues issues;
+
+            rule.apply(TestComponent::name, context, issues, 0);
+            CHECK(issues.empty());
+            rule.apply(TestComponent::name, context, issues, 1);
+
+            REQUIRE(issues.size() == 1);
+            CHECK(issues.front().ids == std::vector<ID>{41});
+        };
+
+        SUBCASE("row input and row update") { check_formats(false, false); }
+        SUBCASE("row input and columnar update") { check_formats(false, true); }
+        SUBCASE("columnar input and row update") { check_formats(true, false); }
+        SUBCASE("columnar input and columnar update") { check_formats(true, true); }
+    }
+
+    SUBCASE("evaluates a missing attribute default once if there is a scenario in which it is missing") {
+        std::array<Idx, 3> const indptr{0, 1, 2};
+        std::array<ID, 2> const update_ids{41, 42};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+        input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+        auto update = make_empty_dataset(true, "update", 2);
+        update.add_buffer(TestComponent::name, -1, update_ids.size(), indptr.data(), nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+        ValidationContext context{.input = input, .update = update};
+        std::vector<double> evaluated_values;
+        auto const rule =
+            make_unary_rule<&TestInput::value>(TestInput::value_name, RecordingRule{evaluated_values, true});
+        Issues issues;
+
+        rule.apply(TestComponent::name, context, issues, 0);
+        rule.apply(TestComponent::name, context, issues, 1);
+
+        REQUIRE(issues.size() == 2);
+        CHECK(issues[0].ids == std::vector<ID>{41, 42});
+        CHECK(issues[1].ids == std::vector<ID>{41, 42});
+        REQUIRE(evaluated_values.size() == 1);
+        CHECK(is_nan(evaluated_values.front()));
+    }
+
+    SUBCASE("handles non-provided IDs equivalently to providing all IDs from the input data") {
+        auto const apply_rule = [&](bool input_columnar, bool provide_ids) {
+            auto input = make_empty_dataset(false, "input");
+            if (input_columnar) {
+                input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+                input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+                input.add_attribute_buffer(TestComponent::name, TestInput::value_name, input_values.data());
+            } else {
+                input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            }
+            auto update = make_empty_dataset(true, "update");
+            update.add_buffer(TestComponent::name, update_values.size(), update_values.size(), nullptr, nullptr);
+            if (provide_ids) {
+                update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+            }
+            update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_values.data());
+            ValidationContext context{.input = input, .update = update};
+            Issues issues;
+            auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, rules::is_required);
+
+            rule.apply(TestComponent::name, context, issues, 0);
+
+            return issues;
+        };
+
+        for (bool const input_columnar : {false, true}) {
+            auto without_ids = apply_rule(input_columnar, false);
+            auto with_ids = apply_rule(input_columnar, true);
+
+            REQUIRE(without_ids.size() == 1);
+            CHECK(without_ids.front().ids == std::vector<ID>{42});
+            REQUIRE(with_ids.size() == 1);
+            CHECK(with_ids.front().component == without_ids.front().component);
+            CHECK(with_ids.front().field == without_ids.front().field);
+            CHECK(with_ids.front().rule == without_ids.front().rule);
+            CHECK(with_ids.front().ids == without_ids.front().ids);
+        }
+    }
+
+    SUBCASE("non-updated component IDs are checked once for their input") {
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        std::array<Idx, 4> const indptr{0, 1, 1, 2};
+        std::array<ID, 2> const repeated_update_ids{41, 41};
+        std::array<double, 2> const repeated_update_values{1.0, 2.0};
+        auto update = make_empty_dataset(true, "update", 3);
+        update.add_buffer(TestComponent::name, -1, repeated_update_ids.size(), indptr.data(), nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, repeated_update_ids.data());
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, repeated_update_values.data());
+        ValidationContext context{.input = input, .update = update};
+        int calls{};
+        auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, CountingRule{calls, true});
+        Issues issues;
+
+        rule.apply(TestComponent::name, context, issues, 0);
+        rule.apply(TestComponent::name, context, issues, 1);
+        rule.apply(TestComponent::name, context, issues, 2);
+
+        CHECK(calls == 3);
+        REQUIRE(issues.size() == 2);
+        CHECK(issues[0].ids == std::vector<ID>{41, 42});
+        CHECK(issues[1].ids == std::vector<ID>{41});
+    }
+}
+
+TEST_CASE("Unary rule factory behavior") {
     bool is_callable_invoked{false};
     int called_on_component_counter{};
     auto const collect_failing_ids = [&is_callable_invoked](ValidationContext const& /*context*/, Issues& issues,
@@ -207,10 +428,6 @@ TEST_CASE("Unary rule factory behavior") {
 }
 
 TEST_CASE("Test check_input_ids") {
-    using namespace power_grid_model;
-    using namespace power_grid_model::validation;
-    using namespace test;
-
     auto dataset = make_empty_dataset(false, "input");
     Issues issues;
 
