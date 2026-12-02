@@ -19,6 +19,7 @@
 #include <cassert>
 #include <cstddef>
 #include <functional>
+#include <iterator>
 #include <ranges>
 #include <set>
 #include <string_view>
@@ -67,36 +68,63 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
 
 } // namespace detail
 
-// TODO(figueroa1395): Remove source from the signature, it's not needed anymore
-template <auto InputAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
-                                      ValidationDatasetType source = ValidationDatasetType::input) {
+template <auto InputAttribute> inline RuleDefinition make_required_rule(std::string_view attribute_name) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
     using InputComponentType = typename InputTrait::struct_type;
     using InputAttributeType = typename InputTrait::value_type;
+
+    auto const apply_to_component = [attribute_name](ValidationContext const& /*context*/, Issues& issues,
+                                                     auto const& component_span, std::string_view component_name) {
+        auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
+        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
+        assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
+        if (attribute_span.size() == 0) {
+            add_issue(issues, rules::Required::code, component_name, attribute_name, ids);
+            return;
+        }
+        std::vector<ID> invalid_ids;
+        for (auto const& [attribute, id] : std::views::zip(attribute_span, ids)) {
+            if (is_nan(attribute)) {
+                invalid_ids.push_back(id);
+            }
+        }
+        add_issue(issues, rules::Required::code, component_name, attribute_name, std::move(invalid_ids));
+    };
+
+    return detail::unary_rule_factory<InputComponentType, decltype(rules::is_required)>(
+        attribute_name, ValidationDatasetType::input, apply_to_component);
+}
+
+template <auto InputAttribute, class RuleType>
+inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule) {
+    using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
+    using InputComponentType = typename InputTrait::struct_type;
 
     auto const apply_to_component = [attribute_name, rule](ValidationContext const& /*context*/, Issues& issues,
                                                            auto const& component_span,
                                                            std::string_view component_name) {
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
-        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
-        if (attribute_span.size() == 0 && ids.size() > 0) {
-            if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
-                std::vector<ID> invalid_ids(ids.begin(), ids.end());
-                add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
-            }
+        if (attribute_span.size() == 0) {
             return;
         }
-        rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
+        assert(attribute_span.size() == ids.size());
+        std::vector<ID> invalid_ids;
+        for (auto const& [attribute, id] : std::views::zip(attribute_span, ids)) {
+            if (std::invoke(rule, attribute)) {
+                invalid_ids.push_back(id);
+            }
+        }
+        add_issue(issues, rule.code, component_name, attribute_name, std::move(invalid_ids));
     };
 
-    return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, source, apply_to_component);
+    return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, ValidationDatasetType::input,
+                                                                    apply_to_component);
 }
 
-template <auto InputAttribute, auto UpdateAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
-                                      ValidationDatasetType source = ValidationDatasetType::input_with_update) {
+template <auto UpdateAttribute, class RuleType>
+inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule,
+                                             ValidationDatasetType source = ValidationDatasetType::input_with_update) {
     using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
     using UpdateComponentType = typename UpdateTrait::struct_type;
 
@@ -111,16 +139,25 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
             assert(!ids.empty()); // empty components are skipped and optional IDs fallback to input IDs
             assert(std::ranges::all_of(ids, [&id_map](ID const id) { return id_map.contains(id); }));
             assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
-            // defer to input sweep if attribute is not present in the update
+
+            auto& input_sweep_indices = context.component_to_attribute_to_idx_map[component_name][attribute_name];
+            // Columnar update data not provided. Defer all its ids to input sweep.
             if (attribute_span.size() == 0 && ids.size() > 0) {
+                // "flag" for input sweep
                 for (auto const id : ids) {
-                    // "flag" for input sweep
-                    context.component_to_attribute_to_idx_map[component_name][attribute_name].insert(
-                        id_map[id].element_idx);
+                    input_sweep_indices.insert(id_map[id].element_idx);
                 }
                 return;
             }
-            rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+            std::vector<ID> invalid_ids;
+            for (auto const [attribute, id] : std::views::zip(attribute_span, ids)) {
+                if (is_nan(attribute)) {
+                    input_sweep_indices.insert(id_map[id].element_idx);
+                } else if (std::invoke(rule, attribute)) {
+                    invalid_ids.push_back(id);
+                }
+            }
+            add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
         };
 
         if (auto const update_ids = detail::get_ids_span<UpdateComponentType>(component_span); !update_ids.empty()) {
