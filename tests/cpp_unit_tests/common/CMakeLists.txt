@@ -9,6 +9,7 @@ add_executable(
     "test_exceptions.cpp"
     "test_component_list.cpp"
     "test_grouped_index_vector.cpp"
+    "test_matrix_utils.cpp"
     "test_counting_iterator.cpp"
     "test_statistics.cpp"
     "test_three_phase_tensor.cpp"
