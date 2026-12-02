@@ -84,7 +84,7 @@ struct Finite {
     template <class Value> constexpr bool operator()(Value const& value) const {
         static_assert(std::floating_point<std::remove_cvref_t<Value>> ||
                           std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>,
-                      "We are providing the wrong data type. This is a bug in PGM.");
+                      "We are providing the wrong data type.");
         return is_inf(value);
     }
 };
@@ -99,7 +99,7 @@ struct GreaterThanZero {
         } else if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
             return (value <= Value{0}).any();
         } else {
-            static_assert(false, "We are providing the wrong data type. This is a bug in PGM.");
+            static_assert(false, "We are providing the wrong data type.");
         }
     }
 };
@@ -154,7 +154,7 @@ struct Enum {
 
     template <class Value> constexpr bool operator()(Value const& value) const {
         static_assert(std::is_same_v<Value, EnumType> || std::is_same_v<Value, std::underlying_type_t<EnumType>>,
-                      "We are providing the wrong data type. This is a bug in PGM.");
+                      "We are providing the wrong data type.");
         using enum_utils::is_valid;
         return !is_valid(static_cast<EnumType>(value));
     }
