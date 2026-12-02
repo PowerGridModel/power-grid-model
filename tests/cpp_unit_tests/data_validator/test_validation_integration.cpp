@@ -81,10 +81,11 @@ TEST_CASE("Validation integration") {
         REQUIRE(report.scopes.size() == 1);
         CHECK(report.scopes.front().scenario == na_Idx);
         REQUIRE(report.scopes.front().issues.size() == 1);
-        CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
-        CHECK(report.scopes.front().issues.front().component == "line");
-        CHECK(report.scopes.front().issues.front().field == "from_status");
-        CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
+        auto const from_status = report.scopes.front().issues.front();
+        CHECK(from_status.rule == RuleCode::not_boolean);
+        CHECK(from_status.component == "line");
+        CHECK(from_status.field == "from_status");
+        CHECK(from_status.ids == std::vector<ID>{10});
     }
 }
 

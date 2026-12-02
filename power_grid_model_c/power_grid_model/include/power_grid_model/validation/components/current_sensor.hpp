@@ -25,7 +25,7 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
             {make_unary_rule<&CurrentSensorInput<sym>::measured_object>("measured_object", rules::is_required),
              make_unary_rule<&CurrentSensorInput<sym>::measured_terminal_type>("measured_terminal_type",
                                                                                rules::is_enum<MeasuredTerminalType>),
-             make_unary_rule<&CurrentSensorInput<sym>::angle_measurement_type>("measured_terminal_type",
+             make_unary_rule<&CurrentSensorInput<sym>::angle_measurement_type>("angle_measurement_type",
                                                                                rules::is_enum<AngleMeasurementType>),
              make_unary_rule<&CurrentSensorInput<sym>::i_sigma>("i_sigma", rules::is_required, only_state_estimation),
              make_unary_rule<&CurrentSensorInput<sym>::i_sigma>("i_sigma", rules::is_greater_than_zero),

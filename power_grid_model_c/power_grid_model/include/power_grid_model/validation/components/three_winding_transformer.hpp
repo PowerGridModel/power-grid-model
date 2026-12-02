@@ -14,7 +14,7 @@ namespace power_grid_model::validation::components {
 
 inline ComponentRules const& three_winding_transformer_rule_table() {
     static ComponentRules const component_rules{
-        .component = "transformer",
+        .component = "three_winding_transformer",
         .input_rules =
             {make_unary_rule<&ThreeWindingTransformerInput::node_1>("node_1", rules::is_required),
              make_unary_rule<&ThreeWindingTransformerInput::node_2>("node_2", rules::is_required),
