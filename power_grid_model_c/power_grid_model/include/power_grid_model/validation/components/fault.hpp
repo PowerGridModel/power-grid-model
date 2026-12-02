@@ -5,12 +5,11 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../common/enum.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
-#include "power_grid_model/auxiliary/input.hpp"
-#include "power_grid_model/common/enum.hpp"
 
 namespace power_grid_model::validation::components {
 
