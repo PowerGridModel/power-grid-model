@@ -14,6 +14,7 @@
 #include "../auxiliary/meta_data.hpp"
 #include "../common/common.hpp"
 #include "../common/counting_iterator.hpp"
+#include "../common/typing.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -42,7 +43,7 @@ template <class InputOrUpdateComponentType> inline auto get_ids_span(auto const 
     // TODO(figueroa1395): Handle validation of the absent IDs correctly
     // For now a buffer without IDs will result in an empty span
     if (!ids.empty()) {
-        assert(ids.size() == static_cast<std::size_t>(component_span.size()));
+        assert(ids.size() == narrow_cast<std::size_t>(component_span.size()));
     }
     return ids;
 }
@@ -79,8 +80,8 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
                                                            std::string_view component_name) {
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
-        if (attribute_span.size() == 0 && ids.size() > 0) {
+        assert(attribute_span.empty() || attribute_span.size() == ids.size());
+        if (attribute_span.empty() && ids.size() > 0) {
             if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
                 std::vector<ID> invalid_ids(ids.begin(), ids.end());
                 add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
@@ -128,9 +129,9 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
             std::unordered_set<Idx> always_updated_indices;
             if (should_track_updates) {
                 // the always updated indices can only decrease in size across scenarios
-                always_updated_indices.reserve(tracker.initialized ? std::min(narrow_cast<Idx>(ids.size()),
-                                                                              narrow_cast<Idx>(tracker.indices.size()))
-                                                                   : ids.size());
+                auto const ids_size = narrow_cast<std::size_t>(ids.size());
+                always_updated_indices.reserve(tracker.initialized ? std::min(ids_size, tracker.indices.size())
+                                                                   : ids_size);
             }
 
             std::vector<ID> invalid_ids;
@@ -178,7 +179,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     auto const& dataset = context.get_input();
     Idx const total_elements = detail::get_total_input_elements(dataset);
     auto& id_to_component_element_map = context.id_to_component_element_map;
-    id_to_component_element_map.reserve(total_elements);
+    id_to_component_element_map.reserve(narrow_cast<std::size_t>(total_elements));
     ComponentTypeToBadIDsMap component_type_to_bad_ids_map;
 
     auto const component_names =
@@ -191,7 +192,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     for (std::string_view const component_name : component_names) {
         // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
-        for (auto const [idx, id] : std::views::zip(IdxRange{std::ssize(ids)}, ids)) {
+        for (auto const [idx, id] : enumerate(ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
                 id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
             if (std::invoke(RuleType{}, inserted)) {
