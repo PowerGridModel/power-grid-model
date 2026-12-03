@@ -679,7 +679,7 @@ The impedance is specified by convention as short circuit power.
 
 For an ideal source, set `sk` to `inf`.
 It is [implementation-defined](../advanced_documentation/terminology.md#implementation-defined) how this is handled internally.
-At the moment, the ideal source is represented by a sufficiently, unrealistically large finite short circuit power (`sk = 1e51 VA`) to avoid numerical issues.
+At the moment, the ideal source is represented by a sufficiently large finite short circuit power (`sk = 1e50 VA`) to avoid numerical issues.
 The behavior is [undefined](../advanced_documentation/terminology.md#undefined-behavior-subclass) if a grid has multiple ideal or unrealistic sources in the same grid, and instead, realistic values of `sk` need to be provided in such cases.
 Because of the relevance of `sk` for all orders of magnitude, ideal sources are not supported for short circuit calculations.
 
