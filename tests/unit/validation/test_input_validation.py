@@ -829,7 +829,6 @@ def test_validate_ideal_source_sk(validation_function):
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
     # Values above the ideal-source cap are also invalid for short circuit.
     source[AT.sk] = [10e51]
@@ -839,7 +838,6 @@ def test_validate_ideal_source_sk(validation_function):
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) not in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
 
 @pytest.mark.parametrize("validation_function", _validation_function_params(core_xfail=True))

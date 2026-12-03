@@ -207,7 +207,7 @@ TEST_CASE("Validation rules") {
         CHECK(issues.front().ids == std::vector<ID>{12, 13, 14});
     }
 
-    SUBCASE("enum reports values other than values allowed by is_valid, including missing status") {
+    SUBCASE("enum reports values other than values allowed by is_valid, but not missing status") {
         using enum TestEnum;
 
         constexpr auto values = std::array{
@@ -216,7 +216,7 @@ TEST_CASE("Validation rules") {
             std::to_underlying(baz),
             IntS{2},      // invalid
             IntS{-1},     // invalid
-            IntS{na_IntS} // invalid
+            IntS{na_IntS} // valid
         };
         constexpr auto ids = std::array{ID{10}, ID{11}, ID{12}, ID{13}, ID{14}, ID{15}};
         static_assert(values.size() == ids.size());
@@ -226,11 +226,10 @@ TEST_CASE("Validation rules") {
 
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().rule == RuleCode::not_valid_enum);
-        CHECK(issues.front().ids == std::vector<ID>{13, 14, 15});
+        CHECK(issues.front().ids == std::vector<ID>{13, 14});
     }
 
-    SUBCASE("enum reports values other than values allowed by is_valid, excluding missing status if the enum has "
-            "na_IntS support") {
+    SUBCASE("enum reports values other than values allowed by is_valid; na_IntS as valid enum value is supported") {
         using enum TestEnumWithNan;
 
         constexpr auto values = std::array{std::to_underlying(foo),

@@ -120,22 +120,21 @@ struct GreaterThanOrEqualToZero {
 inline constexpr GreaterThanOrEqualToZero is_greater_than_or_equal_to_zero;
 
 template <std::integral auto lower_bound, std::integral auto upper_bound>
-    requires(std::same_as<decltype(lower_bound), decltype(upper_bound)> && (lower_bound < upper_bound))
+    requires(std::common_with<decltype(lower_bound), decltype(upper_bound)> && std::cmp_less(lower_bound, upper_bound))
 struct InInclusiveRange {
     static constexpr RuleCode code{RuleCode::not_in_inclusive_range};
 
     template <class Value> constexpr bool operator()(Value const& value) const {
         using LowerBoundType = decltype(lower_bound);
-        if constexpr ((std::integral<Value> && std::integral<LowerBoundType>) ||
-                      (std::floating_point<Value> && std::floating_point<LowerBoundType>)) {
+        if constexpr (std::integral<Value> && std::integral<LowerBoundType>) {
             return std::cmp_less(value, lower_bound) || std::cmp_greater(value, upper_bound);
         } else {
             static_assert(false, "Value and bounds type conversion is not safe");
         }
     }
 };
-template <std::integral auto lower_bound, std::integral auto upper_bound>
-    requires(std::same_as<decltype(lower_bound), decltype(upper_bound)> && (lower_bound < upper_bound))
+template <auto lower_bound, auto upper_bound>
+    requires std::default_initializable<InInclusiveRange<lower_bound, upper_bound>>
 inline constexpr InInclusiveRange<lower_bound, upper_bound> is_in_inclusive_range;
 
 struct Boolean {
@@ -156,7 +155,7 @@ struct Enum {
         static_assert(std::is_same_v<Value, EnumType> || std::is_same_v<Value, std::underlying_type_t<EnumType>>,
                       "We are providing the wrong data type.");
         using enum_utils::is_valid;
-        return !is_valid(static_cast<EnumType>(value));
+        return !(is_valid(static_cast<EnumType>(value)) || is_nan(value));
     }
 };
 template <typename EnumType>
