@@ -27,6 +27,10 @@ struct ComponentElement {
 // keeps track of the indices that are always updated across all scenarios for a component attribute
 struct UpdateTracker {
     bool initialized{false};
+    Idx last_scenario{na_Idx};
+    // TODO(figueroa1395): consider optimizing by replacing by a sparse vector representation (similar to idx_ptr in the
+    // core) currently it's very efficient for sparse updates, but not great for dense updates this is to be done after
+    // logic and tests are set
     std::unordered_set<Idx> indices{};
 
     // if initialized and indices are empty, no indices are updated across all scenarios

@@ -48,23 +48,23 @@ template <class InputOrUpdateComponentType> inline auto get_ids_span(auto const 
     return ids;
 }
 
-template <class InputOrUpdateComponentType, class RuleType, class... Args>
+template <class InputOrUpdateComponentType, class RuleType>
 inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationDatasetType source,
-                                         functor_c auto callable, Args&&... extra_args) {
-    return {
-        .code = RuleType::code,
-        .fields = {attribute},
-        .apply = [source, callable, ... extra_args = std::forward<Args>(extra_args)](
-                     std::string_view component_name, ValidationContext& context, Issues& issues, Idx scenario_idx) {
-            auto const& dataset = source == ValidationDatasetType::input ? context.get_input() : context.get_update();
+                                         functor_c auto callable) {
+    return {.code = RuleType::code,
+            .fields = {attribute},
+            .apply = [source, callable](std::string_view component_name, ValidationContext& context, Issues& issues,
+                                        Idx scenario_idx) {
+                auto const& dataset =
+                    source == ValidationDatasetType::input ? context.get_input() : context.get_update();
 
-            dataset.template for_each_component<InputOrUpdateComponentType>(
-                component_name,
-                [&context, &issues, callable, component_name, &extra_args...](auto const& component_span) {
-                    std::invoke(callable, context, issues, component_span, component_name, extra_args...);
-                },
-                source == ValidationDatasetType::input ? ConstDataset::invalid_index : scenario_idx);
-        }};
+                dataset.template for_each_component<InputOrUpdateComponentType>(
+                    component_name,
+                    [&context, &issues, callable, component_name, scenario_idx](auto const& component_span) {
+                        std::invoke(callable, context, issues, component_span, component_name, scenario_idx);
+                    },
+                    source == ValidationDatasetType::input ? ConstDataset::invalid_index : scenario_idx);
+            }};
 }
 
 } // namespace detail
@@ -76,8 +76,8 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
     using InputAttributeType = InputTrait::value_type;
 
     auto const apply_to_component = [attribute_name, rule](ValidationContext const& /*context*/, Issues& issues,
-                                                           auto const& component_span,
-                                                           std::string_view component_name) {
+                                                           auto const& component_span, std::string_view component_name,
+                                                           Idx /*scenario_idx*/) {
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
         assert(attribute_span.empty() || attribute_span.size() == ids.size());
@@ -101,31 +101,39 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
     using UpdateComponentType = UpdateTrait::struct_type;
 
     auto const apply_to_component = [attribute_name, rule](ValidationContext& context, Issues& issues,
-                                                           auto const& component_span,
-                                                           std::string_view component_name) {
+                                                           auto const& component_span, std::string_view component_name,
+                                                           Idx current_scenario) {
+        assert(current_scenario != na_Idx);
         auto& tracker = context.component_to_attribute_to_idx_map[component_name][attribute_name];
+        // track the last scenario in which this attribute was seen
+        // this is so UpdateTracker is only updated once per scenario, per set of rules related to the same attribute
+        // if last_scenario == current_scenario, UpdateTracker was already checked by a previous rule
+        bool const should_track_updates = !tracker.is_depleted() && tracker.last_scenario != current_scenario;
 
-        // TODO(figueroa1395): Handle empty component span appropriately when handling IDs
+        // TODO(figueroa1395): handle empty component span appropriately when handling IDs
         if (component_span.empty()) {
-            tracker.mark_empty();
+            if (should_track_updates) {
+                tracker.mark_empty();
+            }
             return;
         }
 
         auto const attribute_span = meta_data::get_attribute_span(component_span, UpdateAttribute, attribute_name);
         // columnar update data not provided. All attribute indices to be checked at the final input sweep
         if (attribute_span.empty()) {
-            tracker.mark_empty();
+            if (should_track_updates) {
+                tracker.mark_empty();
+            }
             return;
         }
 
         auto const& id_map = context.id_to_component_element_map;
-        auto const apply_to_ids = [&issues, &id_map, &tracker, &attribute_span, component_name, attribute_name,
-                                   &rule](auto const& ids) {
+        auto const apply_to_ids = [&issues, &id_map, &tracker, &attribute_span, component_name, attribute_name, &rule,
+                                   should_track_updates, current_scenario](auto const& ids) {
             assert(!ids.empty()); // empty components are skipped and optional IDs fallback to input IDs
             assert(std::ranges::all_of(ids, [&id_map](ID const id) { return id_map.contains(id); }));
             assert(attribute_span.empty() || attribute_span.size() == ids.size());
 
-            bool const should_track_updates = !tracker.is_depleted();
             std::unordered_set<Idx> always_updated_indices;
             if (should_track_updates) {
                 // the always updated indices can only decrease in size across scenarios
@@ -155,6 +163,7 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
                 // the intersection of the updated indices in the current scenario replaces the previous set
                 tracker.indices = std::move(always_updated_indices);
                 tracker.initialized = true;
+                tracker.last_scenario = current_scenario;
             }
 
             add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));

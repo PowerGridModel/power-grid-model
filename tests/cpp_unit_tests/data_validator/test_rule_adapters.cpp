@@ -132,22 +132,22 @@ TEST_CASE("Unary rule factory behavior") {
 
     bool is_callable_invoked{false};
     int called_on_component_counter{};
-    auto const collect_failing_ids = [&is_callable_invoked](ValidationContext const& /*context*/, Issues& issues,
-                                                            auto const& component_span, std::string_view component_name,
-                                                            CountingRule const& rule) {
-        is_callable_invoked = true;
-        std::vector<ID> failing_ids;
-        for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
-            if (rule(0.0)) { // dummy counting call
-                failing_ids.push_back(id);
-            }
-        }
-        add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
-    };
-    auto const make_rule = [&called_on_component_counter, &collect_failing_ids](bool result) {
+    auto const make_rule = [&is_callable_invoked, &called_on_component_counter](bool result) {
+        auto const collect_failing_ids =
+            [&is_callable_invoked, rule = CountingRule{called_on_component_counter, result}](
+                ValidationContext const& /*context*/, Issues& issues, auto const& component_span,
+                std::string_view component_name, Idx /*scenario_idx*/) {
+                is_callable_invoked = true;
+                std::vector<ID> failing_ids;
+                for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
+                    if (rule(0.0)) { // dummy counting call
+                        failing_ids.push_back(id);
+                    }
+                }
+                add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
+            };
         return validation::detail::unary_rule_factory<TestInput, CountingRule>(
-            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids,
-            CountingRule{called_on_component_counter, result});
+            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids);
     };
     Issues issues;
     bool const is_rule_not_satisfied = true;
