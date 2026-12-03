@@ -203,7 +203,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : enumerate(ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
-                id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
+                id, detail::ComponentElement{.component_type = component_name, .element_idx = narrow_cast<Idx>(idx)});
             if (std::invoke(RuleType{}, inserted)) {
                 component_type_to_bad_ids_map[it->second.component_type].insert(id);
                 component_type_to_bad_ids_map[component_name].insert(id);
