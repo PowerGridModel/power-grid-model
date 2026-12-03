@@ -7,6 +7,8 @@
 #include "issues.hpp"
 #include "rules.hpp"
 
+#include "../common/common.hpp"
+
 #include <functional>
 #include <string_view>
 #include <vector>
@@ -18,7 +20,7 @@ struct ValidationContext;
 struct RuleDefinition {
     RuleCode code;
     std::vector<std::string_view> fields;
-    std::function<void(std::string_view component, ValidationContext const&, Issues&)> apply;
+    std::function<void(std::string_view component, ValidationContext&, Issues&, Idx)> apply;
 };
 
 struct ComponentRules {

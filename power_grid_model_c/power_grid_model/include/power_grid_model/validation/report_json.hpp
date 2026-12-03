@@ -10,7 +10,6 @@
 #include "../common/exception.hpp"
 
 #include <nlohmann/json.hpp>
-
 #include <string>
 #include <string_view>
 #include <utility>

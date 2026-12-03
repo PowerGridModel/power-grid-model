@@ -13,7 +13,6 @@
 #include <doctest/doctest.h>
 
 #include <array>
-
 #include <string_view>
 #include <vector>
 
@@ -50,10 +49,10 @@ TEST_CASE("Unary rule adapter behavior") {
             std::array<TestInput, 2> const rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-            ValidationContext const context{.input = dataset};
+            ValidationContext context{.input = dataset};
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().component == TestComponent::name);
@@ -68,10 +67,10 @@ TEST_CASE("Unary rule adapter behavior") {
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
             dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
             dataset.add_attribute_buffer(TestComponent::name, TestInput::value_name, values.data());
-            ValidationContext const context{.input = dataset};
+            ValidationContext context{.input = dataset};
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
@@ -82,10 +81,10 @@ TEST_CASE("Unary rule adapter behavior") {
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
             dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-            ValidationContext const context{.input = dataset};
+            ValidationContext context{.input = dataset};
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
@@ -97,14 +96,14 @@ TEST_CASE("Unary rule adapter behavior") {
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext const context{.input = dataset};
+        ValidationContext context{.input = dataset};
 
         SUBCASE("default passes") {
             int calls{};
             auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, CountingRule{calls, false});
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             CHECK(issues.empty());
             CHECK(calls == 1);
@@ -115,7 +114,7 @@ TEST_CASE("Unary rule adapter behavior") {
             auto const rule = make_unary_rule<&TestInput::value>(TestInput::value_name, CountingRule{calls, true});
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41, 42});
@@ -124,7 +123,7 @@ TEST_CASE("Unary rule adapter behavior") {
     }
 }
 
-TEST_CASE("Unary rule factory forwards each component span to the callable") {
+TEST_CASE("Unary rule factory behavior") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using test::make_empty_dataset;
@@ -133,22 +132,22 @@ TEST_CASE("Unary rule factory forwards each component span to the callable") {
 
     bool is_callable_invoked{false};
     int called_on_component_counter{};
-    auto const collect_failing_ids = [&is_callable_invoked](ValidationContext const& /*context*/, Issues& issues,
-                                                            auto const& component_span, std::string_view component_name,
-                                                            CountingRule const& rule) {
-        is_callable_invoked = true;
-        std::vector<ID> failing_ids;
-        for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
-            if (rule(0.0)) { // dummy counting call
-                failing_ids.push_back(id);
-            }
-        }
-        add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
-    };
-    auto const make_rule = [&called_on_component_counter, &collect_failing_ids](bool result) {
+    auto const make_rule = [&is_callable_invoked, &called_on_component_counter](bool result) {
+        auto const collect_failing_ids =
+            [&is_callable_invoked, rule = CountingRule{called_on_component_counter, result}](
+                ValidationContext const& /*context*/, Issues& issues, auto const& component_span,
+                std::string_view component_name, Idx /*scenario_idx*/) {
+                is_callable_invoked = true;
+                std::vector<ID> failing_ids;
+                for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
+                    if (rule(0.0)) { // dummy counting call
+                        failing_ids.push_back(id);
+                    }
+                }
+                add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
+            };
         return validation::detail::unary_rule_factory<TestInput, CountingRule>(
-            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids,
-            CountingRule{called_on_component_counter, result});
+            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids);
     };
     Issues issues;
     bool const is_rule_not_satisfied = true;
@@ -168,9 +167,9 @@ TEST_CASE("Unary rule factory forwards each component span to the callable") {
         auto const size = rows.size();
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, size, size, nullptr, rows.data());
-        ValidationContext const context{.input = dataset};
+        ValidationContext context{.input = dataset};
 
-        make_rule(is_rule_not_satisfied).apply(TestComponent::name, context, issues);
+        make_rule(is_rule_not_satisfied).apply(TestComponent::name, context, issues, na_Idx);
 
         CHECK(is_callable_invoked);
         CHECK(called_on_component_counter == size);
@@ -186,9 +185,9 @@ TEST_CASE("Unary rule factory forwards each component span to the callable") {
         auto const size = ids.size();
         dataset.add_buffer(TestComponent::name, size, size, nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext const context{.input = dataset};
+        ValidationContext context{.input = dataset};
 
-        make_rule(!is_rule_not_satisfied).apply(TestComponent::name, context, issues);
+        make_rule(!is_rule_not_satisfied).apply(TestComponent::name, context, issues, na_Idx);
 
         CHECK(is_callable_invoked);
         CHECK(called_on_component_counter == size);
@@ -197,9 +196,9 @@ TEST_CASE("Unary rule factory forwards each component span to the callable") {
 
     SUBCASE("empty dataset") {
         auto const dataset = make_empty_dataset(false, "input");
-        ValidationContext const context{.input = dataset};
+        ValidationContext context{.input = dataset};
 
-        make_rule(true).apply(TestComponent::name, context, issues);
+        make_rule(true).apply(TestComponent::name, context, issues, na_Idx);
 
         CHECK(is_callable_invoked);
         CHECK(called_on_component_counter == 0);

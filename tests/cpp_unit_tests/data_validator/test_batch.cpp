@@ -25,20 +25,22 @@ TEST_CASE("Batch validation orchestration") {
     using namespace power_grid_model::validation::detail;
     using namespace test;
 
-    SUBCASE("run only batch rules and emit one base scope") {
+    SUBCASE("run only batch rules and emit scenario scope") {
         std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        std::array<TestUpdate, 1> const update_rows{{{.id = 3, .value = 2.0}}};
         auto input = make_empty_dataset(false, "input");
         input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-        auto const update = make_empty_dataset(true, "update");
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
         std::vector<int> calls;
         RuleDefinition input_rule{
             .code = RuleCode::missing_value,
             .fields = {"value"},
-            .apply = [&calls](std::string_view, ValidationContext const&, Issues&) { calls.push_back(1); }};
+            .apply = [&calls](std::string_view, ValidationContext const&, Issues&, Idx) { calls.push_back(1); }};
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
             .fields = {"status"},
-            .apply = [&calls](std::string_view component_name, ValidationContext const& context, Issues& issues) {
+            .apply = [&calls](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
                 calls.push_back(2);
                 CHECK(context.options.calculation_type == CalculationType::state_estimation);
                 CHECK(context.options.calculation_symmetry == CalculationSymmetry::asymmetric);
@@ -54,8 +56,9 @@ TEST_CASE("Batch validation orchestration") {
 
         CHECK(calls == std::vector<int>{2});
         CHECK(report.is_batch);
+        CHECK_FALSE(report.valid());
         REQUIRE(report.scopes.size() == 1);
-        CHECK(report.scopes.front().scenario == na_Idx);
+        CHECK(report.scopes.front().scenario == 0);
         REQUIRE(report.scopes.front().issues.size() == 1);
         CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
         CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{3});
@@ -84,9 +87,10 @@ TEST_CASE("Batch validation orchestration") {
         auto const input = make_empty_dataset(false, "input");
         auto const update = make_empty_dataset(false, "update");
         bool called = false;
-        RuleDefinition rule{.code = RuleCode::not_boolean,
-                            .fields = {"status"},
-                            .apply = [&called](std::string_view, ValidationContext const&, Issues&) { called = true; }};
+        RuleDefinition rule{
+            .code = RuleCode::not_boolean,
+            .fields = {"status"},
+            .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
         ValidationRegistry const registry{{.component = "test", .input_rules = {}, .batch_rules = {rule}}};
 
         CHECK_THROWS_AS(validate_batch_with_registry(input, update, {}, registry), InvalidArguments);
