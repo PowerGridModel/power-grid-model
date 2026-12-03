@@ -23,6 +23,7 @@
 #include <set>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -70,8 +71,8 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
 template <auto InputAttribute, class RuleType>
 inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
-    using InputComponentType = typename InputTrait::struct_type;
-    using InputAttributeType = typename InputTrait::value_type;
+    using InputComponentType = InputTrait::struct_type;
+    using InputAttributeType = InputTrait::value_type;
 
     auto const apply_to_component = [attribute_name, rule](ValidationContext const& /*context*/, Issues& issues,
                                                            auto const& component_span,
@@ -96,44 +97,65 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
 template <auto UpdateAttribute, class RuleType>
 inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule) {
     using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
-    using UpdateComponentType = typename UpdateTrait::struct_type;
+    using UpdateComponentType = UpdateTrait::struct_type;
 
     auto const apply_to_component = [attribute_name, rule](ValidationContext& context, Issues& issues,
                                                            auto const& component_span,
                                                            std::string_view component_name) {
+        auto& tracker = context.component_to_attribute_to_idx_map[component_name][attribute_name];
+
         // TODO(figueroa1395): Handle empty component span appropriately when handling IDs
         if (component_span.empty()) {
+            tracker.mark_empty();
             return;
         }
 
         auto const attribute_span = meta_data::get_attribute_span(component_span, UpdateAttribute, attribute_name);
-        auto& id_map = context.id_to_component_element_map;
+        // columnar update data not provided. All attribute indices to be checked at the final input sweep
+        if (attribute_span.empty()) {
+            tracker.mark_empty();
+            return;
+        }
 
-        auto const apply_to_ids = [&context, &issues, &id_map, &attribute_span, component_name, attribute_name,
+        auto const& id_map = context.id_to_component_element_map;
+        auto const apply_to_ids = [&issues, &id_map, &tracker, &attribute_span, component_name, attribute_name,
                                    &rule](auto const& ids) {
             assert(!ids.empty()); // empty components are skipped and optional IDs fallback to input IDs
             assert(std::ranges::all_of(ids, [&id_map](ID const id) { return id_map.contains(id); }));
-            assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
+            assert(attribute_span.empty() || attribute_span.size() == ids.size());
 
-            auto& input_sweep_indices = context.component_to_attribute_to_idx_map[component_name][attribute_name];
-            // columnar update data not provided. Defer all its ids to input sweep.
-            if (attribute_span.size() == 0 && ids.size() > 0) {
-                for (auto const id : ids) {
-                    // "flag" for input sweep
-                    input_sweep_indices.insert(id_map.at(id).element_idx);
-                }
-                return;
+            bool const should_track_updates = !tracker.is_depleted();
+            std::unordered_set<Idx> always_updated_indices;
+            if (should_track_updates) {
+                // the always updated indices can only decrease in size across scenarios
+                always_updated_indices.reserve(tracker.initialized ? std::min(narrow_cast<Idx>(ids.size()),
+                                                                              narrow_cast<Idx>(tracker.indices.size()))
+                                                                   : ids.size());
             }
 
             std::vector<ID> invalid_ids;
-            // nan attributes are deferred to the input sweep
             for (auto const [attribute, id] : std::views::zip(attribute_span, ids)) {
                 if (is_nan(attribute)) {
-                    input_sweep_indices.insert(id_map[id].element_idx);
-                } else if (std::invoke(rule, attribute)) {
+                    continue;
+                }
+                if (should_track_updates) {
+                    Idx const element_idx = id_map.at(id).element_idx;
+                    // this is the intersection of the always updated indices across scenarios
+                    // this ensures that only indices that are updated in all scenarios are considered always updated
+                    if (!tracker.initialized || tracker.indices.contains(element_idx)) {
+                        always_updated_indices.insert(element_idx);
+                    }
+                }
+                if (std::invoke(rule, attribute)) {
                     invalid_ids.push_back(id);
                 }
             }
+            if (should_track_updates) {
+                // the intersection of the updated indices in the current scenario replaces the previous set
+                tracker.indices = std::move(always_updated_indices);
+                tracker.initialized = true;
+            }
+
             add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
         };
 
