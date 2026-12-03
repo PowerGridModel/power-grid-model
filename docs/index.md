@@ -30,6 +30,7 @@ Enhance your workflow or convert your network data using these official and comm
 
 * **Extended Python Interface (PGM-DS):** For a high-level, extended Python interface to the model, refer to the [power-grid-model-ds](https://github.com/PowerGridModel/power-grid-model-ds) repository.
 * **Data Conversions (Official):** For converting various standard data formats to the Power Grid Model, refer to the official [power-grid-model-io](https://github.com/PowerGridModel/power-grid-model-io) repository.
+* **AI Agent Skills (Official):** For a collection of AI agent skills for working with the Power Grid Model ecosystem, refer to the official [power-grid-model-ai](https://github.com/PowerGridModel/power-grid-model-ai) repository.
 * **CGMES Conversions (Community):** For ENTSO-E CIM/CGMES datasets, you can use the third-party [CGMES2PGM Converter](https://github.com/SOPTIM/cgmes2pgm_converter) to generate PGM input data. 
 For dataset uploading and state estimation workflows, refer to the accompanying [CGMES2PGM Suite](https://github.com/SOPTIM/cgmes2pgm_suite).
 
