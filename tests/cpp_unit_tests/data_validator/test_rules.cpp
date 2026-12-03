@@ -205,6 +205,14 @@ TEST_CASE("Validation rules") {
         constexpr auto ids = std::array{ID{1}, ID{2}, ID{3}, ID{4}, ID{5}, ID{6}};
         static_assert(values.size() == ids.size());
 
+        constexpr auto rule_matches_boundary_semantics = [] {
+            constexpr auto rule = rules::is_less_than_or_equal_to<2.0>;
+            return !rule(-1.0F) && !rule(2.0F) && rule(2.5F);
+        };
+        static_assert(rule_matches_boundary_semantics());
+
+        CHECK(rule_matches_boundary_semantics());
+
         Issues issues;
         rules::apply(rules::is_less_than_or_equal_to<2.0>, values, ids, "test", "value", issues);
 
