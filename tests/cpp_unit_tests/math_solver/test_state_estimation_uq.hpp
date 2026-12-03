@@ -436,7 +436,7 @@ template <class Gain, class Unknown, class Solver> void check_against_dense_inve
     CAPTURE(test_case.angle_reference);
     CAPTURE(test_case.slack);
     CAPTURE(test_case.alpha);
-    using sym = typename Solver::sym;
+    using sym = Solver::sym;
     using Workspace = state_estimation_uq::SparseCovarianceWorkspace<Gain, Unknown>;
     constexpr Idx n_bus = four_bus_count;
     bool const relative = test_case.angle_reference == AngleReference::relative;

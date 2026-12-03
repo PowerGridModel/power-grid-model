@@ -249,7 +249,7 @@ TEST_CASE_TEMPLATE("UQ on a two-bus network with an exact zero injection", Solve
         StateEstimationUQRequest const request;
         StateEstimationUQResult<symmetric_t> result;
         result.voltage.resize(1);
-        StateEstimationUQContext<symmetric_t> context{request, result};
+        StateEstimationUQContext<symmetric_t> context{.request = request, .result = result};
         auto const enabled = solver.run_state_estimation(y_bus, input, tight_err_tol, max_iter, log, &context);
         CHECK(enabled.u == ordinary.u);
         CHECK(result.voltage.empty());
@@ -362,7 +362,7 @@ TEST_CASE("UQ request is forwarded by the math solver to the estimator of the ca
         CAPTURE(static_cast<int>(method));
         MathSolver<symmetric_t> math_solver{topo};
         StateEstimationUQResult<symmetric_t> result;
-        StateEstimationUQContext<symmetric_t> context{request, result};
+        StateEstimationUQContext<symmetric_t> context{.request = request, .result = result};
         math_solver.run_state_estimation(input, tight_err_tol, max_iter, log, method, y_bus, &context);
         REQUIRE(result.voltage.size() == 1);
         double const expected = method == newton_raphson ? variance : variance / 2.0;
