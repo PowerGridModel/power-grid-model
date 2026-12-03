@@ -58,8 +58,6 @@ TEST_CASE("Validation integration") {
 
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
-        // TODO(figueroa1395): This test now passes because the update data provides the correct from_status value even
-        // if the input data has it wrong is this the idea of this test?
         CHECK(report.is_batch);
         CHECK(report.scopes.empty());
         CHECK(report.is_valid);
@@ -85,8 +83,7 @@ TEST_CASE("Validation integration") {
     }
 }
 
-// TODO (nitbharambe): Address may_fail after implementing update scenario validation
-TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)" * doctest::may_fail()) {
+TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;

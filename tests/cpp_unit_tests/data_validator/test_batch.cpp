@@ -25,11 +25,13 @@ TEST_CASE("Batch validation orchestration") {
     using namespace power_grid_model::validation::detail;
     using namespace test;
 
-    SUBCASE("run only batch rules and emit one base scope") {
+    SUBCASE("run only batch rules and emit scenario scope") {
         std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        std::array<TestUpdate, 1> const update_rows{{{.id = 3, .value = 2.0}}};
         auto input = make_empty_dataset(false, "input");
         input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-        auto const update = make_empty_dataset(true, "update");
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
         std::vector<int> calls;
         RuleDefinition input_rule{
             .code = RuleCode::missing_value,
@@ -52,18 +54,14 @@ TEST_CASE("Batch validation orchestration") {
                                                           .calculation_symmetry = CalculationSymmetry::asymmetric},
                                                          registry);
 
-        // TODO(figueroa1395): This test now passes because only the batch rule is called and the input rule is ignored
-        // this is because the input sweep is not yet implemented and the batch buffers don't contain the attributes, so
-        // the fallback is not ready yet
+        CHECK(calls == std::vector<int>{2});
         CHECK(report.is_batch);
-        CHECK(report.valid());
-        // CHECK(calls == std::vector<int>{2});
-        // CHECK(report.is_batch);
-        // REQUIRE(report.scopes.size() == 1);
-        // CHECK(report.scopes.front().scenario == na_Idx);
-        // REQUIRE(report.scopes.front().issues.size() == 1);
-        // CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
-        // CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{3});
+        CHECK_FALSE(report.valid());
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(report.scopes.front().scenario == 0);
+        REQUIRE(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
+        CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{3});
     }
 
     SUBCASE("reports bad input ids") {

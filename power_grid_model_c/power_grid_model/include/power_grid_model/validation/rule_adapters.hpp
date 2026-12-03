@@ -196,7 +196,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
             return std::string_view{info.component->name};
         });
 
-    // check each ID for uniqueness within and accross components
+    // check each ID for uniqueness within and across components
     // as well as update the global ID to component element map
     for (std::string_view const component_name : component_names) {
         // TODO(figueroa1395): Handle the case where the component has no IDs correctly

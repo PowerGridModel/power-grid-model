@@ -49,8 +49,6 @@ TEST_CASE("Default validation registry") {
     }
 
     SUBCASE("rule adapters accept empty component buffers") {
-        // TODO(figueroa1395): this test probably doesn't make sense without proper ID buffers and/or
-        // proper ID handling
         ConstDataset input{false, 1, "input", meta_data};
         input.add_buffer("node", 0, 0, nullptr, nullptr);
         input.add_buffer("line", 0, 0, nullptr, nullptr);
@@ -69,10 +67,9 @@ TEST_CASE("Default validation registry") {
             for (auto const& rule : component_rules.input_rules) {
                 rule.apply(component_name, context, issues, na_Idx);
             }
-            // TODO(figueroa1395): batch unary rules don't work without ID buffers in the update or input (fallback)
-            // dataset for (auto const& rule : component_rules.batch_rules) {
-            //     rule.apply(component_name, context, issues, Idx{1});
-            // }
+            for (auto const& rule : component_rules.batch_rules) {
+                rule.apply(component_name, context, issues, Idx{0});
+            }
         }
 
         CHECK(issues.empty());
