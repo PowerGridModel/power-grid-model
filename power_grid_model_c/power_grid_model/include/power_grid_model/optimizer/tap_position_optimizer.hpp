@@ -1218,7 +1218,7 @@ class TapPositionOptimizerImpl<std::tuple<TransformerTypes...>, StateCalculator,
             // in other words, a same tap pos in a non equivalent situation means
             // the binary search cannot find a valid tap position
             // _tap_changed_ is an aggregated flag with _inevitable_run_, so we can not use it here
-            if (tap_pos == transformer.tap_pos() && cmp != 0 && !current_bs.get_end_of_bs()) {
+            if (tap_pos == transformer.tap_pos() && std::is_neq(cmp) && !current_bs.get_end_of_bs()) {
                 current_bs.rewind(tap_pos, transformer.tap_min(), transformer.tap_max());
                 throw MaxIterationReached{std::format(
                     "TapPositionOptimizer::binary_search: no valid tap position found between tap {} and tap {}",
