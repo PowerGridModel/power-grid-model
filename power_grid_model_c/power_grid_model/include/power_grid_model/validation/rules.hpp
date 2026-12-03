@@ -30,6 +30,7 @@ enum class RuleCode : std::uint8_t {
     infinity,
     not_greater_than_zero,
     not_less_than_one,
+    not_less_than_or_equal_to,
     not_greater_than_or_equal_to_zero,
     not_in_inclusive_range,
     not_boolean,
@@ -111,6 +112,25 @@ struct LessThanOne {
     template <class Value> constexpr bool operator()(Value const& value) const { return value >= Value{1}; }
 };
 inline constexpr LessThanOne is_less_than_one;
+
+template <auto bound>
+    requires std::floating_point<decltype(bound)>
+struct LessThanOrEqualTo {
+    static constexpr RuleCode code{RuleCode::not_less_than_or_equal_to};
+
+    template <class Value> constexpr bool operator()(Value const& value) const {
+        using Bound = decltype(bound);
+        if constexpr (std::floating_point<Value> && std::floating_point<Bound>) {
+            using CommonType = std::common_type_t<Value, Bound>;
+            return static_cast<CommonType>(value) > static_cast<CommonType>(bound);
+        } else {
+            static_assert(false, "Value and bounds type conversion is not safe");
+        }
+    }
+};
+template <auto bound>
+    requires std::is_constructible_v<LessThanOrEqualTo<bound>>
+inline constexpr LessThanOrEqualTo<bound> is_less_than_or_equal_to;
 
 struct GreaterThanOrEqualToZero {
     static constexpr RuleCode code{RuleCode::not_greater_than_or_equal_to_zero};

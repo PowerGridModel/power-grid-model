@@ -194,6 +194,25 @@ TEST_CASE("Validation rules") {
         CHECK(issues.front().ids == std::vector<ID>{5, 6});
     }
 
+    SUBCASE("floating inclusive upper bound reports values greater than the bound, but not lower or equal values or "
+            "NaN") {
+        constexpr auto values = std::array{-std::numeric_limits<float>::infinity(),
+                                            -1.0F,
+                                            2.0F,
+                                            2.5F,
+                                            std::numeric_limits<float>::quiet_NaN(),
+                                            std::numeric_limits<float>::infinity()};
+        constexpr auto ids = std::array{ID{1}, ID{2}, ID{3}, ID{4}, ID{5}, ID{6}};
+        static_assert(values.size() == ids.size());
+
+        Issues issues;
+        rules::apply(rules::is_less_than_or_equal_to<2.0>, values, ids, "test", "value", issues);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().rule == RuleCode::not_less_than_or_equal_to);
+        CHECK(issues.front().ids == std::vector<ID>{4, 6});
+    }
+
     SUBCASE("boolean reports values other than zero and one, including missing status") {
         constexpr auto values = std::array{IntS{0}, IntS{1}, IntS{2}, IntS{-1}, IntS{na_IntS}};
         constexpr auto ids = std::array{ID{10}, ID{11}, ID{12}, ID{13}, ID{14}};

@@ -669,15 +669,17 @@ The impedance is specified by convention as short circuit power.
 
 #### Input
 
-| name          | data type | unit             | description                                         |           required           |  update  | valid values |
-| ------------- | --------- | ---------------- | --------------------------------------------------- | :--------------------------: | :------: | :----------: |
-| `u_ref`       | `double`  | -                | reference voltage in per-unit                       | &#10024; only for power flow | &#10004; |    `> 0`     |
-| `u_ref_angle` | `double`  | rad              | reference voltage angle                             |    &#10060; default `0.0`    | &#10004; |              |
-| `sk`          | `double`  | volt-ampere (VA) | short circuit power;`inf`represents an ideal source |   &#10060; default `1e10`    | &#10004; |    `> 0`     |
-| `rx_ratio`    | `double`  | -                | R to X ratio                                        |    &#10060; default `0.1`    | &#10004; |    `>= 0`    |
-| `z01_ratio`   | `double`  | -                | zero-sequence to positive sequence impedance ratio  |    &#10060; default `1.0`    | &#10004; |    `> 0`     |
+| name          | data type | unit             | description                                                                   |           required           |  update  |                 valid values                 |
+| ------------- | --------- | ---------------- | ----------------------------------------------------------------------------- | :--------------------------: | :------: | :------------------------------------------: |
+| `u_ref`       | `double`  | -                | reference voltage in per-unit                                                 | &#10024; only for power flow | &#10004; |                    `> 0`                     |
+| `u_ref_angle` | `double`  | rad              | reference voltage angle                                                       |    &#10060; default `0.0`    | &#10004; |                                              |
+| `sk`          | `double`  | volt-ampere (VA) | short circuit power; `inf` represents an ideal source (not for short circuit) |   &#10060; default `1e10`    | &#10004; | `> 0`, and (only for short circuit) `<=1e50` |
+| `rx_ratio`    | `double`  | -                | R to X ratio                                                                  |    &#10060; default `0.1`    | &#10004; |                    `>= 0`                    |
+| `z01_ratio`   | `double`  | -                | zero-sequence to positive sequence impedance ratio                            |    &#10060; default `1.0`    | &#10004; |                    `> 0`                     |
 
-For an ideal source, set `sk` to `inf`. Internally, the ideal source is represented by a sufficiently large finite short circuit power (`sk = 1e50 VA`) to avoid numerical issues.
+For an ideal source, set `sk` to `inf`.
+Internally, the ideal source is represented by a sufficiently large finite short circuit power (`sk = 1e50 VA`) to avoid numerical issues.
+Because of the relevance of `sk` for all orders of magnitude, ideal sources are not supported for short circuit calculations.
 
 #### Electric Model
 
