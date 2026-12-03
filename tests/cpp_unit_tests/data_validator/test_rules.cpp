@@ -16,15 +16,10 @@
 #include <utility>
 #include <vector>
 
-static_assert(power_grid_model::validation::rules::rule_c<power_grid_model::validation::rules::Required, double>);
-static_assert(power_grid_model::validation::rules::rule_c<power_grid_model::validation::rules::Finite, double>);
-static_assert(power_grid_model::validation::rules::rule_c<power_grid_model::validation::rules::Unique, bool>);
-static_assert(!power_grid_model::validation::rules::rule_c<power_grid_model::validation::rules::NotBothZero, double>);
-
 namespace power_grid_model {
 namespace {
 enum class TestEnum : power_grid_model::IntS { foo = 0, bar = 1, baz = 3 };
-enum class TestEnumWithNan : power_grid_model::IntS { foo = 0, bar = 1, nan = -128 };
+enum class TestEnumWithNan : power_grid_model::IntS { foo = 0, bar = 1, nan = na_IntS };
 constexpr bool is_valid(TestEnum value) {
     switch (value) {
         using enum TestEnum;
@@ -48,6 +43,36 @@ constexpr bool is_valid(TestEnumWithNan value) {
     }
 }
 } // namespace
+
+namespace validation::rules {
+namespace {
+static_assert(rule_c<Required, IntS>);
+static_assert(rule_c<Required, ID>);
+static_assert(rule_c<Required, double>);
+static_assert(rule_c<Required, RealValue<symmetric_t>>);
+static_assert(rule_c<Required, RealValue<asymmetric_t>>);
+static_assert(rule_c<Required, TestEnum>);
+static_assert(rule_c<Required, TestEnumWithNan>);
+static_assert(rule_c<Finite, double>);
+static_assert(rule_c<Finite, RealValue<symmetric_t>>);
+static_assert(rule_c<Finite, RealValue<asymmetric_t>>);
+static_assert(rule_c<GreaterThanZero, double>);
+static_assert(rule_c<GreaterThanZero, RealValue<symmetric_t>>);
+static_assert(rule_c<GreaterThanZero, RealValue<asymmetric_t>>);
+static_assert(rule_c<GreaterThanZero, double>);
+static_assert(rule_c<GreaterThanZero, RealValue<symmetric_t>>);
+static_assert(rule_c<GreaterThanZero, RealValue<asymmetric_t>>);
+static_assert(rule_c<LessThanOne, double>);
+static_assert(rule_c<LessThanOrEqualTo<2.0>, double>);
+static_assert(rule_c<GreaterThanOrEqualToZero, double>);
+static_assert(rule_c<InInclusiveRange<1, 2>, IntS>);
+static_assert(rule_c<Boolean, IntS>);
+static_assert(rule_c<Enum<TestEnum>, TestEnum>);
+static_assert(rule_c<Enum<TestEnumWithNan>, TestEnumWithNan>);
+static_assert(rule_c<Unique, bool>);
+static_assert(!rule_c<NotBothZero, double>);
+} // namespace
+} // namespace validation::rules
 } // namespace power_grid_model
 
 TEST_CASE("Validation rules") {

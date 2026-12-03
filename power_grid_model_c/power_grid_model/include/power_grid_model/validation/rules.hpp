@@ -109,7 +109,10 @@ inline constexpr GreaterThanZero is_greater_than_zero;
 struct LessThanOne {
     static constexpr RuleCode code{RuleCode::not_less_than_one};
 
-    template <class Value> constexpr bool operator()(Value const& value) const { return value >= Value{1}; }
+    template <class Value> constexpr bool operator()(Value const& value) const {
+        static_assert(std::floating_point<std::remove_cvref_t<Value>>, "type conversion is not safe");
+        return value >= Value{1};
+    }
 };
 inline constexpr LessThanOne is_less_than_one;
 
