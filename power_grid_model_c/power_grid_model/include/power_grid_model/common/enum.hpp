@@ -118,6 +118,8 @@ enum class ShortCircuitVoltageScaling : IntS { minimum = 0, maximum = 1 };
 //   used by the iterative current power flow
 enum class CalculationInitialization : IntS { default_initialization = 0, flat = 1, linear = 2, average_source = 3 };
 
+enum class BatchInitialization : IntS { independent = 0, previous_scenario = 1 };
+
 enum class CType : IntS { c_int32 = 0, c_int8 = 1, c_double = 2, c_double3 = 3 };
 
 enum class SerializationFormat : IntS { json = 0, msgpack = 1 };

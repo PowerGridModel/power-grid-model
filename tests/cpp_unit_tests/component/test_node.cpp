@@ -79,17 +79,33 @@ TEST_CASE("Test node") {
     }
 
     SUBCASE("Test node update") {
-        BaseUpdate const base_update{};
-        UpdateChange const update_change = Node::update(base_update);
+        Node updated_node{{.id = 4, .u_rated = 10.0e3, .u_pu = 1.02, .u_angle = 0.1}};
+        NodeUpdate const update_data{.id = 4, .u_pu = 1.1};
+        UpdateChange const update_change = updated_node.update(update_data);
         CHECK(update_change.topo == false);
         CHECK(update_change.param == false);
+        auto const initial_voltage = updated_node.initial_voltage();
+        REQUIRE(initial_voltage.has_value());
+        CHECK(std::abs(*initial_voltage - std::polar(1.1, 0.1)) < 1e-12);
+
+        Node invalid_node{{.id = 5, .u_rated = 10.0e3}};
+        invalid_node.update(NodeUpdate{.id = 5, .u_pu = 1.0});
+        CHECK_THROWS_AS(invalid_node.initial_voltage(), InvalidArguments);
     }
 
     SUBCASE("Test update inverse") {
-        BaseUpdate const base_update{1};
-        auto expected = base_update;
-        auto const inv = Node::inverse(base_update);
-        CHECK(inv.id == expected.id);
+        Node updated_node{{.id = 4, .u_rated = 10.0e3, .u_pu = 1.02, .u_angle = 0.1}};
+        NodeUpdate const update_data{.id = 4, .u_pu = 1.1, .u_angle = -0.2};
+        auto const inv = updated_node.inverse(update_data);
+        CHECK(inv.id == update_data.id);
+        CHECK(inv.u_pu == doctest::Approx(1.02));
+        CHECK(inv.u_angle == doctest::Approx(0.1));
+
+        updated_node.update(update_data);
+        updated_node.update(inv);
+        auto const initial_voltage = updated_node.initial_voltage();
+        REQUIRE(initial_voltage.has_value());
+        CHECK(std::abs(*initial_voltage - std::polar(1.02, 0.1)) < 1e-12);
     }
 }
 

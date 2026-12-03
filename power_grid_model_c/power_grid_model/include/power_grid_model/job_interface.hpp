@@ -15,6 +15,19 @@
 namespace power_grid_model {
 class JobInterface {
   public:
+    template <typename Self> bool is_scenario_order_dependent(this Self const& self) {
+        if constexpr (requires { self.is_scenario_order_dependent_impl(); }) {
+            return self.is_scenario_order_dependent_impl();
+        }
+        return false;
+    }
+
+    template <typename Self> void scenario_failed(this Self& self) {
+        if constexpr (requires { self.scenario_failed_impl(); }) {
+            self.scenario_failed_impl();
+        }
+    }
+
     // the multiple  NOSONARs are used to avoid the complaints about the unnamed concepts
     template <typename Self, typename ResultDataset>
     void calculate(this Self& self, ResultDataset const& result_data, Idx pos, Logger& logger)

@@ -37,6 +37,7 @@ calculation_function_arguments_map: dict[str, tuple[Callable, list[str]]] = {
             "continue_on_batch_error",
             "tap_changing_strategy",
             "calculation_initialization",
+            "batch_initialization",
             "experimental_features",
         ],
     ),

@@ -27,12 +27,14 @@ from power_grid_model._core.power_grid_meta import (
 from power_grid_model._core.power_grid_model import PowerGridModel
 from power_grid_model.enum import (
     AngleMeasurementType,
+    BatchInitialization,
     Branch3Side,
     BranchSide,
     CalculationInitialization,
     CalculationMethod,
     CalculationType,
     ComponentAttributeFilterOptions,
+    ExperimentalFeatures,
     FaultPhase,
     FaultType,
     LoadGenType,
@@ -49,6 +51,7 @@ __version__ = pgm_version
 __all__ = [
     "AngleMeasurementType",
     "AttributeType",
+    "BatchInitialization",
     "Branch3Side",
     "BranchSide",
     "CalculationInitialization",
@@ -58,6 +61,7 @@ __all__ = [
     "ComponentAttributeMapping",
     "ComponentType",
     "DatasetType",
+    "ExperimentalFeatures",
     "FaultPhase",
     "FaultType",
     "LoadGenType",

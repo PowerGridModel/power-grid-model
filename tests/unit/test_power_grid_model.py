@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
+import re
 from copy import copy, deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,13 +12,17 @@ import pytest
 from power_grid_model import (
     AngleMeasurementType,
     AttributeType as AT,
+    BatchInitialization,
     BranchSide,
     CalculationInitialization,
     CalculationMethod,
     ComponentAttributeFilterOptions,
     ComponentType as CT,
     DatasetType as DT,
+    ExperimentalFeatures,
     LoadGenType,
+    Logger,
+    LoggerType,
     MeasuredTerminalType,
     PowerGridModel,
     StateOutputRequest,
@@ -25,7 +31,7 @@ from power_grid_model import (
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
-from power_grid_model.utils import get_dataset_scenario
+from power_grid_model.utils import get_dataset_scenario, json_deserialize_from_file
 from power_grid_model.validation import assert_valid_input_data
 
 from .utils import compare_result
@@ -328,6 +334,39 @@ def test_initial_voltage_averages_nodes_joined_by_link(input_row):
     )
     np.testing.assert_allclose(two_start_result[CT.node][AT.u_pu], one_start_result[CT.node][AT.u_pu])
 
+    load_update = initialize_array(DT.update, CT.sym_load, (2, 1))
+    load_update[AT.id] = [[2], [2]]
+    load_update[AT.q_specified] = [[100.0], [110.0]]
+    update_data = {CT.sym_load: load_update}
+    cold_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+    warm_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        batch_initialization=BatchInitialization.previous_scenario,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+    np.testing.assert_allclose(warm_result[CT.node][AT.u_pu], cold_result[CT.node][AT.u_pu], atol=1e-8)
+
+
+def test_batch_initialization_with_three_winding_transformer():
+    case_dir = Path(__file__).parent.parent / "data" / "power_flow" / "three-winding-transformer"
+    input_data = json_deserialize_from_file(file_path=case_dir / "input.json")
+    update_data = json_deserialize_from_file(file_path=case_dir / "update_batch.json")
+
+    cold_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+    warm_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        batch_initialization=BatchInitialization.previous_scenario,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+
+    np.testing.assert_allclose(warm_result[CT.node][AT.u_pu], cold_result[CT.node][AT.u_pu], atol=1e-8)
+
 
 def test_simple_permanent_update(model: PowerGridModel, update_batch, sym_output_batch):
     model.update(update_data=get_dataset_scenario(update_batch, 0))  # single permanent model update
@@ -404,6 +443,274 @@ def test_get_indexer(model: PowerGridModel):
 def test_batch_power_flow(model: PowerGridModel, update_batch: BatchDataset, sym_output_batch):
     result = model.calculate_power_flow(update_data=update_batch)
     compare_result(result, sym_output_batch, rtol=0.0, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("symmetric", "calculation_method"),
+    [(True, "newton_raphson"), (False, "newton_raphson"), (True, "iterative_current")],
+)
+def test_batch_initialization_previous_scenario(input, symmetric, calculation_method):
+    source_update = initialize_array(DT.update, CT.source, 2)
+    source_update[AT.id] = [1, 1]
+    source_update[AT.u_ref] = [0.5, 0.5]
+    load_update = initialize_array(DT.update, CT.sym_load, 2)
+    load_update[AT.id] = [2, 2]
+    load_update[AT.q_specified] = [100.0, 110.0]
+    update_data = {
+        CT.source: {"data": source_update, "indptr": np.array([0, 1, 2])},
+        CT.sym_load: {"data": load_update, "indptr": np.array([0, 1, 2])},
+    }
+
+    cold_logger = Logger(LoggerType.info)
+    with cold_logger:
+        cold_result = PowerGridModel(input).calculate_power_flow(
+            update_data=update_data,
+            symmetric=symmetric,
+            calculation_method=calculation_method,
+            experimental_features=ExperimentalFeatures.enabled,
+        )
+    warm_logger = Logger(LoggerType.info)
+    with warm_logger:
+        warm_result = PowerGridModel(input).calculate_power_flow(
+            update_data=update_data,
+            symmetric=symmetric,
+            calculation_method=calculation_method,
+            batch_initialization=BatchInitialization.previous_scenario,
+            experimental_features=ExperimentalFeatures.enabled,
+        )
+    compare_result(warm_result, cold_result, rtol=1e-8, atol=1e-8)
+    if symmetric and calculation_method == "newton_raphson":
+        n_cold_iterations = len(re.findall(r"Iteration\s+\d+:", cold_logger.output))
+        n_warm_iterations = len(re.findall(r"Iteration\s+\d+:", warm_logger.output))
+        assert n_warm_iterations < n_cold_iterations
+
+
+def test_batch_initialization_extends_convergence_on_load_ramp(input_row):
+    input_data = deepcopy(input_row)
+    node = initialize_array(DT.input, CT.node, 2)
+    node[AT.id] = [0, 4]
+    node[AT.u_rated] = [100.0, 100.0]
+    input_data[CT.node] = node
+
+    line = initialize_array(DT.input, CT.line, 1)
+    line[AT.id] = 3
+    line[AT.from_node] = 0
+    line[AT.to_node] = 4
+    line[AT.from_status] = 1
+    line[AT.to_status] = 1
+    line[AT.r1] = 0.1
+    line[AT.x1] = 0.2
+    line[AT.c1] = 0.0
+    line[AT.tan1] = 0.0
+    line[AT.r0] = 0.3
+    line[AT.x0] = 0.4
+    line[AT.c0] = 0.0
+    line[AT.tan0] = 0.0
+    line[AT.i_n] = 100.0
+    input_data[CT.line] = line
+    input_data[CT.sym_load][AT.node] = 4
+    input_data[CT.sym_load][AT.q_specified] = 0.0
+
+    q_values = np.linspace(50.0, 600.0, 12)
+    load_update = initialize_array(DT.update, CT.sym_load, (len(q_values), 1))
+    load_update[AT.id] = np.full((len(q_values), 1), 2)
+    load_update[AT.q_specified] = q_values.reshape(-1, 1)
+    update_data = {CT.sym_load: load_update}
+
+    batch_errors = []
+    for batch_initialization in (BatchInitialization.independent, BatchInitialization.previous_scenario):
+        model = PowerGridModel(input_data)
+        model.calculate_power_flow(
+            update_data=update_data,
+            batch_initialization=batch_initialization,
+            experimental_features=ExperimentalFeatures.enabled,
+            max_iterations=5,
+            continue_on_batch_error=True,
+        )
+        batch_errors.append(model.batch_error)
+
+    assert batch_errors[0] is not None
+    np.testing.assert_array_equal(batch_errors[0].failed_scenarios, [11])
+    assert batch_errors[1] is None
+
+
+def test_batch_initialization_resets_after_failed_scenario(input):
+    source_update = initialize_array(DT.update, CT.source, 3)
+    source_update[AT.id] = [1, 1, 1]
+    source_update[AT.u_ref] = [0.5, 0.5, 0.5]
+    load_update = initialize_array(DT.update, CT.sym_load, 3)
+    load_update[AT.id] = [2, 999, 2]
+    load_update[AT.q_specified] = [100.0, 100.0, 110.0]
+    update_data = {
+        CT.source: {"data": source_update, "indptr": np.array([0, 1, 2, 3])},
+        CT.sym_load: {"data": load_update, "indptr": np.array([0, 1, 2, 3])},
+    }
+
+    iteration_counts = []
+    results = []
+    errors = []
+    for batch_initialization in (BatchInitialization.independent, BatchInitialization.previous_scenario):
+        model = PowerGridModel(input)
+        logger = Logger(LoggerType.info)
+        with logger:
+            results.append(
+                model.calculate_power_flow(
+                    update_data=update_data,
+                    continue_on_batch_error=True,
+                    batch_initialization=batch_initialization,
+                    experimental_features=ExperimentalFeatures.enabled,
+                )
+            )
+        iteration_counts.append(re.findall(r"Tag:3253: (\d+)", logger.output))
+        errors.append(model.batch_error)
+
+    assert errors[0] is not None
+    assert errors[1] is not None
+    assert iteration_counts[0][-1] == iteration_counts[1][-1]
+    np.testing.assert_array_equal(errors[1].failed_scenarios, [1])
+    np.testing.assert_array_equal(errors[1].succeeded_scenarios, [0, 2])
+    compare_result(
+        {CT.node: results[1][CT.node][errors[1].succeeded_scenarios]},
+        {CT.node: results[0][CT.node][errors[0].succeeded_scenarios]},
+        rtol=1e-8,
+        atol=1e-8,
+    )
+
+
+def test_batch_initialization_with_topology_change(input_row):
+    input_data = deepcopy(input_row)
+    node = initialize_array(DT.input, CT.node, 3)
+    node[AT.id] = [0, 4, 5]
+    node[AT.u_rated] = [100.0, 100.0, 100.0]
+    input_data[CT.node] = node
+
+    line = initialize_array(DT.input, CT.line, 2)
+    line[AT.id] = [3, 6]
+    line[AT.from_node] = [0, 4]
+    line[AT.to_node] = [4, 5]
+    line[AT.from_status] = [1, 1]
+    line[AT.to_status] = [1, 1]
+    line[AT.r1] = [0.1, 0.1]
+    line[AT.x1] = [0.2, 0.2]
+    line[AT.c1] = [0.0, 0.0]
+    line[AT.tan1] = [0.0, 0.0]
+    line[AT.r0] = [0.3, 0.3]
+    line[AT.x0] = [0.4, 0.4]
+    line[AT.c0] = [0.0, 0.0]
+    line[AT.tan0] = [0.0, 0.0]
+    line[AT.i_n] = [100.0, 100.0]
+    input_data[CT.line] = line
+    input_data[CT.sym_load][AT.node] = 5
+    input_data[CT.sym_load][AT.q_specified] = 50.0
+
+    line_update = initialize_array(DT.update, CT.line, (3, 2))
+    line_update[AT.id] = [[3, 6], [3, 6], [3, 6]]
+    line_update[AT.from_status] = [[1, 1], [1, 1], [1, 1]]
+    line_update[AT.to_status] = [[1, 1], [1, 0], [1, 1]]
+    update_data = {CT.line: line_update}
+
+    cold_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+    warm_result = PowerGridModel(input_data).calculate_power_flow(
+        update_data=update_data,
+        batch_initialization=BatchInitialization.previous_scenario,
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+
+    np.testing.assert_allclose(warm_result[CT.node][AT.u_pu][[0, 2]], cold_result[CT.node][AT.u_pu][[0, 2]])
+    assert warm_result[CT.node][AT.energized][1, 2] == 0
+    assert warm_result[CT.node][AT.energized][2, 2] == 1
+
+
+def test_batch_initialization_requires_experimental_features(input, update_batch):
+    with pytest.raises(PowerGridError, match="Batch initialization from the previous power-flow scenario"):
+        PowerGridModel(input).calculate_power_flow(
+            update_data=update_batch,
+            batch_initialization=BatchInitialization.previous_scenario,
+        )
+
+
+def test_batch_initialization_is_ignored_for_single_calculation(input):
+    result = PowerGridModel(input).calculate_power_flow(batch_initialization=BatchInitialization.previous_scenario)
+    assert np.isfinite(result[CT.node][AT.u_pu]).all()
+
+
+def test_node_initial_voltage_update_batch(input):
+    node_update = initialize_array(DT.update, CT.node, (1, 1))
+    node_update[AT.id] = [[0]]
+    node_update[AT.u_pu] = [[0.95]]
+    node_update[AT.u_angle] = [[0.05]]
+
+    result = PowerGridModel(input).calculate_power_flow(
+        update_data={CT.node: node_update},
+        experimental_features=ExperimentalFeatures.enabled,
+    )
+    assert np.isfinite(result[CT.node][AT.u_pu]).all()
+
+
+def test_previous_scenario_start_precedes_node_voltage_update(input_row):
+    input_data = deepcopy(input_row)
+    node = initialize_array(DT.input, CT.node, 2)
+    node[AT.id] = [0, 4]
+    node[AT.u_rated] = [100.0, 100.0]
+    input_data[CT.node] = node
+
+    line = initialize_array(DT.input, CT.line, 1)
+    line[AT.id] = 3
+    line[AT.from_node] = 0
+    line[AT.to_node] = 4
+    line[AT.from_status] = 1
+    line[AT.to_status] = 1
+    line[AT.r1] = 0.1
+    line[AT.x1] = 0.2
+    line[AT.c1] = 0.0
+    line[AT.tan1] = 0.0
+    line[AT.r0] = 0.3
+    line[AT.x0] = 0.4
+    line[AT.c0] = 0.0
+    line[AT.tan0] = 0.0
+    line[AT.i_n] = 100.0
+    input_data[CT.line] = line
+    input_data[CT.sym_load][AT.node] = 4
+    input_data[CT.sym_load][AT.q_specified] = 50.0
+
+    load_update = initialize_array(DT.update, CT.sym_load, (2, 1))
+    load_update[AT.id] = [[2], [2]]
+    load_update[AT.q_specified] = [[50.0], [55.0]]
+    node_update = initialize_array(DT.update, CT.node, (2, 1))
+    node_update[AT.id] = [[4], [4]]
+    node_update[AT.u_pu] = [[1.0], [0.2]]
+    node_update[AT.u_angle] = [[0.0], [2.4]]
+
+    iteration_counts = []
+    for update_data in (
+        {CT.sym_load: load_update},
+        {CT.sym_load: load_update, CT.node: node_update},
+    ):
+        logger = Logger(LoggerType.info)
+        with logger:
+            PowerGridModel(input_data).calculate_power_flow(
+                update_data=update_data,
+                batch_initialization=BatchInitialization.previous_scenario,
+                experimental_features=ExperimentalFeatures.enabled,
+            )
+        iteration_counts.append(re.findall(r"Tag:3253: (\d+)", logger.output))
+
+    assert iteration_counts[0]
+    assert iteration_counts[1]
+    assert iteration_counts[0][-1] == iteration_counts[1][-1]
+
+
+def test_node_initial_voltage_update_batch_requires_experimental_features(input):
+    node_update = initialize_array(DT.update, CT.node, (1, 1))
+    node_update[AT.id] = [[0]]
+    node_update[AT.u_pu] = [[0.95]]
+    node_update[AT.u_angle] = [[0.05]]
+
+    with pytest.raises(PowerGridError, match="Updating node initial voltage in a batch"):
+        PowerGridModel(input).calculate_power_flow(update_data={CT.node: node_update})
 
 
 def test_construction_error(input):

@@ -37,9 +37,11 @@
 #include "main_core/input.hpp"
 #include "main_core/main_model_type.hpp"
 #include "main_core/output.hpp"
+#include "main_core/state_queries.hpp"
 #include "main_core/topological_node_output.hpp"
 #include "main_core/topology.hpp"
 #include "main_core/update.hpp"
+#include "main_core/warm_start.hpp"
 
 // stl library
 #include <algorithm>
@@ -416,21 +418,29 @@ class MainModelImpl {
     // Calculate with optimization, e.g., automatic tap changer
     template <calculation_type_tag calculation_type, symmetry_tag sym>
     auto calculate_with_optimizer(Options const& options, bool cache_run, Logger& logger,
-                                  ModelStateRequest const& state_request) {
-        auto const get_calculator = [this, &options, cache_run, &logger, &state_request] {
+                                  ModelStateRequest const& state_request,
+                                  PowerFlowWarmStart const* warm_start_in = nullptr) {
+        auto const get_calculator = [this, &options, cache_run, &logger, &state_request, warm_start_in] {
             using Calc = Calculator<calculation_type, sym>;
 
             assert(options.optimizer_type == OptimizerType::no_optimization ||
                    (std::derived_from<calculation_type, power_flow_t>));
 
-            return [this, &mutable_comp_coup = state_.comp_coup, &options, cache_run, &logger,
-                    &state_request](MainModelState const& state, CalculationMethod calculation_method) {
+            return [this, &mutable_comp_coup = state_.comp_coup, &options, cache_run, &logger, &state_request,
+                    warm_start_in](MainModelState const& state, CalculationMethod calculation_method) {
                 (void)state; // to avoid unused-lambda-capture when in Release build
+                (void)warm_start_in;
                 assert(&state == &state_);
 
+                auto preparer = [&] {
+                    if constexpr (std::derived_from<calculation_type, power_flow_t>) {
+                        return Calc::preparer(state, mutable_comp_coup, options, warm_start_in);
+                    } else {
+                        return Calc::preparer(state, mutable_comp_coup, options);
+                    }
+                }();
                 return calculate_<MathSolverProxy<sym>, YBus<sym>>(
-                    Calc::preparer(state, mutable_comp_coup, options),
-                    Calc::solver(calculation_method, options, cache_run, logger), logger, state_request);
+                    preparer, Calc::solver(calculation_method, options, cache_run, logger), logger, state_request);
             };
         };
 
@@ -474,7 +484,8 @@ class MainModelImpl {
 
     // Single calculation, propagating the results to result_data
     void calculate(Options options, bool cache_run, MutableDataset const& result_data, Logger& logger,
-                   ModelStateRequest const* state_request = nullptr, ModelStateOutput* state_output = nullptr) {
+                   ModelStateRequest const* state_request = nullptr, ModelStateOutput* state_output = nullptr,
+                   PowerFlowWarmStart const* warm_start_in = nullptr, PowerFlowWarmStart* warm_start_out = nullptr) {
         assert(construction_complete_);
         ModelStateRequest const no_state_request{};
         ModelStateRequest const& request = state_request != nullptr ? *state_request : no_state_request;
@@ -497,25 +508,42 @@ class MainModelImpl {
             options.calculation_type, options.calculation_symmetry,
             [cache_run]<calculation_type_tag calculation_type, symmetry_tag sym>(
                 MainModelImpl& main_model_, Options const& options_, MutableDataset const& result_data_, Logger& logger,
-                ModelStateRequest const& state_request_, ModelStateOutput* state_output_) {
-                auto math_output = main_model_.calculate_with_optimizer<calculation_type, sym>(options_, cache_run,
-                                                                                               logger, state_request_);
+                ModelStateRequest const& state_request_, ModelStateOutput* state_output_,
+                PowerFlowWarmStart const* warm_start_in_, PowerFlowWarmStart* warm_start_out_) {
+                auto math_output = main_model_.calculate_with_optimizer<calculation_type, sym>(
+                    options_, cache_run, logger, state_request_, warm_start_in_);
+                if constexpr (std::derived_from<calculation_type, power_flow_t>) {
+                    if (!cache_run && warm_start_out_ != nullptr) {
+                        std::vector<std::optional<ComplexValue<sym>>> warm_voltage(
+                            main_model_.state_.reduced_topology->topo_node_coup.coupling.user_nodes_to_topo_nodes
+                                .size());
+                        for (Idx node_idx = 0; node_idx < narrow_cast<Idx>(warm_voltage.size()); ++node_idx) {
+                            Idx2D const math_idx = main_core::get_user_node_math_id(main_model_.state_, node_idx);
+                            if (math_idx.group != main_core::isolated_component) {
+                                warm_voltage[node_idx] = math_output.solver_output[math_idx.group].u[math_idx.pos];
+                            }
+                        }
+                        warm_start_out_->voltage = std::move(warm_voltage);
+                    }
+                }
                 main_model_.output_result(math_output, result_data_, logger);
                 if (state_output_ != nullptr && math_output.model_state) {
                     *state_output_ = std::move(*math_output.model_state);
                 }
             },
-            *this, options, result_data, logger, request, state_output);
+            *this, options, result_data, logger, request, state_output, warm_start_in, warm_start_out);
     }
 
   public:
     static auto calculator(Options const& options, MainModelImpl& model, MutableDataset const& target_data,
                            bool cache_run, Logger& logger, ModelStateRequest const* state_request = nullptr,
-                           ModelStateOutput* state_output = nullptr) {
+                           ModelStateOutput* state_output = nullptr, PowerFlowWarmStart const* warm_start_in = nullptr,
+                           PowerFlowWarmStart* warm_start_out = nullptr) {
         auto sub_opt = options; // copy
         sub_opt.err_tol = cache_run ? std::numeric_limits<double>::max() : options.err_tol;
         sub_opt.max_iter = cache_run ? 1 : options.max_iter;
-        model.calculate(sub_opt, cache_run, target_data, logger, state_request, state_output);
+        model.calculate(sub_opt, cache_run, target_data, logger, state_request, state_output, warm_start_in,
+                        warm_start_out);
     }
 
     auto const& state() const {
@@ -531,6 +559,9 @@ class MainModelImpl {
     void check_no_experimental_features_used(Options const& options, ConstDataset const* batch_dataset) const {
         bool const is_asymmetric_power_flow = options.calculation_type == CalculationType::power_flow &&
                                               options.calculation_symmetry == CalculationSymmetry::asymmetric;
+        bool const uses_previous_scenario = options.calculation_type == CalculationType::power_flow &&
+                                            options.batch_initialization == BatchInitialization::previous_scenario &&
+                                            batch_dataset != nullptr && !batch_dataset->empty();
 
         auto const regulator_has_q_limits = [](auto const& regulator) {
             return !is_nan(regulator.q_min()) || !is_nan(regulator.q_max());
@@ -550,6 +581,22 @@ class MainModelImpl {
         bool const batch_has_q_limits =
             batch_dataset != nullptr && batch_dataset->for_each_component<meta_data::update_getter_s, VoltageRegulator>(
                                             regulator_update_has_q_limits);
+
+        auto const node_update_has_initial_voltage = [&has_valid_value](auto const& span) {
+            return has_valid_value(meta_data::get_attribute_span(span, &NodeUpdate::u_pu, "u_pu")) ||
+                   has_valid_value(meta_data::get_attribute_span(span, &NodeUpdate::u_angle, "u_angle"));
+        };
+        bool const batch_has_node_initial_voltage =
+            batch_dataset != nullptr &&
+            batch_dataset->for_each_component<meta_data::update_getter_s, Node>(node_update_has_initial_voltage);
+
+        if (uses_previous_scenario) {
+            throw ExperimentalFeature{"Batch initialization from the previous power-flow scenario is an experimental "
+                                      "feature"};
+        }
+        if (batch_has_node_initial_voltage) {
+            throw ExperimentalFeature{"Updating node initial voltage in a batch is an experimental feature"};
+        }
 
         if (is_asymmetric_power_flow && (state_has_q_limits || batch_has_q_limits)) {
             throw ExperimentalFeature{

@@ -412,6 +412,12 @@ inline auto& calculation_initialization_mapping() {
         {"average_source", PGM_calculation_initialization_average_source}};
     return mapping;
 }
+inline auto& batch_initialization_mapping() {
+    static std::map<std::string, PGM_BatchInitialization, std::less<>> const mapping{
+        {"independent", PGM_batch_initialization_independent},
+        {"previous_scenario", PGM_batch_initialization_previous_scenario}};
+    return mapping;
+}
 inline auto& experimental_features_mapping() {
     static std::map<std::string, PGM_ExperimentalFeatures, std::less<>> const mapping{
         {"disabled", PGM_experimental_features_disabled}, {"enabled", PGM_experimental_features_enabled}};
@@ -427,6 +433,7 @@ struct CaseParam {
     PGM_ShortCircuitVoltageScaling short_circuit_voltage_scaling;
     PGM_TapChangingStrategy tap_changing_strategy;
     PGM_CalculationInitialization calculation_initialization;
+    PGM_BatchInitialization batch_initialization;
     PGM_ExperimentalFeatures experimental_features;
     double err_tol = 1e-8;
     Idx max_iter = 20;
@@ -455,6 +462,7 @@ Options get_options(CaseParam const& param, Idx threading = -1) {
     options.set_short_circuit_voltage_scaling(param.short_circuit_voltage_scaling);
     options.set_tap_changing_strategy(param.tap_changing_strategy);
     options.set_calculation_initialization(param.calculation_initialization);
+    options.set_batch_initialization(param.batch_initialization);
     options.set_experimental_features(param.experimental_features);
     return options;
 }
@@ -522,6 +530,8 @@ std::optional<CaseParam> construct_case(std::filesystem::path const& case_dir, j
     param.tap_changing_strategy = optimizer_strategy_mapping().at(tap_strategy_str);
     std::string const initialization_str = calculation_method_params.value("calculation_initialization", "default");
     param.calculation_initialization = calculation_initialization_mapping().at(initialization_str);
+    std::string const batch_initialization_str = calculation_method_params.value("batch_initialization", "independent");
+    param.batch_initialization = batch_initialization_mapping().at(batch_initialization_str);
     std::string const experimental_features_str = calculation_method_params.value("experimental_features", "disabled");
     param.experimental_features = experimental_features_mapping().at(experimental_features_str);
     param.case_name += sym ? "-sym"s : "-asym"s;

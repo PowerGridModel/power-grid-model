@@ -19,6 +19,10 @@ The source data are the IEEE 14-bus test case from the University of Washington 
 
 The expected output validates bus voltage magnitude and angle. The reference solution provides five decimal places for voltage magnitude and four decimal places for voltage angle in degrees.
 
+The batch case varies one load over three scenarios and provides per-scenario initial voltage values for node 14.
+Its reference batch output is generated with independent (cold) starts; the validation parameters enable the
+experimental previous-scenario warm start for comparison.
+
 ## Conversion to PGM
 
 The tabular case does not provide physical nominal bus voltages (`BASE_KV` is zero). A common nominal voltage of 100 kV is therefore used for all PGM nodes. This does not change the per-unit power-flow solution when all per-unit network quantities are converted consistently.

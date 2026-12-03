@@ -70,6 +70,12 @@ void run_parallel_jobs(Idx n_threads, functor_c auto job) {
 TEST_CASE("Test CalculationInfo") {
     CalculationInfo log{};
 
+    SUBCASE("Sum individual power-flow iteration counts") {
+        log.log(LogEvent::iterative_pf_solver_num_iter, Idx{2});
+        log.log(LogEvent::iterative_pf_solver_num_iter, Idx{3});
+        CHECK(log.report().at(LogEvent::iterative_pf_solver_num_iter) == doctest::Approx(5.0));
+    }
+
     SUBCASE("Log and report") {
         auto report = log.report();
         CHECK(report.empty());

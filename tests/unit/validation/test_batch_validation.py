@@ -14,8 +14,10 @@ from power_grid_model.validation import ValidationException, assert_valid_batch_
 from power_grid_model.validation.errors import (
     InvalidIdError,
     MultiComponentNotUniqueError,
+    MultiFieldValidationError,
     NotBetweenOrAtError,
     NotBooleanError,
+    NotGreaterThanError,
 )
 
 
@@ -193,6 +195,20 @@ def test_validate_batch_data_update_error(input_data, batch_data, validation_fun
     assert len(errors[2]) == 1
     assert errors[0] == [NotBooleanError(CT.line, AT.from_status, [5, 6])]
     assert errors[2] == [NotBooleanError(CT.line, AT.from_status, [5, 7])]
+
+
+def test_validate_batch_node_initial_voltage_update(original_input_data):
+    node_update = initialize_array(DatasetType.update, CT.node, (1, 1))
+    node_update[AT.id] = [[1]]
+    node_update[AT.u_pu] = [[1.0]]
+
+    errors = validate_batch_data(input_data=original_input_data, update_data={CT.node: node_update})
+    assert MultiFieldValidationError(CT.node, [AT.u_pu, AT.u_angle], [1]) in errors[0]
+
+    node_update[AT.u_angle] = [[0.0]]
+    node_update[AT.u_pu] = [[0.0]]
+    errors = validate_batch_data(input_data=original_input_data, update_data={CT.node: node_update})
+    assert NotGreaterThanError(CT.node, AT.u_pu, [1], 0) in errors[0]
 
 
 @pytest.mark.parametrize("columnar_input", [False, True])

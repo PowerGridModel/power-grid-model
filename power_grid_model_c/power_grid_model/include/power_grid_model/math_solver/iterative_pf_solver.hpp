@@ -106,6 +106,9 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
         main_timer.stop();
 
         log.log(LogEvent::iterative_pf_solver_max_num_iter, num_iter);
+        if (!cache_run) {
+            log.log(LogEvent::iterative_pf_solver_num_iter, num_iter);
+        }
 
         return output;
     }

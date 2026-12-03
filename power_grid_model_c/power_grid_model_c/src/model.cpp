@@ -54,6 +54,7 @@ using power_grid_model_c::cast_to_c;
 using power_grid_model_c::cast_to_cpp;
 using power_grid_model_c::create;
 using power_grid_model_c::destroy;
+using power_grid_model_c::get_batch_initialization;
 using power_grid_model_c::get_calculation_initialization;
 using power_grid_model_c::get_calculation_method;
 using power_grid_model_c::get_calculation_symmetry;
@@ -164,7 +165,8 @@ constexpr auto extract_calculation_options(PGM_Options const& opt) {
                               .max_iter = opt.max_iter,
                               .threading = opt.threading,
                               .short_circuit_voltage_scaling = get_short_circuit_voltage_scaling(opt),
-                              .calculation_initialization = get_calculation_initialization(opt)};
+                              .calculation_initialization = get_calculation_initialization(opt),
+                              .batch_initialization = get_batch_initialization(opt)};
 }
 
 void calculate_single_batch_dimension_impl(MainModel& model, MainModel::Options const& options,

@@ -8,6 +8,7 @@
 #include <power_grid_model/main_model.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <random>
 
 namespace power_grid_model::benchmark {
@@ -212,6 +213,18 @@ class FictionalGridGenerator {
         batch_data.batch_size = batch_size;
         generate_load_series(input_.sym_load, batch_data.sym_load, batch_size);
         generate_load_series(input_.asym_load, batch_data.asym_load, batch_size);
+        generate_power_sensor_series(input_.sym_power_sensor, batch_data.sym_power_sensor, batch_size);
+        generate_power_sensor_series(input_.asym_power_sensor, batch_data.asym_power_sensor, batch_size);
+        return batch_data;
+    }
+
+    BatchData generate_batch_input_time_series(Idx batch_size, std::random_device::result_type seed) {
+        batch_size = std::max(batch_size, Idx{0});
+        gen_ = std::mt19937_64{seed};
+        BatchData batch_data{};
+        batch_data.batch_size = batch_size;
+        generate_time_correlated_load_series(input_.sym_load, batch_data.sym_load, batch_size);
+        generate_time_correlated_load_series(input_.asym_load, batch_data.asym_load, batch_size);
         generate_power_sensor_series(input_.sym_power_sensor, batch_data.sym_power_sensor, batch_size);
         generate_power_sensor_series(input_.asym_power_sensor, batch_data.asym_power_sensor, batch_size);
         return batch_data;
@@ -667,6 +680,35 @@ class FictionalGridGenerator {
                     update_obj.q_specified = {input_obj.q_specified(0) * load_scaling_gen(gen_),
                                               input_obj.q_specified(1) * load_scaling_gen(gen_),
                                               input_obj.q_specified(2) * load_scaling_gen(gen_)};
+                }
+            }
+        }
+    }
+
+    template <class T, class U>
+    void generate_time_correlated_load_series(std::vector<T> const& input, std::vector<U>& load_series,
+                                              Idx batch_size) {
+        std::uniform_real_distribution<double> noise_gen{-0.01, 0.01};
+        load_series.resize(input.size() * batch_size);
+        auto const n_object = std::ssize(input);
+        double noise = 0.0;
+        for (Idx const batch : IdxRange{batch_size}) {
+            noise = 0.8 * noise + noise_gen(gen_);
+            double const daily_profile = 0.85 + 0.15 * std::sin(2.0 * pi * static_cast<double>(batch) / 24.0);
+            double const scaling = daily_profile * (1.0 + noise);
+            for (Idx const object : IdxRange{n_object}) {
+                T const& input_obj = input[object];
+                U& update_obj = load_series[batch * n_object + object];
+                update_obj.id = input_obj.id;
+                update_obj.status = na_IntS;
+                if constexpr (is_symmetric_v<typename T::sym>) {
+                    update_obj.p_specified = input_obj.p_specified * scaling;
+                    update_obj.q_specified = input_obj.q_specified * scaling;
+                } else {
+                    update_obj.p_specified = {input_obj.p_specified(0) * scaling, input_obj.p_specified(1) * scaling,
+                                              input_obj.p_specified(2) * scaling};
+                    update_obj.q_specified = {input_obj.q_specified(0) * scaling, input_obj.q_specified(1) * scaling,
+                                              input_obj.q_specified(2) * scaling};
                 }
             }
         }

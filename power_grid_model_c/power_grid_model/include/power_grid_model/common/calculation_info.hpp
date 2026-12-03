@@ -76,6 +76,7 @@ class CalculationInfo : public Logger {
         case iterate_unknown:
         case calculate_math_result:
         case produce_output:
+        case iterative_pf_solver_num_iter:
             accumulate_log(tag, value);
             return;
         case iterative_pf_solver_max_num_iter:

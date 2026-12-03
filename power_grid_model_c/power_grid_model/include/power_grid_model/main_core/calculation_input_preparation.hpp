@@ -7,6 +7,7 @@
 #include "container_queries.hpp"
 #include "state.hpp"
 #include "state_queries.hpp"
+#include "warm_start.hpp"
 #include "y_bus.hpp"
 
 #include "../calculation_parameters.hpp"
@@ -162,7 +163,8 @@ inline void prepare_input_status(main_model_state_c auto const& state, std::vect
 
 template <symmetry_tag sym>
 inline std::vector<PowerFlowInput<sym>> prepare_power_flow_input(main_model_state_c auto const& state,
-                                                                 Idx n_math_solvers) {
+                                                                 Idx n_math_solvers,
+                                                                 PowerFlowWarmStart const* warm_start = nullptr) {
     using detail::prepare_input;
     using detail::prepare_input_status;
 
@@ -209,6 +211,35 @@ inline std::vector<PowerFlowInput<sym>> prepare_power_flow_input(main_model_stat
         if (n_initial_voltages > 0) {
             pf_input[math_idx.group].initial_voltage[math_idx.pos] =
                 ComplexValue<sym>{initial_voltage / static_cast<double>(n_initial_voltages)};
+        }
+    }
+
+    if (warm_start != nullptr) {
+        auto const* warm_voltage = std::get_if<std::vector<std::optional<ComplexValue<sym>>>>(&warm_start->voltage);
+        if (warm_voltage != nullptr) {
+            for (Idx topo_node_idx = 0;
+                 topo_node_idx != narrow_cast<Idx>(state.reduced_topology->topo_node_coup.topo_nodes.size());
+                 ++topo_node_idx) {
+                Idx2D const math_idx = state.topo_comp_coup->node[topo_node_idx];
+                if (math_idx.group == isolated_component) {
+                    continue;
+                }
+
+                ComplexValue<sym> initial_voltage{};
+                Idx n_initial_voltages = 0;
+                for (Idx const total_node_idx :
+                     state.reduced_topology->topo_node_coup.topo_nodes[topo_node_idx].user_nodes) {
+                    if (total_node_idx < narrow_cast<Idx>(warm_voltage->size()) &&
+                        (*warm_voltage)[total_node_idx].has_value()) {
+                        initial_voltage += *(*warm_voltage)[total_node_idx];
+                        ++n_initial_voltages;
+                    }
+                }
+                if (n_initial_voltages > 0) {
+                    pf_input[math_idx.group].initial_voltage[math_idx.pos] =
+                        initial_voltage / static_cast<double>(n_initial_voltages);
+                }
+            }
         }
     }
 

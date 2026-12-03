@@ -24,6 +24,7 @@ namespace power_grid_model {
 class Node final : public Base {
   public:
     using InputType = NodeInput;
+    using UpdateType = NodeUpdate;
     template <symmetry_tag sym> using OutputType = NodeOutput<sym>;
     using ShortCircuitOutputType = NodeShortCircuitOutput;
     static constexpr char const* name = "node";
@@ -32,11 +33,22 @@ class Node final : public Base {
     explicit Node(NodeInput const& node_input)
         : Base{node_input}, u_rated_{node_input.u_rated}, u_pu_{node_input.u_pu}, u_angle_{node_input.u_angle} {}
 
-    // update node, nothing happens here
-    static constexpr UpdateChange update(BaseUpdate const& /* update_data */) {
+    UpdateChange update(NodeUpdate const& update_data) {
+        assert(update_data.id == this->id() || is_nan(update_data.id));
+        if (!is_nan(update_data.u_pu)) {
+            u_pu_ = update_data.u_pu;
+        }
+        if (!is_nan(update_data.u_angle)) {
+            u_angle_ = update_data.u_angle;
+        }
         return {.topo = false, .param = false};
     }
-    static constexpr BaseUpdate inverse(BaseUpdate update_data) { return update_data; }
+    NodeUpdate inverse(NodeUpdate update_data) const {
+        assert(update_data.id == this->id() || is_nan(update_data.id));
+        set_if_not_nan(update_data.u_pu, u_pu_);
+        set_if_not_nan(update_data.u_angle, u_angle_);
+        return update_data;
+    }
 
     // energized
     template <symmetry_tag sym>

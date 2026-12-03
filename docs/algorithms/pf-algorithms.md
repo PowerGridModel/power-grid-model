@@ -149,7 +149,8 @@ start.
 
 The node input attributes `u_pu` and `u_angle` can supply an initial voltage phasor for iterative power-flow
 calculations. Specify both attributes together; the magnitude must be greater than zero and the angle is in radians.
-They are optional and cannot be updated.
+They are optional and can also be updated per batch scenario (experimental; requires
+`experimental_features=ExperimentalFeatures.enabled`).
 
 ```python
 # Assuming `node` is your node input array and `input_data` contains the rest of the grid:
@@ -171,6 +172,19 @@ negative conductances, and the guess can lie outside the region where Newton-Rap
 The calculation then diverges, or stops at a singular Jacobian, although the power flow has a solution that a flat
 start reaches.
 A flat start is also the common start of other power flow tools, which makes results and iteration counts comparable.
+
+### Warm start in batch calculations
+
+For time-series batches, `batch_initialization=BatchInitialization.previous_scenario` seeds each scenario from the
+previous successful scenario's converged node voltages. This can reduce iterations when consecutive scenarios are
+similar. The first scenario of a batch, the first scenario in each parallel chunk, and any scenario following a
+failed scenario use the configured `calculation_initialization` and available node `u_pu`/`u_angle` values.
+
+Precedence per bus is previous converged voltage, then node input/update, then `calculation_initialization`.
+The warm state is remapped by node across topology changes; buses without a previous value fall back to the remaining
+sources. In multi-threaded batches, scenarios are assigned to contiguous chunks, so each chunk starts cold and results
+may differ slightly from sequential execution within the configured error tolerance. Linear methods do not use
+initial voltages. This option is experimental and requires `experimental_features=ExperimentalFeatures.enabled`.
 
 ### PV nodes and reactive-power limits
 

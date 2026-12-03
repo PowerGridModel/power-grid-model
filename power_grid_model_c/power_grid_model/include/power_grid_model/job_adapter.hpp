@@ -14,11 +14,13 @@
 #include "common/exception.hpp"
 #include "common/logging.hpp"
 #include "main_core/update.hpp"
+#include "main_core/warm_start.hpp"
 
 #include <algorithm>
 #include <functional>
 #include <memory>
 #include <span>
+#include <utility>
 
 namespace power_grid_model {
 
@@ -57,6 +59,7 @@ template <class MainModel> class JobAdapter : public JobInterface {
             all_scenarios_sequence_ = other.all_scenarios_sequence_;
             state_requests_ = other.state_requests_;
             state_outputs_ = other.state_outputs_;
+            warm_start_.reset();
         }
         return *this;
     }
@@ -69,7 +72,8 @@ template <class MainModel> class JobAdapter : public JobInterface {
           independence_flags_{std::move(other.independence_flags_)},
           all_scenarios_sequence_{std::move(other.all_scenarios_sequence_)},
           state_requests_{other.state_requests_},
-          state_outputs_{other.state_outputs_} {}
+          state_outputs_{other.state_outputs_},
+          warm_start_{std::move(other.warm_start_)} {}
     JobAdapter& operator=(JobAdapter&& other) noexcept {
         if (this != &other) {
             model_copy_ = std::move(other.model_copy_);
@@ -81,6 +85,7 @@ template <class MainModel> class JobAdapter : public JobInterface {
             all_scenarios_sequence_ = std::move(other.all_scenarios_sequence_);
             state_requests_ = other.state_requests_;
             state_outputs_ = other.state_outputs_;
+            warm_start_ = std::move(other.warm_start_);
         }
         return *this;
     }
@@ -99,14 +104,32 @@ template <class MainModel> class JobAdapter : public JobInterface {
     std::shared_ptr<typename ModelType::SequenceIdx> all_scenarios_sequence_;
     std::span<ModelStateRequest const> state_requests_;
     std::span<std::optional<ModelStateOutput>> state_outputs_;
+    std::optional<PowerFlowWarmStart> warm_start_;
     // current_scenario_sequence_cache_ is calculated per scenario, so it is excluded from the constructors.
     ModelType::SequenceIdx current_scenario_sequence_cache_{};
 
-    void calculate_impl(MutableDataset const& result_data, Idx scenario_idx, Logger& logger) const {
+    bool is_scenario_order_dependent_impl() const {
+        return options_.get().calculation_type == CalculationType::power_flow &&
+               options_.get().batch_initialization == BatchInitialization::previous_scenario;
+    }
+
+    void scenario_failed_impl() { warm_start_.reset(); }
+
+    void calculate_impl(MutableDataset const& result_data, Idx scenario_idx, Logger& logger) {
         ModelStateRequest const* state_request = state_requests_.empty() ? nullptr : &state_requests_[scenario_idx];
         ModelStateOutput state_output;
-        MainModel::calculator(options_.get(), model_reference_.get(), result_data.get_individual_scenario(scenario_idx),
-                              false, logger, state_request, state_requests_.empty() ? nullptr : &state_output);
+        auto const& options = options_.get();
+        if (is_scenario_order_dependent()) {
+            auto previous = std::exchange(warm_start_, std::nullopt);
+            PowerFlowWarmStart next;
+            MainModel::calculator(options, model_reference_.get(), result_data.get_individual_scenario(scenario_idx),
+                                  false, logger, state_request, state_requests_.empty() ? nullptr : &state_output,
+                                  previous ? &*previous : nullptr, &next);
+            warm_start_ = std::move(next);
+        } else {
+            MainModel::calculator(options, model_reference_.get(), result_data.get_individual_scenario(scenario_idx),
+                                  false, logger, state_request, state_requests_.empty() ? nullptr : &state_output);
+        }
         if (!state_requests_.empty() &&
             (state_request->y_bus || state_request->jacobian || state_request->nodal_state)) {
             state_outputs_[scenario_idx] = std::move(state_output);

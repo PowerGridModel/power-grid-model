@@ -256,6 +256,14 @@ enum PGM_CalculationInitialization {
 };
 
 /**
+ * @brief Initialization strategy for consecutive batch power-flow scenarios.
+ */
+enum PGM_BatchInitialization {
+    PGM_batch_initialization_independent = 0,       /**< initialize every scenario independently */
+    PGM_batch_initialization_previous_scenario = 1, /**< reuse the previous successful scenario's voltages */
+};
+
+/**
  * @brief Enumeration of tap changing strategies.
  *
  */

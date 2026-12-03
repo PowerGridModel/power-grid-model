@@ -39,6 +39,10 @@ class Options {
         handle_.call_with(PGM_set_calculation_initialization, get(), calculation_initialization);
     }
 
+    void set_batch_initialization(Idx batch_initialization) {
+        handle_.call_with(PGM_set_batch_initialization, get(), batch_initialization);
+    }
+
     void set_tap_changing_strategy(Idx tap_changing_strategy) {
         handle_.call_with(PGM_set_tap_changing_strategy, get(), tap_changing_strategy);
     }

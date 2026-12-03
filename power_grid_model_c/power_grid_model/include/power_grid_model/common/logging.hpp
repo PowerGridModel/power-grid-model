@@ -70,6 +70,7 @@ enum class LogEvent : int16_t {
     iterate_unknown = 3251,
     max_num_iter = 3252,
     iterative_pf_solver_max_num_iter = 3253,
+    iterative_pf_solver_num_iter = 3254,
 
     // math solver run: result calculation
     calculate_math_result = 3290,

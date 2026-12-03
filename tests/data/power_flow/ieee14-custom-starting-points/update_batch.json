@@ -1,0 +1,32 @@
+{
+  "version": "1.0",
+  "type": "update",
+  "is_batch": true,
+  "attributes": {},
+  "data": [
+    {
+      "sym_load": [
+        {"id": 207, "p_specified": 8910000.0, "q_specified": 5742000.0}
+      ],
+      "node": [
+        {"id": 14, "u_pu": 1.03553, "u_angle": -0.27984}
+      ]
+    },
+    {
+      "sym_load": [
+        {"id": 207, "p_specified": 9000000.0, "q_specified": 5800000.0}
+      ],
+      "node": [
+        {"id": 14, "u_pu": 1.036, "u_angle": -0.28}
+      ]
+    },
+    {
+      "sym_load": [
+        {"id": 207, "p_specified": 9090000.0, "q_specified": 5858000.0}
+      ],
+      "node": [
+        {"id": 14, "u_pu": 1.0365, "u_angle": -0.2805}
+      ]
+    }
+  ]
+}

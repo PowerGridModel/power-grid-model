@@ -33,6 +33,7 @@ struct MainModelOptions {
 
     ShortCircuitVoltageScaling short_circuit_voltage_scaling{ShortCircuitVoltageScaling::maximum};
     CalculationInitialization calculation_initialization{CalculationInitialization::default_initialization};
+    BatchInitialization batch_initialization{BatchInitialization::independent};
 };
 
 } // namespace power_grid_model

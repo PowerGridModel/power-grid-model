@@ -43,10 +43,12 @@ from power_grid_model._core.dataset_definitions import (
     _str_to_component_type,
 )
 from power_grid_model._core.enum import (
+    BatchInitialization,
     CalculationInitialization,
     CalculationMethod,
     CalculationType,
     ComponentAttributeFilterOptions,
+    ExperimentalFeatures,
     ShortCircuitVoltageScaling,
     TapChangingStrategy,
     _ExperimentalFeatures,
@@ -314,6 +316,7 @@ class PowerGridModel:
         as_enum_value("tap_changing_strategy", TapChangingStrategy)
         as_enum_value("short_circuit_voltage_scaling", ShortCircuitVoltageScaling)
         as_enum_value("calculation_initialization", CalculationInitialization)
+        as_enum_value("batch_initialization", BatchInitialization)
         as_enum_value("experimental_features", _ExperimentalFeatures)
 
         opt = Options()
@@ -436,6 +439,7 @@ class PowerGridModel:
         decode_error: bool = True,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
         calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
+        batch_initialization: BatchInitialization | str = BatchInitialization.independent,
         get_model_state: bool | Sequence[StateOutputRequest] = False,
         experimental_features: _ExperimentalFeatures | str = _ExperimentalFeatures.disabled,
     ) -> Dataset | tuple[Dataset, ModelState | list[ModelState | None] | None]:
@@ -448,6 +452,7 @@ class PowerGridModel:
             calculation_method=calculation_method,
             tap_changing_strategy=tap_changing_strategy,
             calculation_initialization=calculation_initialization,
+            batch_initialization=batch_initialization,
             threading=threading,
             experimental_features=experimental_features,
         )
@@ -553,6 +558,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> SingleRowBasedDataset: ...
     @overload
     def calculate_power_flow(
@@ -569,6 +576,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> SingleColumnarOutputDataset: ...
     @overload
     def calculate_power_flow(
@@ -585,6 +594,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> SingleOutputDataset: ...
     @overload
     def calculate_power_flow(
@@ -601,6 +612,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> DenseBatchRowBasedOutputDataset: ...
     @overload
     def calculate_power_flow(
@@ -617,6 +630,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> DenseBatchColumnarOutputDataset: ...
     @overload
     def calculate_power_flow(
@@ -633,6 +648,8 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
+        batch_initialization: BatchInitialization | str = ...,
+        experimental_features: ExperimentalFeatures | str = ...,
     ) -> DenseBatchOutputDataset: ...
     @overload
     def calculate_power_flow(
@@ -650,6 +667,8 @@ class PowerGridModel:
         decode_error: bool = True,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
         calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
+        batch_initialization: BatchInitialization | str = BatchInitialization.independent,
+        experimental_features: ExperimentalFeatures | str = ExperimentalFeatures.disabled,
     ) -> tuple[Dataset, ModelState | None]: ...
     @overload
     def calculate_power_flow(
@@ -666,6 +685,8 @@ class PowerGridModel:
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
+        batch_initialization: BatchInitialization | str = BatchInitialization.independent,
+        experimental_features: ExperimentalFeatures | str = ExperimentalFeatures.disabled,
     ) -> Dataset | tuple[Dataset, ModelState | list[ModelState | None] | None]: ...
 
     def calculate_power_flow(  # noqa: PLR0913
@@ -682,6 +703,8 @@ class PowerGridModel:
         decode_error: bool = True,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
         calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
+        batch_initialization: BatchInitialization | str = BatchInitialization.independent,
+        experimental_features: ExperimentalFeatures | str = ExperimentalFeatures.disabled,
         get_model_state: bool | Sequence[StateOutputRequest] = False,
     ) -> Dataset | tuple[Dataset, ModelState | list[ModelState | None] | None]:
         """
@@ -757,6 +780,12 @@ class PowerGridModel:
                   their reference voltage and voltage regulated nodes at their reference magnitude.
                 - average_source: Every node at the average reference voltage of all sources with its phase shift,
                   as in the iterative current power flow.
+            batch_initialization (an enumeration or string): Batch power-flow initialization strategy.
+                `independent` initializes each scenario separately. Experimental `previous_scenario` starts a scenario
+                from the previous successful scenario's converged voltages.
+            experimental_features (an enumeration or string): Enable experimental calculation features. Set to
+                `ExperimentalFeatures.enabled` to use `batch_initialization="previous_scenario"` or per-scenario node
+                `u_pu`/`u_angle` updates.
             get_model_state (bool or sequence of StateOutputRequest, optional):
                 Request typed native solver state. True requests Y-bus and Jacobian for every scenario; a sequence
                 selects requested fields per flattened batch scenario. The sequence length must match the total
@@ -789,7 +818,9 @@ class PowerGridModel:
             decode_error=decode_error,
             tap_changing_strategy=tap_changing_strategy,
             calculation_initialization=calculation_initialization,
+            batch_initialization=batch_initialization,
             get_model_state=get_model_state,
+            experimental_features=experimental_features,
         )
 
     @overload

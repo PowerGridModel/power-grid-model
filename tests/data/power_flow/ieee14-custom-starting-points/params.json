@@ -1,5 +1,7 @@
 {
   "calculation_method": ["newton_raphson"],
+  "batch_initialization": "previous_scenario",
+  "experimental_features": "enabled",
   "rtol": 1e-5,
   "atol": 1e-5
 }

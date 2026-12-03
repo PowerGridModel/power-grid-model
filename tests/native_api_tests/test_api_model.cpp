@@ -399,6 +399,19 @@ TEST_CASE("API Model") {
         CHECK(batch_node_result_u_angle[3] == doctest::Approx(0.0));
     }
 
+    SUBCASE("Batch initialization option") {
+        options.set_batch_initialization(PGM_batch_initialization_previous_scenario);
+        CHECK_THROWS_WITH_AS(model.calculate(options, batch_output_dataset, batch_update_dataset),
+                             doctest::Contains("experimental feature"), PowerGridError);
+
+        options.set_experimental_features(PGM_experimental_features_enabled);
+        CHECK_NOTHROW(model.calculate(options, batch_output_dataset, batch_update_dataset));
+
+        options.set_batch_initialization(-1);
+        CHECK_THROWS_WITH_AS(model.calculate(options, batch_output_dataset, batch_update_dataset),
+                             doctest::Contains("PGM_BatchInitialization"), PowerGridError);
+    }
+
     SUBCASE("Input error handling") {
         SUBCASE("Construction error") {
             auto const bad_load_id_state_json = R"json({

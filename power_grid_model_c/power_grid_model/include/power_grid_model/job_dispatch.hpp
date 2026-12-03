@@ -61,7 +61,7 @@ class JobDispatch {
         adapter.prepare_job_dispatch(update_data);
         auto single_job = JobDispatch::single_thread_job(adapter, result_data, update_data, exceptions, log);
 
-        job_dispatch(single_job, n_scenarios, threading);
+        job_dispatch(single_job, n_scenarios, threading, adapter.is_scenario_order_dependent());
 
         handle_batch_exceptions(exceptions);
 
@@ -93,9 +93,8 @@ class JobDispatch {
                                   UpdateDataset const& update_data,
                                   std::vector<std::pair<PowerGridErrorCode, std::string>>& exceptions,
                                   common::logging::MultiThreadedLogger& base_log) {
-        return [&base_adapter, &exceptions, &result_data, &update_data, &base_log](Idx start, Idx stride,
-                                                                                   Idx n_scenarios) {
-            assert(n_scenarios <= std::ranges::ssize(exceptions));
+        return [&base_adapter, &exceptions, &result_data, &update_data, &base_log](Idx start, Idx stride, Idx end) {
+            assert(end <= std::ranges::ssize(exceptions));
             auto thread_log_ptr = base_log.create_child();
             Logger& thread_log = *thread_log_ptr;
 
@@ -129,11 +128,15 @@ class JobDispatch {
                 adapter.calculate(result_data, scenario_idx, thread_log);
             };
 
-            auto calculate_scenario = JobDispatch::call_with<Idx>(std::move(run), std::move(setup), std::move(winddown),
-                                                                  JobDispatch::scenario_exception_handler(exceptions),
-                                                                  std::move(recover_from_bad));
+            auto calculate_scenario = JobDispatch::call_with<Idx>(
+                std::move(run), std::move(setup), std::move(winddown),
+                [&adapter, handler = JobDispatch::scenario_exception_handler(exceptions)](Idx scenario_idx) {
+                    adapter.scenario_failed();
+                    handler(scenario_idx);
+                },
+                std::move(recover_from_bad));
 
-            for (Idx scenario_idx = start; scenario_idx < n_scenarios; scenario_idx += stride) {
+            for (Idx scenario_idx = start; scenario_idx < end; scenario_idx += stride) {
                 Timer const t_total_single{thread_log, LogEvent::total_single_calculation_in_thread};
                 calculate_scenario(scenario_idx);
             }
@@ -144,12 +147,28 @@ class JobDispatch {
 
     template <typename RunSingleJobFn>
         requires std::invocable<std::remove_cvref_t<RunSingleJobFn>, Idx /*start*/, Idx /*stride*/, Idx /*n_scenarios*/>
-    static void job_dispatch(RunSingleJobFn single_thread_job, Idx n_scenarios, Idx threading) {
+    static void job_dispatch(RunSingleJobFn single_thread_job, Idx n_scenarios, Idx threading,
+                             bool scenario_order_dependent = false) {
         // run batches sequential or parallel
         auto const n_thread = n_threads(n_scenarios, threading);
         if (n_thread == 1) {
             // run all in sequential
             single_thread_job(0, 1, n_scenarios);
+        } else if (scenario_order_dependent) {
+            Idx const chunk_size = n_scenarios / n_thread;
+            Idx const extra_scenarios = n_scenarios % n_thread;
+            Idx chunk_begin = 0;
+            std::vector<std::jthread> threads;
+            threads.reserve(n_thread);
+            for (Idx thread_number = 0; thread_number < n_thread; ++thread_number) {
+                Idx const thread_chunk_size = chunk_size + (thread_number < extra_scenarios ? 1 : 0);
+                Idx const chunk_end = chunk_begin + thread_chunk_size;
+                threads.emplace_back(single_thread_job, chunk_begin, 1, chunk_end);
+                chunk_begin = chunk_end;
+            }
+            for (auto& thread : threads) {
+                thread.join();
+            }
         } else {
             // create parallel threads
             std::vector<std::jthread> threads;
