@@ -36,9 +36,9 @@ struct member_pointer_traits<AttributeType InputComponentType::*> {
     using value_type = AttributeType;
 };
 
-template <auto Attribute> using member_value_t = typename member_pointer_traits<decltype(Attribute)>::value_type;
+template <auto Attribute> using member_value_t = member_pointer_traits<decltype(Attribute)>::value_type;
 template <auto FilterAttribute>
-using filtered_valid_id_table_t = typename rules::FilteredValidId<member_value_t<FilterAttribute>>::FilterTable;
+using filtered_valid_id_table_t = rules::FilteredValidId<member_value_t<FilterAttribute>>::FilterTable;
 
 template <class InputComponentType> inline auto get_ids_span(auto const component_span) {
     auto const ids = meta_data::get_attribute_span(component_span, &InputComponentType::id, "id");
@@ -137,7 +137,7 @@ template <auto InputAttribute>
 inline RuleDefinition make_valid_id_rule(std::string_view attribute_name,
                                          std::span<std::string_view const> ref_components) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
-    using InputComponentType = typename InputTrait::struct_type;
+    using InputComponentType = InputTrait::struct_type;
 
     auto const apply_to_component = [attribute_name](ValidationContext const& context, Issues& issues,
                                                      auto const& component_span, std::string_view component_name,
