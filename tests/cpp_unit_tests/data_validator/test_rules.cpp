@@ -196,12 +196,9 @@ TEST_CASE("Validation rules") {
 
     SUBCASE("floating inclusive upper bound reports values greater than the bound, but not lower or equal values or "
             "NaN") {
-        constexpr auto values = std::array{-std::numeric_limits<float>::infinity(),
-                                            -1.0F,
-                                            2.0F,
-                                            2.5F,
-                                            std::numeric_limits<float>::quiet_NaN(),
-                                            std::numeric_limits<float>::infinity()};
+        constexpr auto values =
+            std::array{-std::numeric_limits<double>::infinity(), -1.0, 2.0, 2.5, power_grid_model::nan,
+                       std::numeric_limits<double>::infinity()};
         constexpr auto ids = std::array{ID{1}, ID{2}, ID{3}, ID{4}, ID{5}, ID{6}};
         static_assert(values.size() == ids.size());
 
