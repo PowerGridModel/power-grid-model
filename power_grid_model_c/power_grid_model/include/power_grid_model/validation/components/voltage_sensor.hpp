@@ -6,7 +6,6 @@
 
 #include "../../auxiliary/input.hpp"
 #include "../../common/common.hpp"
-#include "../../common/enum.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"

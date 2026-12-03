@@ -62,18 +62,24 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
 }
 
 constexpr bool is_applicable(ConditionalValidationType condition, ValidationContext const& context) {
+    // an unspecified option means "all values are possible", so the condition is applicable
+    auto const matches = [](auto const& option, auto expected) {
+        return option.transform([expected](auto actual) { return actual == expected; }).value_or(true);
+    };
+    auto const& options = context.options;
+
     switch (condition) {
         using enum ConditionalValidationType;
     case always:
         return true;
     case only_asymmetric:
-        return context.options.calculation_symmetry == CalculationSymmetry::asymmetric;
+        return matches(options.calculation_symmetry, CalculationSymmetry::asymmetric);
     case only_power_flow:
-        return context.options.calculation_type == CalculationType::power_flow;
+        return matches(options.calculation_type, CalculationType::power_flow);
     case only_state_estimation:
-        return context.options.calculation_type == CalculationType::state_estimation;
+        return matches(options.calculation_type, CalculationType::state_estimation);
     case only_short_circuit:
-        return context.options.calculation_type == CalculationType::short_circuit;
+        return matches(options.calculation_type, CalculationType::short_circuit);
     default:
         throw BadInternalEnumValueError{
             "validation::detail::is_applicable(ConditionalValidationType condition, ValidationContext const& context)",
