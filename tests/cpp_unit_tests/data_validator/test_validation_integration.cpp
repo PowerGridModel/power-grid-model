@@ -34,11 +34,11 @@ TEST_CASE("Validation integration") {
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
-    SUBCASE("DataValidatorOptions defaults to symmetric power flow") {
+    SUBCASE("DataValidatorOptions defaults to unspecified calculation type and symmetry") {
         DataValidatorOptions const options{};
 
-        CHECK(options.calculation_type == CalculationType::power_flow);
-        CHECK(options.calculation_symmetry == CalculationSymmetry::symmetric);
+        CHECK_FALSE(options.calculation_type.has_value());
+        CHECK_FALSE(options.calculation_symmetry.has_value());
     }
 
     SUBCASE("batch validation checks line status without node or r1 validation") {
