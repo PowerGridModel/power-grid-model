@@ -37,7 +37,8 @@ PGM_API PGM_PowerGridModel* PGM_create_model(PGM_Handle* handle, double system_f
  * @brief Update the model by changing mutable attributes of some elements.
  *
  * Use PGM_error_code() and PGM_error_message() to check if there are errors in the update.
- * NOTE: The model will be in an undefined state after errors occured during the update and should be destroyed.
+ *
+ * @warning The model will be in an undefined state after errors occured during the update and should be destroyed.
  *
  * @param handle
  * @param model A pointer to an existing model.
@@ -96,9 +97,11 @@ PGM_API void PGM_get_indexer(PGM_Handle* handle, PGM_PowerGridModel const* model
  * interpret the combined dataset as a cartesian product on a linked list of all the scenarios.
  * Each batch dataset in the linked list represents one dimension of the cartesian product.
  *
- * You need to pre-allocate all output buffer.
+ * You need to pre-allocate all desired output buffers.
  *
  * Use PGM_error_code() and PGM_error_message() to check the error.
+ *
+ * @warning The output buffer contents for failing scenarios are unspecified.
  *
  * @param handle
  * @param model A pointer to an existing model.
@@ -107,7 +110,7 @@ PGM_API void PGM_get_indexer(PGM_Handle* handle, PGM_PowerGridModel const* model
  *   The dataset should have type "*_output", depending on the type of dataset.
  *   You need to pre-allocate all output memory buffers.
  *   You do not need to output all the component types as in the input.
- *   For example, you can choose only create output buffers for node, not for line.
+ *   For example, you can choose to only create output buffers for node and not for line.
  * @param batch_dataset A pointer to an instance of PGM_ConstDataset for batch calculation.
  *   Or NULL for single calculation.
  *   The dataset should have is_batch == true. The type of the dataset should be "update".
