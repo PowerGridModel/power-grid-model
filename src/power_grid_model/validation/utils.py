@@ -12,7 +12,7 @@ from typing import Any, cast
 import numpy as np
 
 from power_grid_model._core.dataset_definitions import AttributeType, ComponentType, DatasetType
-from power_grid_model._core.power_grid_meta import power_grid_meta_data
+from power_grid_model._core.power_grid_meta import _power_grid_meta_data
 from power_grid_model.data_types import SingleArray, SingleComponentData, SingleDataset
 from power_grid_model.validation.errors import ValidationError
 
@@ -190,7 +190,7 @@ def errors_to_string(
 
 def _nan_type(component: ComponentType, field: str, data_type: DatasetType = DatasetType.input):
     """Helper function to retrieve the nan value for a certain field as defined in the power_grid_meta_data."""
-    return power_grid_meta_data[data_type][component].nans[field]
+    return _power_grid_meta_data[data_type][component].nans[field]
 
 
 def _get_indexer(source: np.ndarray, target: np.ndarray, default_value: int | None = None) -> np.ndarray:

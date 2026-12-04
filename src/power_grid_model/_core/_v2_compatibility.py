@@ -12,6 +12,9 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
+from power_grid_model._core.dataset_definitions import _DEPRECATED_DATASET_COMPONENTS, ComponentType, DatasetType
+from power_grid_model._core.enum import CalculationType
+
 _POSITIONAL_KINDS = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
 
 
@@ -66,3 +69,35 @@ def deprecate_positional_arguments[**P, R](function: Callable[P, R]) -> Callable
     # runtime introspection (inspect.signature, IDEs, docs) keeps showing the v1-compatible signature
     wrapper.__signature__ = v1_signature  # type: ignore[attr-defined]
     return wrapper
+
+
+def _warn_or_raise(msg: str, *, enforce: bool, stacklevel: int) -> None:
+    # TODO(mgovers): v2: always raise
+    if enforce:
+        raise KeyError(msg)
+    warnings.warn(msg, DeprecationWarning, stacklevel=stacklevel + 1)
+
+
+def deprecate_dataset_component(
+    dataset_type: DatasetType, component_type: ComponentType, *, enforce: bool = False, stacklevel: int = 2
+) -> None:
+    """Warn (or raise, if ``enforce``) when a (dataset, component) combination is removed in v2."""
+    if component_type in _DEPRECATED_DATASET_COMPONENTS.get(dataset_type, ()):
+        _warn_or_raise(
+            f"Component '{component_type}' in dataset '{dataset_type}' is deprecated and will be removed in "
+            "power-grid-model v2.",
+            enforce=enforce,
+            stacklevel=stacklevel,
+        )
+
+
+def deprecate_output_component(
+    calculation_type: CalculationType, component_type: ComponentType, *, enforce: bool = False, stacklevel: int = 2
+) -> None:
+    """Warn (or raise, if ``enforce``) when requesting output of a component that the calculation does not produce."""
+    _warn_or_raise(
+        f"Requesting '{component_type}' output for {calculation_type.name} calculations is deprecated and will raise "
+        "an error in power-grid-model v2.",
+        enforce=enforce,
+        stacklevel=stacklevel,
+    )

@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
+import warnings
+from contextlib import suppress
 from copy import copy, deepcopy
 
 import numpy as np
@@ -12,6 +14,7 @@ from power_grid_model import (
     AttributeType as AT,
     BranchSide,
     CalculationInitialization,
+    CalculationType,
     ComponentAttributeFilterOptions,
     ComponentType as CT,
     DatasetType as DT,
@@ -19,7 +22,9 @@ from power_grid_model import (
     MeasuredTerminalType,
     PowerGridModel,
     initialize_array,
+    power_grid_meta_data,
 )
+from power_grid_model._core.power_grid_model import _EXCLUDED_OUTPUT_COMPONENTS
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
@@ -152,6 +157,50 @@ def model(input):
 @pytest.fixture
 def empty_model():
     return PowerGridModel({})
+
+
+def test_deprecated_dataset_components():
+    with pytest.warns(DeprecationWarning, match="v2") as record:
+        initialize_array(DT.sym_output, CT.fault, 1)
+    assert [w.filename for w in record] == [__file__]
+    with pytest.warns(DeprecationWarning, match="v2") as record:
+        power_grid_meta_data[DT.sc_output]["sym_voltage_sensor"]
+    assert [w.filename for w in record] == [__file__]
+    with pytest.warns(DeprecationWarning, match="v2"):
+        power_grid_meta_data[DT.sc_output].get(CT.asym_power_sensor)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        initialize_array(DT.sc_output, CT.fault, 1)
+        initialize_array(DT.sym_output, CT.sym_voltage_sensor, 1)
+        list(power_grid_meta_data[DT.sc_output].items())
+        assert CT.fault in power_grid_meta_data[DT.sym_output]
+        assert power_grid_meta_data[DT.sym_output].get("unknown") is None
+
+
+@pytest.mark.parametrize(
+    ("calculation_type", "component"),
+    [
+        (calculation_type, component)
+        for calculation_type, components in _EXCLUDED_OUTPUT_COMPONENTS.items()
+        for component in sorted(components)
+    ],
+)
+def test_deprecated_requested_output(model: PowerGridModel, calculation_type: CalculationType, component: CT):
+    name = f"calculate_{calculation_type.name}"
+    # the calculation itself may still fail afterwards, e.g. unobservable state estimation
+    with pytest.warns(DeprecationWarning, match="v2") as record, suppress(KeyError, PowerGridError):
+        getattr(model, name)(output_component_types={component: None})
+    assert record[0].filename == __file__
+
+    with pytest.raises(KeyError, match="v2"):
+        getattr(model, f"_{name}")(output_component_types=[component], experimental_features="enabled")
+
+
+def test_requested_output_without_deprecation(model: PowerGridModel):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.calculate_power_flow(output_component_types=[CT.node])
 
 
 def test_simple_power_flow(model: PowerGridModel, sym_output):
