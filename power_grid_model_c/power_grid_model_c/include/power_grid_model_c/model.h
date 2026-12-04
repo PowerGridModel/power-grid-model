@@ -38,7 +38,7 @@ PGM_API PGM_PowerGridModel* PGM_create_model(PGM_Handle* handle, double system_f
  *
  * Use PGM_error_code() and PGM_error_message() to check if there are errors in the update.
  *
- * @warning The model will be in an undefined state after errors occured during the update and should be destroyed.
+ * @warning If an update fails, the model is left in an undefined state and should be destroyed.
  *
  * @param handle
  * @param model A pointer to an existing model.
@@ -101,7 +101,7 @@ PGM_API void PGM_get_indexer(PGM_Handle* handle, PGM_PowerGridModel const* model
  *
  * Use PGM_error_code() and PGM_error_message() to check the error.
  *
- * @warning The output buffer contents for failing scenarios are unspecified.
+ * @warning For scenarios that fail, the contents of their output buffers are unspecified.
  *
  * @param handle
  * @param model A pointer to an existing model.
