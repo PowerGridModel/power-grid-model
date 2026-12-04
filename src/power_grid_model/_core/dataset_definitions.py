@@ -294,6 +294,24 @@ class AttributeType(StrEnum, metaclass=_MetaEnum):
     def __repr__(self):
         return self.value
 
+# TODO(mgovers): v2: remove
+_DEPRECATED_DATASET_COMPONENTS: dict[DatasetType, frozenset[ComponentType]] = {
+    DatasetType.sym_output: frozenset({
+        ComponentType.fault,
+    }),
+    DatasetType.asym_output: frozenset({
+        ComponentType.fault,
+    }),
+    DatasetType.sc_output: frozenset({
+        ComponentType.sym_voltage_sensor,
+        ComponentType.asym_voltage_sensor,
+        ComponentType.sym_power_sensor,
+        ComponentType.asym_power_sensor,
+        ComponentType.sym_current_sensor,
+        ComponentType.asym_current_sensor,
+    }),
+}
+
 type DatasetTypeLike = DatasetType | str
 DatasetTypeVar = TypeVar("DatasetTypeVar", bound=DatasetTypeLike)  # helper used for type deduction
 

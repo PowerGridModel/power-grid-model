@@ -814,6 +814,7 @@ The state estimator uses the data to evaluate the state of the grid with the hig
 
 A sensor only has output for state estimation.
 For other calculation types, sensor output is undefined.
+Requesting sensor output in the `sc_output` dataset is deprecated and will raise an error in power-grid-model v2.
 The sensor output attribute `energized` is derived from whether the measured object is energized at the measured
 terminal, regardless of whether the measurement is included in state estimation.
 If the measured object is not energized at the measured terminal, all residual values are zero.
@@ -1151,6 +1152,8 @@ If any of the faults in any of the scenarios within a batch are not `three_phase
 #### Steady state output
 
 A `fault` has no steady state output.
+Requesting `fault` in the `sym_output` or `asym_output` dataset is deprecated and will raise an error in
+power-grid-model v2.
 
 #### Short circuit output
 

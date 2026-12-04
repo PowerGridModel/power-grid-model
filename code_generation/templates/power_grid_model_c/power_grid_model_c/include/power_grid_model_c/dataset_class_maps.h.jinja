@@ -27,11 +27,12 @@ extern "C" {
 PGM_API extern PGM_MetaDataset const* const PGM_def_{{ dataset }};
 // components of {{ dataset }}
 {% for component, attributes in components.items() -%}
+{% set deprecated = 'PGM_DEPRECATED("' ~ dataset ~ ' ' ~ component ~ ' is deprecated and will be removed in power-grid-model v2") ' if component in deprecated_map.get(dataset, []) else '' -%}
 // component {{ component }}
-PGM_API extern PGM_MetaComponent const* const PGM_def_{{ dataset }}_{{ component }};
+{{ deprecated }}PGM_API extern PGM_MetaComponent const* const PGM_def_{{ dataset }}_{{ component }};
 // attributes of {{ dataset }} {{ component }}
 {% for attribute in attributes -%}
-PGM_API extern PGM_MetaAttribute const* const PGM_def_{{ dataset }}_{{ component }}_{{ attribute }};
+{{ deprecated }}PGM_API extern PGM_MetaAttribute const* const PGM_def_{{ dataset }}_{{ component }}_{{ attribute }};
 {% endfor -%}
 {% endfor -%}
 {% endfor -%}

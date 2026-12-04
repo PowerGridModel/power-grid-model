@@ -12,7 +12,10 @@ from typing import Any, overload
 
 import numpy as np
 
-from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import (
+    deprecate_dataset_component,
+    deprecate_positional_arguments as _deprecate_positional_arguments,
+)
 from power_grid_model._core.data_types import DenseBatchArray, SingleArray
 from power_grid_model._core.dataset_definitions import (
     AttributeType,
@@ -82,6 +85,24 @@ PowerGridMetaData = dict[DatasetType, DatasetMetaData]
 """
 The data types for all dataset types and components used by the Power Grid Model.
 """
+
+
+class _DatasetMetaData(dict):
+    """Public dataset meta data that warns when a deprecated component is accessed by key."""
+
+    # TODO(mgovers): v2: remove this class
+
+    def __init__(self, dataset_type: DatasetType, data: DatasetMetaData):
+        super().__init__(data)
+        self.dataset_type = dataset_type
+
+    def __getitem__(self, key):
+        deprecate_dataset_component(self.dataset_type, key, stacklevel=3)
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        deprecate_dataset_component(self.dataset_type, key, stacklevel=3)
+        return super().get(key, default)
 
 
 def _generate_meta_data() -> PowerGridMetaData:
@@ -174,11 +195,24 @@ def _generate_meta_attributes(component: ComponentPtr) -> dict:
     }
 
 
-# store meta data
-power_grid_meta_data = _generate_meta_data()
+# store meta data; internal code uses the non-warning _power_grid_meta_data
+_power_grid_meta_data = _generate_meta_data()
+# TODO(mgovers): v2: power_grid_meta_data = _power_grid_meta_data
+power_grid_meta_data: PowerGridMetaData = {
+    dataset_type: _DatasetMetaData(dataset_type, dataset_meta)
+    for dataset_type, dataset_meta in _power_grid_meta_data.items()
+}
 """
 The data types for all dataset types and components used by the Power Grid Model.
 """
+
+
+def _component_meta_data(data_type: DatasetTypeLike, component_type: ComponentTypeLike) -> ComponentMetaData:
+    data_type = _str_to_datatype(data_type)
+    component_type = _str_to_component_type(component_type)
+    # stacklevel points at the user's call to the decorated public function
+    deprecate_dataset_component(data_type, component_type, stacklevel=5)
+    return _power_grid_meta_data[data_type][component_type]
 
 
 @overload
@@ -233,16 +267,15 @@ def initialize_array(
     Returns:
         np structured array with all entries as null value
     """
-    data_type = _str_to_datatype(data_type)
-    component_type = _str_to_component_type(component_type)
+    component_meta_data = _component_meta_data(data_type, component_type)
     if not isinstance(shape, tuple):
         shape = (shape,)
     if empty:
-        return np.empty(shape=shape, dtype=power_grid_meta_data[data_type][component_type].dtype, order="C")
+        return np.empty(shape=shape, dtype=component_meta_data.dtype, order="C")
     return np.full(
         shape=shape,
-        fill_value=power_grid_meta_data[data_type][component_type].nan_scalar,
-        dtype=power_grid_meta_data[data_type][component_type].dtype,
+        fill_value=component_meta_data.nan_scalar,
+        dtype=component_meta_data.dtype,
         order="C",
     )
 
@@ -269,10 +302,8 @@ def attribute_dtype(
     Returns:
         np.dtype: The dtype of the specified attribute
     """
-    data_type = _str_to_datatype(data_type)
-    component_type = _str_to_component_type(component_type)
     attribute = _str_to_attribute_type(attribute)
-    return power_grid_meta_data[data_type][component_type].dtype[attribute]
+    return _component_meta_data(data_type, component_type).dtype[attribute]
 
 
 @overload  # TODO(mgovers): v2: make this the only remaining overload
@@ -298,7 +329,5 @@ def attribute_empty_value(
     Returns:
         np.ndarray: The empty value for the specified attribute
     """
-    data_type = _str_to_datatype(data_type)
-    component_type = _str_to_component_type(component_type)
     attribute = _str_to_attribute_type(attribute)
-    return power_grid_meta_data[data_type][component_type].nan_scalar[attribute]
+    return _component_meta_data(data_type, component_type).nan_scalar[attribute]

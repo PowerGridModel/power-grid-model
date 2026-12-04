@@ -112,7 +112,8 @@
         },
         {
           "names": ["fault"],
-          "class_name": "FaultOutput"
+          "class_name": "FaultOutput",
+          "deprecated": true
         }
       ]
     },
@@ -204,15 +205,18 @@
         },
         {
           "names": ["sym_voltage_sensor", "asym_voltage_sensor"],
-          "class_name": "SensorShortCircuitOutput"
+          "class_name": "SensorShortCircuitOutput",
+          "deprecated": true
         },
         {
           "names": ["sym_power_sensor", "asym_power_sensor"],
-          "class_name": "SensorShortCircuitOutput"
+          "class_name": "SensorShortCircuitOutput",
+          "deprecated": true
         },
         {
           "names": ["sym_current_sensor", "asym_current_sensor"],
-          "class_name": "SensorShortCircuitOutput"
+          "class_name": "SensorShortCircuitOutput",
+          "deprecated": true
         },
         {
           "names": ["fault"],
