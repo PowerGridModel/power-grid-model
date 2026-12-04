@@ -659,6 +659,7 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
                 **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
@@ -859,6 +860,7 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
                 **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
@@ -1026,6 +1028,7 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
                 **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
