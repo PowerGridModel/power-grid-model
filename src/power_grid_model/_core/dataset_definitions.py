@@ -309,6 +309,8 @@ _DEPRECATED_DATASET_COMPONENTS: dict[DatasetType, frozenset[ComponentType]] = {
         ComponentType.asym_power_sensor,
         ComponentType.sym_current_sensor,
         ComponentType.asym_current_sensor,
+        ComponentType.transformer_tap_regulator,
+        ComponentType.voltage_regulator,
     }),
 }
 
