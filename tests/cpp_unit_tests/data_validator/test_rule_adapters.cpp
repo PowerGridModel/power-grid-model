@@ -5,8 +5,10 @@
 #include "validation_test_utils.hpp"
 
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
+#include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/rule_adapters.hpp>
 #include <power_grid_model/validation/rules.hpp>
 
@@ -107,6 +109,52 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
+        }
+    }
+
+    SUBCASE("conditional rules are only applied for applicable calculation options") {
+        using enum ConditionalValidationType;
+        using enum CalculationType;
+        using enum CalculationSymmetry;
+
+        struct Case {
+            ConditionalValidationType condition{always};
+            DataValidatorOptions options;
+            bool applied{false};
+        };
+        std::array const cases{
+            Case{.condition = always, .options = {}, .applied = true},
+            Case{.condition = always,
+                 .options = {.calculation_type = short_circuit, .calculation_symmetry = symmetric},
+                 .applied = true},
+            Case{.condition = only_asymmetric, .options = {}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = asymmetric}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = symmetric}, .applied = false},
+            Case{.condition = only_power_flow, .options = {}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = power_flow}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = state_estimation}, .applied = false},
+            Case{.condition = only_state_estimation, .options = {}, .applied = true},
+            Case{
+                .condition = only_state_estimation, .options = {.calculation_type = state_estimation}, .applied = true},
+            Case{.condition = only_state_estimation, .options = {.calculation_type = short_circuit}, .applied = false},
+            Case{.condition = only_short_circuit, .options = {}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = short_circuit}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = power_flow}, .applied = false},
+        };
+
+        std::array<TestInput, 1> const rows{{{.id = 41, .value = power_grid_model::nan}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        for (auto const& [condition, options, applied] : cases) {
+            CAPTURE(static_cast<int>(condition));
+            auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required, condition);
+            ValidationContext context{.input = dataset, .options = options};
+            Issues issues;
+
+            rule.apply(TestComponent::name, context, issues, na_Idx);
+
+            CHECK(issues.size() == (applied ? 1 : 0));
         }
     }
 
@@ -371,22 +419,22 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 TEST_CASE("Unary rule factory behavior") {
     bool is_callable_invoked{false};
     int called_on_component_counter{};
-    auto const collect_failing_ids = [&is_callable_invoked](ValidationContext const& /*context*/, Issues& issues,
-                                                            auto const& component_span, std::string_view component_name,
-                                                            CountingRule const& rule) {
-        is_callable_invoked = true;
-        std::vector<ID> failing_ids;
-        for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
-            if (rule(0.0)) { // dummy counting call
-                failing_ids.push_back(id);
-            }
-        }
-        add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
-    };
-    auto const make_rule = [&called_on_component_counter, &collect_failing_ids](bool result) {
+    auto const make_rule = [&is_callable_invoked, &called_on_component_counter](bool result) {
+        auto const collect_failing_ids =
+            [&is_callable_invoked, rule = CountingRule{called_on_component_counter, result}](
+                ValidationContext const& /*context*/, Issues& issues, auto const& component_span,
+                std::string_view component_name, Idx /*scenario_idx*/) {
+                is_callable_invoked = true;
+                std::vector<ID> failing_ids;
+                for (auto const id : validation::detail::get_ids_span<TestInput>(component_span)) {
+                    if (rule(0.0)) { // dummy counting call
+                        failing_ids.push_back(id);
+                    }
+                }
+                add_issue(issues, CountingRule::code, component_name, TestInput::id_name, failing_ids);
+            };
         return validation::detail::unary_rule_factory<TestInput, CountingRule>(
-            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids,
-            CountingRule{called_on_component_counter, result});
+            TestInput::id_name, ValidationDatasetType::input, collect_failing_ids);
     };
     Issues issues;
     bool const is_rule_not_satisfied = true;

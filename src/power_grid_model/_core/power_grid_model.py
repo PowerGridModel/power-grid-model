@@ -13,6 +13,7 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.data_handling import (
     create_output_data,
     get_output_type,
@@ -155,7 +156,12 @@ class PowerGridModel:
         instance._all_component_count = None
         return instance
 
-    def __init__(self, input_data: SingleDataset, system_frequency: float = 50.0):
+    @overload  # TODO(mgovers): v2: make this the only remaining overload
+    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0): ...
+    @overload  # TODO(mgovers): v2: remove this legacy overload
+    def __init__(self, input_data: SingleDataset, system_frequency: float): ...
+    @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0):
         """
         Initialize the model from an input data set.
 
@@ -198,7 +204,12 @@ class PowerGridModel:
         get_pgc().update_model(self._model, prepared_update.get_dataset_ptr())
         assert_no_error()
 
-    def get_indexer(self, component_type: ComponentTypeLike, ids: np.ndarray):
+    @overload  # TODO(mgovers): v2: make this the only remaining overload
+    def get_indexer(self, *, component_type: ComponentTypeLike, ids: np.ndarray): ...
+    @overload  # TODO(mgovers): v2: remove this legacy overload
+    def get_indexer(self, component_type: ComponentTypeLike, ids: np.ndarray): ...
+    @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+    def get_indexer(self, *, component_type: ComponentTypeLike, ids: np.ndarray):
         """
         Get array of indexers given array of ids for component type.
 
@@ -648,6 +659,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             calculation_initialization (an enumeration or string): The start of the Newton-Raphson iteration;
@@ -672,8 +685,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_power_flow(
             symmetric=symmetric,
@@ -845,6 +860,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
 
@@ -860,8 +877,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_state_estimation(
             symmetric=symmetric,
@@ -1009,6 +1028,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             short_circuit_voltage_scaling ({ShortCircuitVoltageSaling, str}, optional):
@@ -1026,8 +1047,11 @@ class PowerGridModel:
 
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
+
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_short_circuit(
             calculation_method=calculation_method,

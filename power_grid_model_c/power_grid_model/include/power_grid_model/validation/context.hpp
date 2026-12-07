@@ -13,25 +13,49 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <set>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace power_grid_model::validation {
 namespace detail {
 struct ComponentElement {
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere
     std::string_view component_type;
     Idx element_idx;
 };
+
+// keeps track of the indices that are always updated across all scenarios for a component attribute
+struct UpdateTracker {
+    bool initialized{false};
+    Idx last_scenario{na_Idx};
+    // TODO(figueroa1395): consider optimizing by replacing by a sparse vector representation (similar to idx_ptr in the
+    // core) currently it's very efficient for sparse updates, but not great for dense updates this is to be done after
+    // logic and tests are set
+    std::unordered_set<Idx> indices{};
+
+    // if initialized and indices are empty, no indices are updated across all scenarios
+    // if an index is absent in one scenario, then it can never be considered always updated
+    [[nodiscard]] bool is_depleted() const noexcept { return initialized && indices.empty(); }
+
+    void mark_empty() noexcept {
+        initialized = true;
+        indices.clear();
+    }
+};
 } // namespace detail
 
-// TODO(figueroa1395): This doens't belong here anymore. Revisit names too
 enum class ValidationDatasetType : std::uint8_t { input, input_with_update };
+enum class ConditionalValidationType : std::uint8_t {
+    always,
+    only_asymmetric,
+    only_power_flow,
+    only_state_estimation,
+    only_short_circuit
+};
 
 using IDToComponentElementMap = std::unordered_map<ID, detail::ComponentElement>;
 using ComponentToAttributeToIdxsMap =
-    std::unordered_map<std::string_view, std::unordered_map<std::string_view, std::set<Idx>>>;
+    std::unordered_map<std::string_view, std::unordered_map<std::string_view, detail::UpdateTracker>>;
 
 struct ValidationContext {
     std::reference_wrapper<ConstDataset const> input;

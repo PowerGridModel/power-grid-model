@@ -9,7 +9,6 @@
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
 #include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/common/common.hpp>
-#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/rules.hpp>
@@ -34,11 +33,11 @@ TEST_CASE("Validation integration") {
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
-    SUBCASE("DataValidatorOptions defaults to symmetric power flow") {
+    SUBCASE("DataValidatorOptions defaults to unspecified calculation type and symmetry") {
         DataValidatorOptions const options{};
 
-        CHECK(options.calculation_type == CalculationType::power_flow);
-        CHECK(options.calculation_symmetry == CalculationSymmetry::symmetric);
+        CHECK_FALSE(options.calculation_type.has_value());
+        CHECK_FALSE(options.calculation_symmetry.has_value());
     }
 
     SUBCASE("batch validation checks line status without node or r1 validation") {
@@ -58,18 +57,15 @@ TEST_CASE("Validation integration") {
 
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
-        // TODO(figueroa1395): This test now passes because the update data provides the correct from_status value even
-        // if the input data has it wrong is this the idea of this test?
         CHECK(report.is_batch);
         CHECK(report.scopes.empty());
         CHECK(report.is_valid);
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
-        std::vector<LineInput> const lines{
-            {.id = 10, .from_node = 1, .to_node = 2, .from_status = 2, .to_status = 1, .r1 = 1.0}};
+        std::vector<LinkInput> const links{{.id = 10, .from_node = 1, .to_node = 2, .from_status = 2, .to_status = 1}};
         ConstDataset input_dataset{false, 1, "input", meta_data};
-        input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
+        input_dataset.add_buffer("link", links.size(), links.size(), nullptr, links.data());
 
         auto const report = validate_input_dataset(input_dataset, {});
 
@@ -78,15 +74,15 @@ TEST_CASE("Validation integration") {
         REQUIRE(report.scopes.size() == 1);
         CHECK(report.scopes.front().scenario == na_Idx);
         REQUIRE(report.scopes.front().issues.size() == 1);
-        CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
-        CHECK(report.scopes.front().issues.front().component == "line");
-        CHECK(report.scopes.front().issues.front().field == "from_status");
-        CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
+        auto const from_status = report.scopes.front().issues.front();
+        CHECK(from_status.rule == RuleCode::not_boolean);
+        CHECK(from_status.component == "link");
+        CHECK(from_status.field == "from_status");
+        CHECK(from_status.ids == std::vector<ID>{10});
     }
 }
 
-// TODO (nitbharambe): Address may_fail after implementing update scenario validation
-TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)" * doctest::may_fail()) {
+TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;

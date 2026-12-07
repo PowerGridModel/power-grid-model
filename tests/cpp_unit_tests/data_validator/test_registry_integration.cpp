@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <power_grid_model/validation/registration.hpp>
+#include <power_grid_model/validation/registry.hpp>
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
@@ -13,6 +14,7 @@
 
 #include <doctest/doctest.h>
 
+#include <ranges>
 #include <set>
 #include <string_view>
 #include <tuple>
@@ -22,14 +24,28 @@ TEST_CASE("Default validation registry") {
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
+    SUBCASE("all components are registered") {
+        auto const& input_meta = meta_data.get_dataset("input");
+        auto const& registry = default_registry();
+
+        auto const all_components =
+            input_meta.components |
+            std::views::transform([](auto const& component) -> std::string_view { return component.name; }) |
+            std::ranges::to<std::set>();
+        auto const registered_components = registry |
+                                           std::views::transform([](auto const& component_rules) -> std::string_view {
+                                               return component_rules.component;
+                                           }) |
+                                           std::ranges::to<std::set>();
+        CHECK(registered_components == all_components);
+    }
+
     SUBCASE("references valid fields") {
         auto const& input_meta = meta_data.get_dataset("input");
         auto const& registry = default_registry();
-        std::set<std::string_view> registered_components;
         std::set<std::tuple<std::string_view, bool, RuleCode, std::string_view>> registered_fields;
 
         for (auto const& component_rules : registry) {
-            registered_components.insert(component_rules.component);
             auto const& component = input_meta.get_component(component_rules.component);
             auto check_rules = [&component, &component_rules, &registered_fields](auto const& rules, bool is_batch) {
                 for (auto const& rule : rules) {
@@ -44,13 +60,9 @@ TEST_CASE("Default validation registry") {
             check_rules(component_rules.input_rules, false);
             check_rules(component_rules.batch_rules, true);
         }
-
-        CHECK(registered_components == (std::set<std::string_view>{"line", "node"}));
     }
 
     SUBCASE("rule adapters accept empty component buffers") {
-        // TODO(figueroa1395): this test probably doesn't make sense without proper ID buffers and/or
-        // proper ID handling
         ConstDataset input{false, 1, "input", meta_data};
         input.add_buffer("node", 0, 0, nullptr, nullptr);
         input.add_buffer("line", 0, 0, nullptr, nullptr);
@@ -69,10 +81,9 @@ TEST_CASE("Default validation registry") {
             for (auto const& rule : component_rules.input_rules) {
                 rule.apply(component_name, context, issues, na_Idx);
             }
-            // TODO(figueroa1395): batch unary rules don't work without ID buffers in the update or input (fallback)
-            // dataset for (auto const& rule : component_rules.batch_rules) {
-            //     rule.apply(component_name, context, issues, Idx{1});
-            // }
+            for (auto const& rule : component_rules.batch_rules) {
+                rule.apply(component_name, context, issues, Idx{0});
+            }
         }
 
         CHECK(issues.empty());

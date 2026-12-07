@@ -6,6 +6,8 @@
 
 #include "context.hpp"
 #include "issues.hpp"
+#include "power_grid_model/common/enum.hpp"
+#include "power_grid_model/common/exception.hpp"
 #include "registry.hpp"
 #include "rules.hpp"
 #include "utils.hpp"
@@ -14,6 +16,7 @@
 #include "../auxiliary/meta_data.hpp"
 #include "../common/common.hpp"
 #include "../common/counting_iterator.hpp"
+#include "../common/typing.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -23,6 +26,7 @@
 #include <set>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -41,99 +45,164 @@ template <class InputOrUpdateComponentType> inline auto get_ids_span(auto const 
     // TODO(figueroa1395): Handle validation of the absent IDs correctly
     // For now a buffer without IDs will result in an empty span
     if (!ids.empty()) {
-        assert(ids.size() == static_cast<std::size_t>(component_span.size()));
+        assert(ids.size() == narrow_cast<std::size_t>(component_span.size()));
     }
     return ids;
 }
 
-template <class InputOrUpdateComponentType, class RuleType, class... Args>
+template <class InputOrUpdateComponentType, class RuleType>
 inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationDatasetType source,
-                                         functor_c auto callable, Args&&... extra_args) {
-    return {
-        .code = RuleType::code,
-        .fields = {attribute},
-        .apply = [source, callable, ... extra_args = std::forward<Args>(extra_args)](
-                     std::string_view component_name, ValidationContext& context, Issues& issues, Idx scenario_idx) {
-            auto const& dataset = source == ValidationDatasetType::input ? context.get_input() : context.get_update();
+                                         functor_c auto callable) {
+    return {.code = RuleType::code,
+            .fields = {attribute},
+            .apply = [source, callable](std::string_view component_name, ValidationContext& context, Issues& issues,
+                                        Idx scenario_idx) {
+                auto const& dataset =
+                    source == ValidationDatasetType::input ? context.get_input() : context.get_update();
 
-            dataset.template for_each_component<InputOrUpdateComponentType>(
-                component_name,
-                [&context, &issues, callable, component_name, &extra_args...](auto const& component_span) {
-                    std::invoke(callable, context, issues, component_span, component_name, extra_args...);
-                },
-                source == ValidationDatasetType::input ? ConstDataset::invalid_index : scenario_idx);
-        }};
+                dataset.template for_each_component<InputOrUpdateComponentType>(
+                    component_name,
+                    [&context, &issues, callable, component_name, scenario_idx](auto const& component_span) {
+                        std::invoke(callable, context, issues, component_span, component_name, scenario_idx);
+                    },
+                    source == ValidationDatasetType::input ? ConstDataset::invalid_index : scenario_idx);
+            }};
+}
+
+constexpr bool is_applicable(ConditionalValidationType condition, ValidationContext const& context) {
+    // an unspecified option means "all values are possible", so the condition is applicable
+    auto const matches = [](auto const& option, auto expected) { return option.value_or(expected) == expected; };
+    auto const& options = context.options;
+
+    switch (condition) {
+        using enum ConditionalValidationType;
+        using enum CalculationSymmetry;
+        using enum CalculationType;
+    case always:
+        return true;
+    case only_asymmetric:
+        return matches(options.calculation_symmetry, asymmetric);
+    case only_power_flow:
+        return matches(options.calculation_type, power_flow);
+    case only_state_estimation:
+        return matches(options.calculation_type, state_estimation);
+    case only_short_circuit:
+        return matches(options.calculation_type, short_circuit);
+    default:
+        throw BadInternalEnumValueError{
+            "validation::detail::is_applicable(ConditionalValidationType condition, ValidationContext const& context)",
+            condition};
+    }
 }
 
 } // namespace detail
 
 template <auto InputAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule) {
+inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
+                                      ConditionalValidationType condition = ConditionalValidationType::always) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
-    using InputComponentType = typename InputTrait::struct_type;
-    using InputAttributeType = typename InputTrait::value_type;
+    using InputComponentType = InputTrait::struct_type;
+    using InputAttributeType = InputTrait::value_type;
 
-    auto const apply_to_component = [attribute_name, rule](ValidationContext const& /*context*/, Issues& issues,
-                                                           auto const& component_span,
-                                                           std::string_view component_name) {
-        auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
-        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
-        if (attribute_span.size() == 0 && ids.size() > 0) {
-            if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
-                std::vector<ID> invalid_ids(ids.begin(), ids.end());
-                add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
+    auto const apply_to_component =
+        [attribute_name, rule, condition](ValidationContext const& context, Issues& issues, auto const& component_span,
+                                          std::string_view component_name, Idx /*scenario_idx*/) {
+            if (!detail::is_applicable(condition, context)) {
+                return;
             }
-            return;
-        }
-        rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
-    };
+
+            auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
+            auto const ids = detail::get_ids_span<InputComponentType>(component_span);
+            assert(attribute_span.empty() || attribute_span.size() == ids.size());
+            if (attribute_span.empty() && ids.size() > 0) {
+                if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
+                    std::vector<ID> invalid_ids(ids.begin(), ids.end());
+                    add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
+                }
+                return;
+            }
+            rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+        };
 
     return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, ValidationDatasetType::input,
                                                                     apply_to_component);
 }
 
 template <auto UpdateAttribute, class RuleType>
-inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule) {
+inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule,
+                                             ConditionalValidationType condition = ConditionalValidationType::always) {
     using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
-    using UpdateComponentType = typename UpdateTrait::struct_type;
+    using UpdateComponentType = UpdateTrait::struct_type;
 
-    auto const apply_to_component = [attribute_name, rule](ValidationContext& context, Issues& issues,
-                                                           auto const& component_span,
-                                                           std::string_view component_name) {
-        // TODO(figueroa1395): Handle empty component span appropriately when handling IDs
+    auto const apply_to_component = [attribute_name, rule,
+                                     condition](ValidationContext& context, Issues& issues, auto const& component_span,
+                                                std::string_view component_name, Idx current_scenario) {
+        if (!detail::is_applicable(condition, context)) {
+            return;
+        }
+        assert(current_scenario != na_Idx);
+        auto& tracker = context.component_to_attribute_to_idx_map[component_name][attribute_name];
+        // track the last scenario in which this attribute was seen
+        // this is so UpdateTracker is only updated once per scenario, per set of rules related to the same attribute
+        // if last_scenario == current_scenario, UpdateTracker was already checked by a previous rule
+        bool const should_track_updates = !tracker.is_depleted() && tracker.last_scenario != current_scenario;
+
+        // TODO(figueroa1395): handle empty component span appropriately when handling IDs
         if (component_span.empty()) {
+            if (should_track_updates) {
+                tracker.mark_empty();
+            }
             return;
         }
 
         auto const attribute_span = meta_data::get_attribute_span(component_span, UpdateAttribute, attribute_name);
-        auto& id_map = context.id_to_component_element_map;
+        // columnar update data not provided. All attribute indices to be checked at the final input sweep
+        if (attribute_span.empty()) {
+            if (should_track_updates) {
+                tracker.mark_empty();
+            }
+            return;
+        }
 
-        auto const apply_to_ids = [&context, &issues, &id_map, &attribute_span, component_name, attribute_name,
-                                   &rule](auto const& ids) {
+        auto const& id_map = context.id_to_component_element_map;
+        auto const apply_to_ids = [&issues, &id_map, &tracker, &attribute_span, component_name, attribute_name, &rule,
+                                   should_track_updates, current_scenario](auto const& ids) {
             assert(!ids.empty()); // empty components are skipped and optional IDs fallback to input IDs
             assert(std::ranges::all_of(ids, [&id_map](ID const id) { return id_map.contains(id); }));
-            assert(attribute_span.size() == 0 || attribute_span.size() == ids.size());
+            assert(attribute_span.empty() || attribute_span.size() == ids.size());
 
-            auto& input_sweep_indices = context.component_to_attribute_to_idx_map[component_name][attribute_name];
-            // columnar update data not provided. Defer all its ids to input sweep.
-            if (attribute_span.size() == 0 && ids.size() > 0) {
-                for (auto const id : ids) {
-                    // "flag" for input sweep
-                    input_sweep_indices.insert(id_map.at(id).element_idx);
-                }
-                return;
+            std::unordered_set<Idx> always_updated_indices;
+            if (should_track_updates) {
+                // the always updated indices can only decrease in size across scenarios
+                auto const ids_size = narrow_cast<std::size_t>(ids.size());
+                always_updated_indices.reserve(tracker.initialized ? std::min(ids_size, tracker.indices.size())
+                                                                   : ids_size);
             }
 
             std::vector<ID> invalid_ids;
-            // nan attributes are deferred to the input sweep
             for (auto const [attribute, id] : std::views::zip(attribute_span, ids)) {
                 if (is_nan(attribute)) {
-                    input_sweep_indices.insert(id_map[id].element_idx);
-                } else if (std::invoke(rule, attribute)) {
+                    continue;
+                }
+                if (should_track_updates) {
+                    Idx const element_idx = id_map.at(id).element_idx;
+                    // this is the intersection of the always updated indices across scenarios
+                    // this ensures that only indices that are updated in all scenarios are considered always updated
+                    if (!tracker.initialized || tracker.indices.contains(element_idx)) {
+                        always_updated_indices.insert(element_idx);
+                    }
+                }
+                if (std::invoke(rule, attribute)) {
                     invalid_ids.push_back(id);
                 }
             }
+            if (should_track_updates) {
+                // the intersection of the updated indices in the current scenario replaces the previous set
+                tracker.indices = std::move(always_updated_indices);
+                tracker.initialized = true;
+                tracker.last_scenario = current_scenario;
+            }
+
             add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
         };
 
@@ -150,13 +219,14 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere
+    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.
+    // evaluate again since this might include a lot of refactoring and this is currently the way in the core.
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
     Idx const total_elements = detail::get_total_input_elements(dataset);
     auto& id_to_component_element_map = context.id_to_component_element_map;
-    id_to_component_element_map.reserve(total_elements);
+    id_to_component_element_map.reserve(narrow_cast<std::size_t>(total_elements));
     ComponentTypeToBadIDsMap component_type_to_bad_ids_map;
 
     auto const component_names =
@@ -164,12 +234,12 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
             return std::string_view{info.component->name};
         });
 
-    // check each ID for uniqueness within and accross components
+    // check each ID for uniqueness within and across components
     // as well as update the global ID to component element map
     for (std::string_view const component_name : component_names) {
         // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
-        for (auto const [idx, id] : std::views::zip(IdxRange{std::ssize(ids)}, ids)) {
+        for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
                 id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
             if (std::invoke(RuleType{}, inserted)) {
