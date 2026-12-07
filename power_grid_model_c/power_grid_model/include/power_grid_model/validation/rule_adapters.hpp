@@ -182,7 +182,8 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere
+    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.
+    // evaluate again since this might include a lot of refactoring and this is currently the way in the core.
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
@@ -201,9 +202,9 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     for (std::string_view const component_name : component_names) {
         // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
-        for (auto const [idx, id] : enumerate(ids)) {
+        for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
-                id, detail::ComponentElement{.component_type = component_name, .element_idx = narrow_cast<Idx>(idx)});
+                id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
             if (std::invoke(RuleType{}, inserted)) {
                 component_type_to_bad_ids_map[it->second.component_type].insert(id);
                 component_type_to_bad_ids_map[component_name].insert(id);
