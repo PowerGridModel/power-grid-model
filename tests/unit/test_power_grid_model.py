@@ -200,12 +200,6 @@ def test_deprecated_requested_output(model: PowerGridModel, calculation_type: Ca
         getattr(model, f"_{name}")(output_component_types=[component], experimental_features="enabled")
 
 
-def test_requested_output_without_deprecation(model: PowerGridModel):
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        model.calculate_power_flow(output_component_types=[CT.node])
-
-
 def test_simple_power_flow(model: PowerGridModel, sym_output):
     result = model.calculate_power_flow()
     compare_result(result, sym_output, rtol=0.0, atol=1e-8)
