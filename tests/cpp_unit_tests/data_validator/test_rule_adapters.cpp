@@ -184,9 +184,9 @@ TEST_CASE("Valid id rule adapter behavior") {
 
     // ids of the first component are valid only if they refer to the second component: 41 and 42 refer to the wrong
     // component and 44 is unknown
-    std::array<TestInput, 4> const rows{
-        {{.id = 41, .value = 0.0}, {.id = 42, .value = 0.0}, {.id = 43, .value = 0.0}, {.id = 44, .value = 0.0}}};
-    std::array<ID, 1> const ref_ids{43};
+    std::array const rows{TestInput{.id = 41, .value = 0.0}, TestInput{.id = 42, .value = 0.0},
+                          TestInput{.id = 43, .value = 0.0}, TestInput{.id = 44, .value = 0.0}};
+    std::array const ref_ids{ID{43}};
     auto dataset = make_empty_dataset(false, "input");
     dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
     dataset.add_buffer(TestComponent2::name, ref_ids.size(), ref_ids.size(), nullptr, nullptr);
@@ -197,7 +197,7 @@ TEST_CASE("Valid id rule adapter behavior") {
                                            {43, {.component_type = TestComponent2::name, .element_idx = 0}}};
     Issues issues;
 
-    static constexpr std::array<std::string_view, 1> ref_components{TestComponent2::name};
+    static constexpr std::array ref_components{std::string_view{TestComponent2::name}};
     auto const rule = make_valid_id_rule<&TestInput::id>(TestInput::id_name, ref_components);
     CHECK(rule.code == RuleCode::invalid_id);
     REQUIRE(rule.fields.size() == 1);
@@ -220,12 +220,10 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
     using test::TestComponent2;
     using test::TestInput;
 
-    std::array<TestInput, 5> const rows{{{.id = 41, .value = 1.0},
-                                         {.id = 42, .value = 1.0},
-                                         {.id = 43, .value = 2.0},
-                                         {.id = 44, .value = 2.0},
-                                         {.id = 45, .value = power_grid_model::nan}}};
-    std::array<ID, 1> const ref_ids{42};
+    std::array const rows{TestInput{.id = 41, .value = 1.0}, TestInput{.id = 42, .value = 1.0},
+                          TestInput{.id = 43, .value = 2.0}, TestInput{.id = 44, .value = 2.0},
+                          TestInput{.id = 45, .value = power_grid_model::nan}};
+    std::array const ref_ids{ID{42}};
     auto dataset = make_empty_dataset(false, "input");
     dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
     dataset.add_buffer(TestComponent2::name, ref_ids.size(), ref_ids.size(), nullptr, nullptr);
@@ -237,10 +235,11 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
                                            {44, {.component_type = TestComponent2::name, .element_idx = 1}},
                                            {45, {.component_type = TestComponent2::name, .element_idx = 2}}};
 
-    static constexpr std::array<std::string_view, 1> component_category_1{TestComponent::name};
-    static constexpr std::array<std::string_view, 1> component_category_2{TestComponent2::name};
-    static constexpr std::array<std::pair<double, std::span<std::string_view const>>, 2> value_to_ref_components{
-        {{1.0, component_category_2}, {2.0, component_category_1}}};
+    using FilterTableEntry = std::pair<double, std::span<std::string_view const>>;
+    static constexpr std::array component_category_1{std::string_view{TestComponent::name}};
+    static constexpr std::array component_category_2{std::string_view{TestComponent2::name}};
+    static constexpr std::array value_to_ref_components{FilterTableEntry{1.0, component_category_2},
+                                                        FilterTableEntry{2.0, component_category_1}};
     auto const rule = make_filtered_valid_id_rule<&TestInput::id, &TestInput::value>(
         TestInput::id_name, TestInput::value_name, value_to_ref_components);
 
@@ -260,7 +259,7 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
     }
 
     SUBCASE("missing filter column checks nothing") {
-        std::array<ID, 2> const ids{41, 42};
+        std::array const ids{ID{41}, ID{42}};
         auto columnar_dataset = make_empty_dataset(false, "input");
         columnar_dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         columnar_dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());

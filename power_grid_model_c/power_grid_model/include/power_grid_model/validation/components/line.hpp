@@ -16,9 +16,10 @@
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& line_rule_table() {
+    using namespace std::string_view_literals;
     using ConditionalValidationType::only_asymmetric;
 
-    static constexpr std::array<std::string_view, 1> node_components{"node"};
+    static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "line",
         .input_rules = {make_unary_rule<&LineInput::from_node>("from_node", rules::is_required),
