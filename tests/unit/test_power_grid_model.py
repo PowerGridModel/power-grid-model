@@ -273,12 +273,12 @@ def test_deepcopy_model(model: PowerGridModel, empty_model: PowerGridModel, sym_
 
 def test_repr_and_str(model: PowerGridModel, empty_model: PowerGridModel):
     repr_empty_model_expected = "PowerGridModel (0 components)\n"
-    assert repr_empty_model_expected == repr(empty_model)
-    assert repr_empty_model_expected == str(empty_model)
+    assert repr(empty_model) == repr_empty_model_expected
+    assert str(empty_model) == repr_empty_model_expected
 
     repr_model_expected = "PowerGridModel (3 components)\n  - node: 1\n  - source: 1\n  - sym_load: 1\n"
-    assert repr_model_expected == repr(model)
-    assert repr_model_expected == str(model)
+    assert repr(model) == repr_model_expected
+    assert str(model) == repr_model_expected
 
 
 def test_get_indexer(model: PowerGridModel):
