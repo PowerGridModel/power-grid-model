@@ -1045,6 +1045,16 @@ PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_id;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_energized;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_i;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_i_angle;
+// component transformer_tap_regulator
+PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_transformer_tap_regulator;
+// attributes of sc_output transformer_tap_regulator
+PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_id;
+PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_energized;
+// component voltage_regulator
+PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_voltage_regulator;
+// attributes of sc_output voltage_regulator
+PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_id;
+PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_energized;
 // component sym_voltage_sensor
 PGM_DEPRECATED("sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_sym_voltage_sensor;
 // attributes of sc_output sym_voltage_sensor

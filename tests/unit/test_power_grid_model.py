@@ -168,6 +168,9 @@ def test_deprecated_dataset_components():
     assert [w.filename for w in record] == [__file__]
     with pytest.warns(DeprecationWarning, match="v2"):
         power_grid_meta_data[DT.sc_output].get(CT.asym_power_sensor)
+    for component in [CT.transformer_tap_regulator, CT.voltage_regulator]:
+        with pytest.warns(DeprecationWarning, match="v2"):
+            power_grid_meta_data[DT.sc_output][component]
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")

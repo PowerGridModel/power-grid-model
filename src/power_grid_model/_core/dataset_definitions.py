@@ -303,14 +303,14 @@ _DEPRECATED_DATASET_COMPONENTS: dict[DatasetType, frozenset[ComponentType]] = {
         ComponentType.fault,
     }),
     DatasetType.sc_output: frozenset({
+        ComponentType.transformer_tap_regulator,
+        ComponentType.voltage_regulator,
         ComponentType.sym_voltage_sensor,
         ComponentType.asym_voltage_sensor,
         ComponentType.sym_power_sensor,
         ComponentType.asym_power_sensor,
         ComponentType.sym_current_sensor,
         ComponentType.asym_current_sensor,
-        ComponentType.transformer_tap_regulator,
-        ComponentType.voltage_regulator,
     }),
 }
 

@@ -204,6 +204,11 @@
           "class_name": "ApplianceShortCircuitOutput"
         },
         {
+          "names": ["transformer_tap_regulator", "voltage_regulator"],
+          "class_name": "RegulatorShortCircuitOutput",
+          "deprecated": true
+        },
+        {
           "names": ["sym_voltage_sensor", "asym_voltage_sensor"],
           "class_name": "SensorShortCircuitOutput",
           "deprecated": true
