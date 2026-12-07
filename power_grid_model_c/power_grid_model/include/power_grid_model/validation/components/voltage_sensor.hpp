@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../../common/common.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
@@ -30,13 +31,14 @@ template <symmetry_tag sym> inline ComponentRules voltage_sensor_rule_table(std:
              make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_greater_than_zero),
              make_unary_rule<&VoltageSensorInput<sym>::u_angle_measured>("u_angle_measured", rules::is_finite)},
         .batch_rules = {
-            make_unary_rule<&VoltageSensorInput<sym>::u_sigma>("u_sigma", rules::is_required, only_state_estimation),
-            make_unary_rule<&VoltageSensorInput<sym>::u_sigma>("u_sigma", rules::is_greater_than_zero),
-            make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_required,
-                                                                  only_state_estimation),
-            make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_finite),
-            make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_greater_than_zero),
-            make_unary_rule<&VoltageSensorInput<sym>::u_angle_measured>("u_angle_measured", rules::is_finite)}};
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_sigma>("u_sigma", rules::is_required,
+                                                                       only_state_estimation),
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_sigma>("u_sigma", rules::is_greater_than_zero),
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_measured>("u_measured", rules::is_required,
+                                                                          only_state_estimation),
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_measured>("u_measured", rules::is_finite),
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_measured>("u_measured", rules::is_greater_than_zero),
+            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_angle_measured>("u_angle_measured", rules::is_finite)}};
 }
 } // namespace detail
 

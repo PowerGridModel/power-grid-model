@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../../common/enum.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
@@ -30,15 +31,15 @@ inline ComponentRules const& fault_rule_table() {
                         make_unary_rule<&FaultInput::r_f>("r_f", rules::is_greater_than_or_equal_to_zero),
                         make_unary_rule<&FaultInput::x_f>("x_f", rules::is_finite)},
         .batch_rules = {
-            make_unary_rule<&FaultInput::status>("status", rules::is_required, only_short_circuit),
-            make_unary_rule<&FaultInput::status>("status", rules::is_boolean),
-            make_unary_rule<&FaultInput::fault_type>("fault_type", rules::is_required, only_short_circuit),
-            make_unary_rule<&FaultInput::fault_type>("fault_type", rules::is_enum<FaultType>),
-            make_unary_rule<&FaultInput::fault_phase>("fault_phase", rules::is_enum<FaultPhase>),
-            make_unary_rule<&FaultInput::fault_object>("fault_object", rules::is_required, only_short_circuit),
-            make_unary_rule<&FaultInput::r_f>("r_f", rules::is_finite),
-            make_unary_rule<&FaultInput::r_f>("r_f", rules::is_greater_than_or_equal_to_zero),
-            make_unary_rule<&FaultInput::x_f>("x_f", rules::is_finite)}};
+            make_update_unary_rule<&FaultUpdate::status>("status", rules::is_required, only_short_circuit),
+            make_update_unary_rule<&FaultUpdate::status>("status", rules::is_boolean),
+            make_update_unary_rule<&FaultUpdate::fault_type>("fault_type", rules::is_required, only_short_circuit),
+            make_update_unary_rule<&FaultUpdate::fault_type>("fault_type", rules::is_enum<FaultType>),
+            make_update_unary_rule<&FaultUpdate::fault_phase>("fault_phase", rules::is_enum<FaultPhase>),
+            make_update_unary_rule<&FaultUpdate::fault_object>("fault_object", rules::is_required, only_short_circuit),
+            make_update_unary_rule<&FaultUpdate::r_f>("r_f", rules::is_finite),
+            make_update_unary_rule<&FaultUpdate::r_f>("r_f", rules::is_greater_than_or_equal_to_zero),
+            make_update_unary_rule<&FaultUpdate::x_f>("x_f", rules::is_finite)}};
     return component_rules;
 }
 

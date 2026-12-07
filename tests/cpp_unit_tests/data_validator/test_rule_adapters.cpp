@@ -130,10 +130,10 @@ TEST_CASE("Unary rule adapter behavior") {
         for (auto const& [condition, options, applied] : cases) {
             CAPTURE(static_cast<int>(condition));
             auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required, condition);
-            ValidationContext const context{.input = dataset, .options = options};
+            ValidationContext context{.input = dataset, .options = options};
             Issues issues;
 
-            rule.apply(TestComponent::name, context, issues);
+            rule.apply(TestComponent::name, context, issues, na_Idx);
 
             CHECK(issues.size() == (applied ? 1 : 0));
         }

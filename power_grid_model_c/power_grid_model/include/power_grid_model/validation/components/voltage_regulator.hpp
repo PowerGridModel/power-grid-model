@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
@@ -26,13 +27,14 @@ inline ComponentRules const& voltage_regulator_rule_table() {
                         make_unary_rule<&VoltageRegulatorInput::u_ref>("u_ref", rules::is_greater_than_zero),
                         make_unary_rule<&VoltageRegulatorInput::q_min>("q_min", rules::is_finite),
                         make_unary_rule<&VoltageRegulatorInput::q_max>("q_max", rules::is_finite)},
-        .batch_rules = {make_unary_rule<&VoltageRegulatorInput::status>("status", rules::is_required),
-                        make_unary_rule<&VoltageRegulatorInput::status>("status", rules::is_boolean),
-                        make_unary_rule<&VoltageRegulatorInput::u_ref>("u_ref", rules::is_required, only_power_flow),
-                        make_unary_rule<&VoltageRegulatorInput::u_ref>("u_ref", rules::is_finite),
-                        make_unary_rule<&VoltageRegulatorInput::u_ref>("u_ref", rules::is_greater_than_zero),
-                        make_unary_rule<&VoltageRegulatorInput::q_min>("q_min", rules::is_finite),
-                        make_unary_rule<&VoltageRegulatorInput::q_max>("q_max", rules::is_finite)}};
+        .batch_rules = {
+            make_update_unary_rule<&VoltageRegulatorUpdate::status>("status", rules::is_required),
+            make_update_unary_rule<&VoltageRegulatorUpdate::status>("status", rules::is_boolean),
+            make_update_unary_rule<&VoltageRegulatorUpdate::u_ref>("u_ref", rules::is_required, only_power_flow),
+            make_update_unary_rule<&VoltageRegulatorUpdate::u_ref>("u_ref", rules::is_finite),
+            make_update_unary_rule<&VoltageRegulatorUpdate::u_ref>("u_ref", rules::is_greater_than_zero),
+            make_update_unary_rule<&VoltageRegulatorUpdate::q_min>("q_min", rules::is_finite),
+            make_update_unary_rule<&VoltageRegulatorUpdate::q_max>("q_max", rules::is_finite)}};
     return component_rules;
 }
 

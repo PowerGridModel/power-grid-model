@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../../common/enum.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
@@ -122,12 +123,13 @@ inline ComponentRules const& three_winding_transformer_rule_table() {
              make_unary_rule<&ThreeWindingTransformerInput::x_grounding_2>("x_grounding_2", rules::is_finite),
              make_unary_rule<&ThreeWindingTransformerInput::r_grounding_3>("r_grounding_3", rules::is_finite),
              make_unary_rule<&ThreeWindingTransformerInput::x_grounding_3>("x_grounding_3", rules::is_finite)},
-        .batch_rules = {make_unary_rule<&ThreeWindingTransformerInput::status_1>("status_1", rules::is_required),
-                        make_unary_rule<&ThreeWindingTransformerInput::status_1>("status_1", rules::is_boolean),
-                        make_unary_rule<&ThreeWindingTransformerInput::status_2>("status_2", rules::is_required),
-                        make_unary_rule<&ThreeWindingTransformerInput::status_2>("status_2", rules::is_boolean),
-                        make_unary_rule<&ThreeWindingTransformerInput::status_3>("status_3", rules::is_required),
-                        make_unary_rule<&ThreeWindingTransformerInput::status_3>("status_3", rules::is_boolean)}};
+        .batch_rules = {
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_1>("status_1", rules::is_required),
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_1>("status_1", rules::is_boolean),
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_2>("status_2", rules::is_required),
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_2>("status_2", rules::is_boolean),
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_3>("status_3", rules::is_required),
+            make_update_unary_rule<&ThreeWindingTransformerUpdate::status_3>("status_3", rules::is_boolean)}};
     return component_rules;
 }
 
