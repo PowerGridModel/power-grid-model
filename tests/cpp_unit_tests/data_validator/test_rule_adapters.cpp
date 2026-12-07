@@ -5,8 +5,10 @@
 #include "validation_test_utils.hpp"
 
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
+#include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/rule_adapters.hpp>
 #include <power_grid_model/validation/rules.hpp>
 
@@ -88,6 +90,52 @@ TEST_CASE("Unary rule adapter behavior") {
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
+        }
+    }
+
+    SUBCASE("conditional rules are only applied for applicable calculation options") {
+        using enum ConditionalValidationType;
+        using enum CalculationType;
+        using enum CalculationSymmetry;
+
+        struct Case {
+            ConditionalValidationType condition{always};
+            DataValidatorOptions options;
+            bool applied{false};
+        };
+        std::array const cases{
+            Case{.condition = always, .options = {}, .applied = true},
+            Case{.condition = always,
+                 .options = {.calculation_type = short_circuit, .calculation_symmetry = symmetric},
+                 .applied = true},
+            Case{.condition = only_asymmetric, .options = {}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = asymmetric}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = symmetric}, .applied = false},
+            Case{.condition = only_power_flow, .options = {}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = power_flow}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = state_estimation}, .applied = false},
+            Case{.condition = only_state_estimation, .options = {}, .applied = true},
+            Case{
+                .condition = only_state_estimation, .options = {.calculation_type = state_estimation}, .applied = true},
+            Case{.condition = only_state_estimation, .options = {.calculation_type = short_circuit}, .applied = false},
+            Case{.condition = only_short_circuit, .options = {}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = short_circuit}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = power_flow}, .applied = false},
+        };
+
+        std::array<TestInput, 1> const rows{{{.id = 41, .value = power_grid_model::nan}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        for (auto const& [condition, options, applied] : cases) {
+            CAPTURE(static_cast<int>(condition));
+            auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required, condition);
+            ValidationContext const context{.input = dataset, .options = options};
+            Issues issues;
+
+            rule.apply(TestComponent::name, context, issues);
+
+            CHECK(issues.size() == (applied ? 1 : 0));
         }
     }
 
