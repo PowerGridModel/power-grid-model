@@ -13,9 +13,11 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace power_grid_model::validation {
 namespace detail {
@@ -56,12 +58,25 @@ struct ValidationContext {
     DataValidatorOptions options{};
 
     IDToComponentElementMap id_to_component_element_map{};
-    ComponentToAttributeToIdxsMap component_to_attribute_to_idx_map{};
+    ComponentToAttributeToIdxsMap always_updated_indices{};
 
     ConstDataset const& get_input() const { return input.get(); }
     ConstDataset const& get_update() const {
         assert(update.has_value());
         return update->get();
+    }
+
+    auto get_always_updated_indices_view(std::string_view component_name, std::string_view attribute_name) const
+        -> std::optional<std::ranges::ref_view<std::unordered_set<Idx> const>> {
+        auto const component_it = always_updated_indices.find(component_name);
+        if (component_it == always_updated_indices.end()) {
+            return std::nullopt;
+        }
+        auto const attribute_it = component_it->second.find(attribute_name);
+        if (attribute_it == component_it->second.end() || attribute_it->second.indices.empty()) {
+            return std::nullopt;
+        }
+        return {std::views::all(std::as_const(attribute_it->second.indices))};
     }
 };
 
