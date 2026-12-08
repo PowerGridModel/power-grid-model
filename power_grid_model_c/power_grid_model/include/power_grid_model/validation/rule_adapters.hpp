@@ -6,8 +6,6 @@
 
 #include "context.hpp"
 #include "issues.hpp"
-#include "power_grid_model/common/enum.hpp"
-#include "power_grid_model/common/exception.hpp"
 #include "registry.hpp"
 #include "rules.hpp"
 #include "utils.hpp"
@@ -16,6 +14,8 @@
 #include "../auxiliary/meta_data.hpp"
 #include "../common/common.hpp"
 #include "../common/counting_iterator.hpp"
+#include "../common/enum.hpp"
+#include "../common/exception.hpp"
 #include "../common/typing.hpp"
 
 #include <algorithm>

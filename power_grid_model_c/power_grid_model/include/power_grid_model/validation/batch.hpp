@@ -45,6 +45,9 @@ inline ValidationReport validate_batch_with_registry(ConstDataset const& input_d
                                                      ValidationRegistry const& registry) {
     validate_batch_dataset_type(input_dataset, update_dataset);
     Idx const batch_size = update_dataset.batch_size();
+    if (batch_size == Idx{0}) {
+        return report_issues({}, {});
+    }
 
     ValidationContext context{.input = input_dataset, .update = update_dataset, .options = options};
     Issues input_issues;
@@ -55,9 +58,6 @@ inline ValidationReport validate_batch_with_registry(ConstDataset const& input_d
 
     // batch unary rules sweep
     for (auto const& component_rules : registry) {
-        if (batch_size == Idx{0}) {
-            break;
-        }
         std::string_view const component_name = component_rules.component;
         // TODO(figueroa1395): validate optional update IDs in the dedicated ID-checking rules.
         if (component_rules.batch_rules.empty() || !should_validate_component(update_dataset, component_name, true)) {
