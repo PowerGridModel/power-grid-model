@@ -606,7 +606,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
     template <class StructType, functor_c Func>
     auto for_each_component(std::string_view component_name, Func func, Idx scenario = invalid_index) const {
         Idx const idx = find_component(component_name, false);
-        if (idx != invalid_index && is_columnar(idx)) {
+        if (is_columnar(component_name)) {
             return func(get_columnar_buffer_span_impl<DataStruct<StructType>>(scenario, idx));
         }
         return func(get_buffer_span_impl<DataStruct<StructType>>(scenario, idx));
