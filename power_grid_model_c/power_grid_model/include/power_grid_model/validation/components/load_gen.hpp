@@ -12,15 +12,19 @@
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
 
+#include <array>
 #include <string_view>
 #include <vector>
 
 namespace power_grid_model::validation::components {
 namespace detail {
 template <symmetry_tag sym> inline std::vector<RuleDefinition> load_gen_input_rule_table() {
+    using namespace std::string_view_literals;
     using ConditionalValidationType::only_power_flow;
 
+    static constexpr std::array node_components{"node"sv};
     return {make_unary_rule<&LoadGenInput<sym>::node>("node", rules::is_required),
+            make_valid_id_rule<&LoadGenInput<sym>::node>("node", node_components),
             make_unary_rule<&LoadGenInput<sym>::status>("status", rules::is_required),
             make_unary_rule<&LoadGenInput<sym>::status>("status", rules::is_boolean),
             make_unary_rule<&LoadGenInput<sym>::type>("type", rules::is_required),

@@ -56,9 +56,10 @@ template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::s
                                                                                         rules::is_required),
                         make_unary_rule<&PowerSensorInput<sym>::measured_terminal_type>(
                             "measured_terminal_type", rules::is_enum<MeasuredTerminalType>),
-                        make_valid_id_rule<&SymPowerSensorInput::measured_object>("measured_object", measured_objects),
-                        make_filtered_valid_id_rule<&SymPowerSensorInput::measured_object,
-                                                    &SymPowerSensorInput::measured_terminal_type>(
+                        make_valid_id_rule<&PowerSensorInput<sym>::measured_object>("measured_object",
+                                                                                    measured_objects),
+                        make_filtered_valid_id_rule<&PowerSensorInput<sym>::measured_object,
+                                                    &PowerSensorInput<sym>::measured_terminal_type>(
                             "measured_object", "measured_terminal_type", terminal_type_to_ref_components),
                         make_unary_rule<&PowerSensorInput<sym>::power_sigma>("power_sigma",
                                                                              rules::is_greater_than_zero),

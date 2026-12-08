@@ -10,15 +10,24 @@
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& three_winding_transformer_rule_table() {
+    using namespace std::string_view_literals;
+
+    static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "three_winding_transformer",
         .input_rules =
             {make_unary_rule<&ThreeWindingTransformerInput::node_1>("node_1", rules::is_required),
+             make_valid_id_rule<&ThreeWindingTransformerInput::node_1>("node_1", node_components),
              make_unary_rule<&ThreeWindingTransformerInput::node_2>("node_2", rules::is_required),
+             make_valid_id_rule<&ThreeWindingTransformerInput::node_2>("node_2", node_components),
              make_unary_rule<&ThreeWindingTransformerInput::node_3>("node_3", rules::is_required),
+             make_valid_id_rule<&ThreeWindingTransformerInput::node_3>("node_3", node_components),
              make_unary_rule<&ThreeWindingTransformerInput::status_1>("status_1", rules::is_required),
              make_unary_rule<&ThreeWindingTransformerInput::status_1>("status_1", rules::is_boolean),
              make_unary_rule<&ThreeWindingTransformerInput::status_2>("status_2", rules::is_required),
