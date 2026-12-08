@@ -100,24 +100,64 @@ BatchArray = DenseBatchArray | SparseBatchArray
 BatchComponentData = BatchArray | BatchColumnarData
 
 
+# Sparse input where indptr, data or both are unlabelled numpy arrays. TypedDict fields are invariant, so each
+# mix of labelled and unlabelled fields needs its own variant; both labelled is SparseBatchArray or
+# SparseBatchColumnarData itself.
 class _SparseBatchArrayLike(TypedDict):
-    """Sparse row based input that also accepts unlabelled numpy arrays."""
+    """Sparse row based input with an unlabelled indptr and data."""
 
     indptr: np.ndarray
     data: np.ndarray
 
 
-class _SparseBatchColumnarDataLike(TypedDict):
-    """Sparse columnar input that also accepts unlabelled numpy arrays."""
+class _SparseBatchArrayUnlabelledIndptr(TypedDict):
+    """Sparse row based input with an unlabelled indptr and labelled data."""
 
     indptr: np.ndarray
-    data: dict[Any, np.ndarray] | SingleColumnarData
+    data: SingleArray
+
+
+class _SparseBatchArrayUnlabelledData(TypedDict):
+    """Sparse row based input with a labelled indptr and unlabelled data."""
+
+    indptr: IndexPointer
+    data: np.ndarray
+
+
+class _SparseBatchColumnarDataLike(TypedDict):
+    """Sparse columnar input with an unlabelled indptr and unlabelled columns."""
+
+    indptr: np.ndarray
+    data: dict[Any, np.ndarray]
+
+
+class _SparseBatchColumnarDataUnlabelledIndptr(TypedDict):
+    """Sparse columnar input with an unlabelled indptr and labelled columns."""
+
+    indptr: np.ndarray
+    data: SingleColumnarData
+
+
+class _SparseBatchColumnarDataUnlabelledData(TypedDict):
+    """Sparse columnar input with a labelled indptr and unlabelled columns."""
+
+    indptr: IndexPointer
+    data: dict[Any, np.ndarray]
 
 
 # Input-side counterparts of BatchComponentData and ComponentData for public functions: they also accept
 # plain numpy data, so users are not required to label their arrays. Only dict containers are accepted,
 # because the runtime checks (is_sparse, is_columnar) require a dict.
-_UnlabelledComponentData = np.ndarray | dict[Any, np.ndarray] | _SparseBatchArrayLike | _SparseBatchColumnarDataLike
+_UnlabelledComponentData = (
+    np.ndarray
+    | dict[Any, np.ndarray]
+    | _SparseBatchArrayLike
+    | _SparseBatchArrayUnlabelledIndptr
+    | _SparseBatchArrayUnlabelledData
+    | _SparseBatchColumnarDataLike
+    | _SparseBatchColumnarDataUnlabelledIndptr
+    | _SparseBatchColumnarDataUnlabelledData
+)
 BatchComponentDataLike = BatchComponentData | _UnlabelledComponentData
 
 _BatchComponentData = TypeVar("_BatchComponentData", BatchArray, BatchColumnarData)  # deduction helper
