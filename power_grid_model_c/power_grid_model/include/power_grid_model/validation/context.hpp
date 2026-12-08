@@ -63,7 +63,7 @@ struct ValidationContext {
     DataValidatorOptions options{};
 
     IDToComponentElementMap id_to_component_element_map{};
-    ComponentToAttributeToIdxsMap component_to_attribute_to_idx_map{};
+    ComponentToAttributeToIdxsMap always_updated_indices{};
 
     ConstDataset const& get_input() const { return input.get(); }
     ConstDataset const& get_update() const {

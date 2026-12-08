@@ -141,7 +141,7 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
             return;
         }
         assert(current_scenario != na_Idx);
-        auto& tracker = context.component_to_attribute_to_idx_map[component_name][attribute_name];
+        auto& tracker = context.always_updated_indices[component_name][attribute_name];
         // track the last scenario in which this attribute was seen
         // this is so UpdateTracker is only updated once per scenario, per set of rules related to the same attribute
         // if last_scenario == current_scenario, UpdateTracker was already checked by a previous rule

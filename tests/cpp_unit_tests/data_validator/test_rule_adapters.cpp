@@ -207,7 +207,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     };
 
     auto const get_tracker = [](ValidationContext const& context) -> validation::detail::UpdateTracker const& {
-        return context.component_to_attribute_to_idx_map.at(TestComponent::name).at(TestUpdate::value_name);
+        return context.always_updated_indices.at(TestComponent::name).at(TestUpdate::value_name);
     };
 
     SUBCASE("maps one field to an issue and skips nan updates") {
@@ -443,7 +443,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             rule.apply(TestComponent::name, context, issues, 0);
 
             CHECK(issues.empty());
-            CHECK(context.component_to_attribute_to_idx_map.empty());
+            CHECK(context.always_updated_indices.empty());
         }
 
         SUBCASE("applicable evaluates rule and updates tracker") {
