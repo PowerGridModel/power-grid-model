@@ -7,6 +7,7 @@
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data.hpp>
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/validation/rules.hpp>
 
 #include <array>
 #include <cstddef>
@@ -126,5 +127,35 @@ inline constexpr meta_data::MetaData test_meta_data{.datasets = std::span<meta_d
 inline ConstDataset make_empty_dataset(bool is_batch, char const* dataset_type, Idx batch_size = 1) {
     return {is_batch, batch_size, dataset_type, detail::test_meta_data};
 }
+
+class CountingRule {
+  public:
+    static constexpr RuleCode code{RuleCode::infinity};
+
+    CountingRule(int& calls, bool result) : calls_{&calls}, result_{result} {}
+
+    template <class Value> bool operator()(Value const& /*unused*/) const {
+        ++(*calls_);
+        return result_;
+    }
+
+  private:
+    int* calls_;
+    bool result_;
+};
+
+struct MockIsNanRule {
+    static constexpr RuleCode code{RuleCode::missing_value};
+
+    template <class Value> bool operator()(Value const& value) const { return is_nan(value); }
+};
+inline constexpr MockIsNanRule mock_is_nan;
+
+struct MockIsNegativeRule {
+    static constexpr RuleCode code{RuleCode::not_greater_than_zero};
+
+    template <class Value> bool operator()(Value const& value) const { return value < Value{0}; }
+};
+inline constexpr MockIsNegativeRule mock_is_negative;
 
 } // namespace power_grid_model::validation::test
