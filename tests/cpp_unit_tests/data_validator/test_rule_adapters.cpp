@@ -415,7 +415,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
                                                                      ConditionalValidationType::only_power_flow);
 
         SUBCASE("not applicable skips rule and does not touch tracker") {
-            DataValidatorOptions options{.calculation_type = CalculationType::state_estimation};
+            DataValidatorOptions const options{.calculation_type = CalculationType::state_estimation};
             auto context = make_context(input, update, options);
 
             Issues issues;
@@ -426,7 +426,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         }
 
         SUBCASE("applicable evaluates rule and updates tracker") {
-            DataValidatorOptions options{.calculation_type = CalculationType::power_flow};
+            DataValidatorOptions const options{.calculation_type = CalculationType::power_flow};
             auto context = make_context(input, update, options);
 
             Issues issues;
