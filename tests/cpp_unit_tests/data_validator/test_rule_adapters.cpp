@@ -458,6 +458,46 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         }
     }
+
+    SUBCASE("multiple rules on the same attribute only update tracker once per scenario") {
+        auto const input = make_input(false);
+        std::array<TestUpdate, 4> const multi_scenario_rows{
+            {{.id = 41, .value = -1.0},
+             {.id = 42, .value = power_grid_model::nan},
+             {.id = 41, .value = std::numeric_limits<double>::infinity()},
+             {.id = 42, .value = 2.0}}};
+        auto update = make_empty_dataset(true, "update", 2);
+        update.add_buffer(TestComponent::name, 2, multi_scenario_rows.size(), nullptr, multi_scenario_rows.data());
+        auto context = make_context(input, update);
+
+        auto const greater_than_zero_rule =
+            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_greater_than_zero);
+        auto const finite_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_finite);
+
+        Issues issues_s0;
+        greater_than_zero_rule.apply(TestComponent::name, context, issues_s0, 0);
+        CHECK(get_tracker(context).last_scenario == 0);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+
+        finite_rule.apply(TestComponent::name, context, issues_s0, 0);
+        CHECK(get_tracker(context).last_scenario == 0);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+        REQUIRE(issues_s0.size() == 1);
+        CHECK(issues_s0.front().rule == RuleCode::not_greater_than_zero);
+        CHECK(issues_s0.front().ids == std::vector<ID>{41});
+
+        Issues issues_s1;
+        greater_than_zero_rule.apply(TestComponent::name, context, issues_s1, 1);
+        CHECK(get_tracker(context).last_scenario == 1);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+
+        finite_rule.apply(TestComponent::name, context, issues_s1, 1);
+        CHECK(get_tracker(context).last_scenario == 1);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+        REQUIRE(issues_s1.size() == 1);
+        CHECK(issues_s1.front().rule == RuleCode::infinity);
+        CHECK(issues_s1.front().ids == std::vector<ID>{41});
+    }
 }
 
 TEST_CASE("Unary rule factory behavior") {
