@@ -18,12 +18,14 @@ from power_grid_model._core.data_types import (
     BatchColumn as _BatchColumn,
     BatchColumnarData as _BatchColumnarData,
     BatchComponentData as _BatchComponentData,
+    BatchComponentDataLike as _BatchComponentDataLike,
     BatchDataset as _BatchDataset,
     BatchList as _BatchList,
     BatchPythonDataset as _BatchPythonDataset,
     ColumnarData as _ColumnarData,
     Component as _Component,
     ComponentData as _ComponentData,
+    ComponentDataLike as _ComponentDataLike,
     ComponentList as _ComponentList,
     DataArray as _DataArray,
     Dataset as _Dataset,
@@ -86,6 +88,15 @@ BatchComponentData = _BatchComponentData
 Batch component data can be :class:`BatchArray` or :class:`BatchColumnarData`.
 """
 
+BatchComponentDataLike = _BatchComponentDataLike
+"""
+Input type for functions that take :class:`BatchComponentData`. Besides labelled batch component data, it accepts
+unlabelled numpy data: a plain numpy array, a dictionary of plain numpy columns, or a sparse dictionary whose
+"indptr" and "data" may each be plain numpy data.
+
+- Example: {"indptr": np.array([0, 2, 5]), "data": initialize_array("update", ComponentType.sym_load, 5)}
+"""
+
 BatchDataset = _BatchDataset
 """
 A batch dataset is a dictionary where the keys are the component types and the values are :class:`BatchComponentData`
@@ -134,6 +145,12 @@ values are the corresponding values. It is allowed to add extra fields, containi
 ComponentData = _ComponentData
 """
 Component data can be :class:`DataArray` or :class:`ColumnarData`.
+"""
+
+ComponentDataLike = _ComponentDataLike
+"""
+Input type for functions that take :class:`ComponentData`. Like :class:`BatchComponentDataLike`, it also accepts
+unlabelled numpy data.
 """
 
 ComponentList = _ComponentList
@@ -346,12 +363,14 @@ __all__ = [
     "BatchColumn",
     "BatchColumnarData",
     "BatchComponentData",
+    "BatchComponentDataLike",
     "BatchDataset",
     "BatchList",
     "BatchPythonDataset",
     "ColumnarData",
     "Component",
     "ComponentData",
+    "ComponentDataLike",
     "ComponentList",
     "DataArray",
     "Dataset",
