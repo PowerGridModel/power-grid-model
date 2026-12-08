@@ -12,11 +12,12 @@ import math
 import tempfile
 import warnings
 from pathlib import Path
-from typing import IO, Any, cast as cast_type
+from typing import IO, Any, cast as cast_type, overload
 
 import numpy as np
 
 from power_grid_model import CalculationMethod, PowerGridModel
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.dataset_definitions import (
     AttributeType,
     ComponentType,
@@ -124,10 +125,12 @@ def get_component_batch_size(data_array: BatchComponentData) -> int:
     return _get_batch_size(data_array)
 
 
-def json_deserialize_from_file(
-    file_path: Path,
-    data_filter: ComponentAttributeMapping = None,
-) -> Dataset:
+@overload  # TODO(mgovers): v2: make this the only remaining overload
+def json_deserialize_from_file(*, file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def json_deserialize_from_file(file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def json_deserialize_from_file(*, file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset:
     """
     Load and deserialize a JSON file to a new dataset.
 
@@ -145,7 +148,26 @@ def json_deserialize_from_file(
         return json_deserialize(file_pointer.read(), data_filter=data_filter)
 
 
+@overload  # TODO(mgovers): v2: make this the only remaining overload
 def json_serialize_to_file(
+    *,
+    file_path: Path,
+    data: Dataset,
+    dataset_type: DatasetType | None = None,
+    use_compact_list: bool = False,
+    indent: int | None = 2,
+): ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def json_serialize_to_file(
+    file_path: Path,
+    data: Dataset,
+    dataset_type: DatasetType | None = None,
+    use_compact_list: bool = False,
+    indent: int | None = 2,
+): ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def json_serialize_to_file(
+    *,
     file_path: Path,
     data: Dataset,
     dataset_type: DatasetType | None = None,
@@ -173,10 +195,12 @@ def json_serialize_to_file(
         file_pointer.write(result)
 
 
-def msgpack_deserialize_from_file(
-    file_path: Path,
-    data_filter: ComponentAttributeMapping = None,
-) -> Dataset:
+@overload  # TODO(mgovers): v2: make this the only remaining overload
+def msgpack_deserialize_from_file(*, file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def msgpack_deserialize_from_file(file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def msgpack_deserialize_from_file(*, file_path: Path, data_filter: ComponentAttributeMapping = None) -> Dataset:
     """
     Load and deserialize a msgpack file to a new dataset.
 
@@ -194,8 +218,17 @@ def msgpack_deserialize_from_file(
         return msgpack_deserialize(file_pointer.read(), data_filter=data_filter)
 
 
+@overload  # TODO(mgovers): v2: make this the only remaining overload
+def msgpack_serialize_to_file(
+    *, file_path: Path, data: Dataset, dataset_type: DatasetType | None = None, use_compact_list: bool = False
+): ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
 def msgpack_serialize_to_file(
     file_path: Path, data: Dataset, dataset_type: DatasetType | None = None, use_compact_list: bool = False
+): ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def msgpack_serialize_to_file(
+    *, file_path: Path, data: Dataset, dataset_type: DatasetType | None = None, use_compact_list: bool = False
 ):
     """
     Export msgpack data in most recent format.
@@ -204,7 +237,6 @@ def msgpack_serialize_to_file(
         file_path: the path to the file to load and deserialize.
         data: a single or batch dataset for power-grid-model.
         use_compact_list: write components on a single line.
-        indent: indent of the file, default 2.
 
     Returns:
         Save to file.
@@ -478,10 +510,12 @@ def _make_test_case(  # noqa: PLR0913
     (output_path / "params.json").write_text(data=params_json, encoding="utf-8")
 
 
-def msgpack_deserialize_from_stream(
-    stream: IO[bytes],
-    data_filter: ComponentAttributeMapping = None,
-) -> Dataset:
+@overload  # TODO(mgovers): v2: make this the only remaining overload
+def msgpack_deserialize_from_stream(*, stream: IO[bytes], data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def msgpack_deserialize_from_stream(stream: IO[bytes], data_filter: ComponentAttributeMapping = None) -> Dataset: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def msgpack_deserialize_from_stream(*, stream: IO[bytes], data_filter: ComponentAttributeMapping = None) -> Dataset:
     """
     Load and deserialize a msgpack file to a new dataset.
 
@@ -504,7 +538,24 @@ def msgpack_deserialize_from_stream(
     return msgpack_deserialize(stream.read(), data_filter=data_filter)
 
 
+@overload  # TODO(mgovers): v2: make this the only remaining overload
 def msgpack_serialize_to_stream(
+    *,
+    stream: IO[bytes],
+    data: Dataset,
+    dataset_type: DatasetType | None = None,
+    use_compact_list: bool = False,
+): ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def msgpack_serialize_to_stream(
+    stream: IO[bytes],
+    data: Dataset,
+    dataset_type: DatasetType | None = None,
+    use_compact_list: bool = False,
+): ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def msgpack_serialize_to_stream(
+    *,
     stream: IO[bytes],
     data: Dataset,
     dataset_type: DatasetType | None = None,

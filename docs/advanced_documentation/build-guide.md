@@ -29,6 +29,8 @@ In this repository there are three builds:
 If you just want to develop the _Python_ side of `power-grid-model`, you can use the
 [provided development container](./devcontainer-setup.md).
 It automatically sets up the entire environment so you can start developing immediately.
+For _C++_ development there is a separate [C++ development container](./devcontainer-setup.md#c-development-container)
+with the required toolchain, dependencies and IDE debug support.
 ```
 
 ```{contents}
@@ -290,7 +292,7 @@ Append the following lines into the file `${HOME}/.bashrc` (required for `scikit
 export CXX=clang++  # or g++ or g++-16 or ...
 export CC=clang     # or gcc or gcc-16 or ...
 export LLVM_COV=llvm-cov-22      # only if you want to use one of the llvm features
-export CLANG_TIDY=clang-tidy-18  # only if you want to use one of the clang-tidy presets
+export CLANG_TIDY=clang-tidy-22  # only if you want to use one of the clang-tidy presets
 ```
 
 ### Build Python Library from Source

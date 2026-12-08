@@ -14,6 +14,8 @@
 #include "../auxiliary/meta_data.hpp"
 #include "../common/common.hpp"
 #include "../common/counting_iterator.hpp"
+#include "../common/enum.hpp"
+#include "../common/exception.hpp"
 #include "../common/typing.hpp"
 
 #include <algorithm>
@@ -67,17 +69,48 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
             }};
 }
 
+constexpr bool is_applicable(ConditionalValidationType condition, ValidationContext const& context) {
+    // an unspecified option means "all values are possible", so the condition is applicable
+    auto const matches = [](auto const& option, auto expected) { return option.value_or(expected) == expected; };
+    auto const& options = context.options;
+
+    switch (condition) {
+        using enum ConditionalValidationType;
+        using enum CalculationSymmetry;
+        using enum CalculationType;
+    case always:
+        return true;
+    case only_asymmetric:
+        return matches(options.calculation_symmetry, asymmetric);
+    case only_power_flow:
+        return matches(options.calculation_type, power_flow);
+    case only_state_estimation:
+        return matches(options.calculation_type, state_estimation);
+    case only_short_circuit:
+        return matches(options.calculation_type, short_circuit);
+    default:
+        throw BadInternalEnumValueError{
+            "validation::detail::is_applicable(ConditionalValidationType condition, ValidationContext const& context)",
+            condition};
+    }
+}
+
 } // namespace detail
 
 template <auto InputAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule) {
+inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
+                                      ConditionalValidationType condition = ConditionalValidationType::always) {
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
     using InputComponentType = InputTrait::struct_type;
     using InputAttributeType = InputTrait::value_type;
 
-    auto const apply_to_component = [attribute_name, rule](ValidationContext const& context, Issues& issues,
+    auto const apply_to_component = [attribute_name, rule, condition](ValidationContext const& context, Issues& issues,
                                                            auto const& component_span, std::string_view component_name,
                                                            Idx /*scenario_idx*/) {
+        if (!detail::is_applicable(condition, context)) {
+                return;
+        }
+  
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
         assert(attribute_span.empty() || attribute_span.size() == ids.size());
@@ -123,13 +156,17 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
 }
 
 template <auto UpdateAttribute, class RuleType>
-inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule) {
+inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule,
+                                             ConditionalValidationType condition = ConditionalValidationType::always) {
     using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
     using UpdateComponentType = UpdateTrait::struct_type;
 
-    auto const apply_to_component = [attribute_name, rule](ValidationContext& context, Issues& issues,
-                                                           auto const& component_span, std::string_view component_name,
-                                                           Idx current_scenario) {
+    auto const apply_to_component = [attribute_name, rule,
+                                     condition](ValidationContext& context, Issues& issues, auto const& component_span,
+                                                std::string_view component_name, Idx current_scenario) {
+        if (!detail::is_applicable(condition, context)) {
+            return;
+        }
         assert(current_scenario != na_Idx);
         auto& tracker = context.always_updated_indices[component_name][attribute_name];
         // track the last scenario in which this attribute was seen
@@ -209,7 +246,8 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere
+    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.
+    // evaluate again since this might include a lot of refactoring and this is currently the way in the core.
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
@@ -228,7 +266,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     for (std::string_view const component_name : component_names) {
         // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
-        for (auto const [idx, id] : enumerate(ids)) {
+        for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
                 id, detail::ComponentElement{.component_type = component_name, .element_idx = narrow_cast<Idx>(idx)});
             if (std::invoke(RuleType{}, inserted)) {

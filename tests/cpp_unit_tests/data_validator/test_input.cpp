@@ -35,8 +35,8 @@ TEST_CASE("Input validation orchestration") {
                              .apply = [&calls](std::string_view component_name, ValidationContext const& context,
                                                Issues& issues, Idx /*scenario_idx*/) {
                                  calls.push_back(1);
-                                 CHECK(context.options.calculation_symmetry == CalculationSymmetry::symmetric);
-                                 CHECK(context.options.calculation_type == CalculationType::power_flow);
+                                 CHECK_FALSE(context.options.calculation_symmetry.has_value());
+                                 CHECK_FALSE(context.options.calculation_type.has_value());
                                  add_issue(issues, RuleCode::missing_value, component_name, "first", {7});
                              }};
         RuleDefinition second{

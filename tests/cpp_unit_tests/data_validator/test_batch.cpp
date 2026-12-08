@@ -47,7 +47,7 @@ TEST_CASE("Batch validation orchestration") {
                 add_issue(issues, RuleCode::not_boolean, component_name, "status", {3});
             }};
         ValidationRegistry const registry{
-            {.component = "test", .input_rules = {input_rule}, .batch_rules = {batch_rule}}};
+            {.component = TestComponent::name, .input_rules = {input_rule}, .batch_rules = {batch_rule}}};
 
         auto const report = validate_batch_with_registry(input, update,
                                                          {.calculation_type = CalculationType::state_estimation,
@@ -91,7 +91,7 @@ TEST_CASE("Batch validation orchestration") {
             .code = RuleCode::not_boolean,
             .fields = {"status"},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
-        ValidationRegistry const registry{{.component = "test", .input_rules = {}, .batch_rules = {rule}}};
+        ValidationRegistry const registry{{.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
         CHECK_THROWS_AS(validate_batch_with_registry(input, update, {}, registry), InvalidArguments);
         CHECK_FALSE(called);
