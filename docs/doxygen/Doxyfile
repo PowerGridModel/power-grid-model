@@ -939,7 +939,15 @@ EXCLUDE_PATTERNS       =
 # Note that the wildcards are matched against the file with absolute path, so to
 # exclude all test directories use the pattern */test/*
 
-EXCLUDE_SYMBOLS        =
+EXCLUDE_SYMBOLS        = PGM_HELPER_DLL_* \
+                         PGM_CLI_HELPER_DLL_* \
+                         PGM_API \
+                         PGM_LOCAL \
+                         PGM_NOEXCEPT \
+                         PGM_DEPRECATED \
+                         PGM_CLI_API \
+                         PGM_CLI_LOCAL \
+                         PGM_CLI_NOEXCEPT
 
 # The EXAMPLE_PATH tag can be used to specify one or more files or directories
 # that contain example code fragments that are included (see the \include

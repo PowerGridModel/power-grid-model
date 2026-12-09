@@ -28,8 +28,6 @@ build:
     install:
       - CC=gcc-16 CXX=g++-16 UV_PROJECT_ENVIRONMENT="${READTHEDOCS_VIRTUALENV_PATH}" uv sync --locked --group doc
     post_install:
-      # remove macro definitions from C API headers
-      - find power_grid_model_c/power_grid_model_c/include -name *.h -exec sed -i -r "s/#define PGM.*//g" {} \;
       # build doxygen for C header
       - cd docs/doxygen && doxygen && cd ../..
       # capture CLI help for the reference page
