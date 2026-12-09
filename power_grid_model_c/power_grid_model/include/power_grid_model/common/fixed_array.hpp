@@ -49,6 +49,10 @@ struct multiplies {
 template <class T, int Rows, int Cols> class Array;
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
+// Owning arrays have their own storage: they never partially overlap another array.
+template <class A> constexpr bool is_owning_array_v = false;
+template <class T, int Rows, int Cols> constexpr bool is_owning_array_v<Array<T, Rows, Cols>> = true;
+
 template <array_like A, class F> constexpr auto transform(A const& a, F f) {
     using T = std::remove_cvref_t<decltype(f(a(0, 0)))>;
     Array<T, A::RowsAtCompileTime, A::ColsAtCompileTime> result;
@@ -120,10 +124,24 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
         }
         return derived();
     }
-    template <class A> constexpr Derived& operator+=(A const& value) { return assign(derived() + value); }
-    template <class A> constexpr Derived& operator-=(A const& value) { return assign(derived() - value); }
-    template <class A> constexpr Derived& operator*=(A const& value) { return assign(derived() * value); }
-    template <class A> constexpr Derived& operator/=(A const& value) { return assign(derived() / value); }
+    // Compound assignment. A scalar or an owning array cannot partially overlap this array, so it is applied in place,
+    // element by element, without the temporaries of assign(). Views may overlap and take the safe path.
+    template <class A, class F> constexpr Derived& update(A const& value, F f) {
+        if constexpr (is_owning_array_v<A> || !array_like<A>) {
+            for (int c = 0; c != Cols; ++c) {
+                for (int r = 0; r != Rows; ++r) {
+                    (*this)(r, c) = f((*this)(r, c), coefficient(value, r, c));
+                }
+            }
+            return derived();
+        } else {
+            return assign(transform(derived(), value, f));
+        }
+    }
+    template <class A> constexpr Derived& operator+=(A const& value) { return update(value, std::plus{}); }
+    template <class A> constexpr Derived& operator-=(A const& value) { return update(value, std::minus{}); }
+    template <class A> constexpr Derived& operator*=(A const& value) { return update(value, multiplies{}); }
+    template <class A> constexpr Derived& operator/=(A const& value) { return update(value, std::divides{}); }
 
     constexpr void setConstant(T const& value) {
         for (int i = 0; i != size(); ++i) {
