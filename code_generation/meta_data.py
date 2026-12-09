@@ -40,6 +40,7 @@ class DatasetMetaData(DataClassJsonMixin):
 class ObjectMapData(DataClassJsonMixin):
     names: list[str]
     class_name: str
+    deprecated: bool = False  # TODO(mgovers): v2: remove deprecated components from the data instead
 
 
 @dataclass
