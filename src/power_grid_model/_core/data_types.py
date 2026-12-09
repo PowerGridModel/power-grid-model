@@ -178,13 +178,19 @@ Dataset = dict[ComponentTypeVar, _ComponentData]
 
 DenseBatchData = DenseBatchArray | DenseBatchColumnarData
 
+# Calculation results use plain numpy arrays, not the labelled types above: dict is invariant, so labelled values
+# would break user code that annotates results with plain numpy arrays.
+_OutputArray = np.ndarray
+_ColumnarOutputData = dict[AttributeTypeVar, np.ndarray]
+
 # overloads that only match on latest PGM type
-SingleRowBasedOutputDataset = dict[ComponentType, SingleArray]
-SingleColumnarOutputDataset = dict[ComponentType, SingleColumnarData]
-SingleOutputDataset = dict[ComponentType, SingleComponentData]
-DenseBatchRowBasedOutputDataset = dict[ComponentType, DenseBatchArray]
-DenseBatchColumnarOutputDataset = dict[ComponentType, DenseBatchColumnarData]
-DenseBatchOutputDataset = dict[ComponentType, DenseBatchData]
+SingleRowBasedResult = dict[ComponentTypeVar, _OutputArray]  # keeps the keys of SingleRowBasedDataset
+SingleRowBasedOutputDataset = dict[ComponentType, _OutputArray]
+SingleColumnarOutputDataset = dict[ComponentType, _ColumnarOutputData]
+SingleOutputDataset = dict[ComponentType, _OutputArray | _ColumnarOutputData]
+DenseBatchRowBasedOutputDataset = dict[ComponentType, _OutputArray]
+DenseBatchColumnarOutputDataset = dict[ComponentType, _ColumnarOutputData]
+DenseBatchOutputDataset = dict[ComponentType, _OutputArray | _ColumnarOutputData]
 OutputDataset = dict[ComponentType, ComponentData]
 
 
