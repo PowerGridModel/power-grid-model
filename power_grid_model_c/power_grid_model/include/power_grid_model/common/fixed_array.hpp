@@ -29,23 +29,19 @@ concept array_like = requires(A const& a) {
 template <class A>
 concept custom_array = array_like<A> && requires { typename A::custom_array_tag; };
 
-// Coefficient product used by all tensor kernels (element-wise *, dot, diag_mult, outer product, inverse).
+// Coefficient product used by the tensor kernels (element-wise *, dot, diag_mult, outer product, inverse).
 //
-// For two complex operands this is the textbook formula (a + bi)(c + di) = (ac - bd) + (ad + bc)i. That is what Eigen's
-// vectorized kernels (used for these tensors before) and MSVC's std::complex compute. With GCC and Clang, the
-// std::complex operator* of libstdc++ and libc++ follows C99 Annex G instead: after the textbook formula, it checks the
-// result for NaN and then calls the __muldc3 runtime routine to recover infinities. Clang emits that check and call
-// for every product already in its front end, so its inliner sees a 3x3 tensor dot as "too costly to inline" and
-// every tensor operation in the hot sparse LU loops becomes an out-of-line call that returns its result through
-// memory. The infinity recovery does not matter here, so the textbook formula is used for all compilers.
-template <class A, class B> constexpr auto multiply(A const& a, B const& b) {
-    if constexpr (std::same_as<A, DoubleComplex> && std::same_as<B, DoubleComplex>) {
-        return DoubleComplex{(a.real() * b.real()) - (a.imag() * b.imag()),
-                             (a.real() * b.imag()) + (a.imag() * b.real())};
-    } else {
-        return a * b;
-    }
+// For two complex numbers: the textbook (a + bi)(c + di) = (ac - bd) + (ad + bc)i, as in Eigen's vectorized kernels
+// (used for these tensors before) and MSVC's std::complex. With GCC and Clang, std::complex operator* (libstdc++ and
+// libc++) copies the left operand and applies *= to the underlying _Complex value, which is a C99 Annex G product:
+// the textbook formula plus a NaN check and a __muldc3 call that recovers infinities. Clang expands all of this before
+// inlining, so a 3x3 tensor-vector dot was "too costly to inline" and every tensor kernel in the sparse LU loops became
+// an out-of-line call. Infinity recovery is not needed here.
+// Where FMA is available (e.g. arm64), the compiler may contract ac - bd into a fused multiply-add (< 1 ulp change).
+constexpr DoubleComplex multiply(DoubleComplex const& a, DoubleComplex const& b) {
+    return {(a.real() * b.real()) - (a.imag() * b.imag()), (a.real() * b.imag()) + (a.imag() * b.real())};
 }
+template <class A, class B> constexpr auto multiply(A const& a, B const& b) { return a * b; }
 struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
