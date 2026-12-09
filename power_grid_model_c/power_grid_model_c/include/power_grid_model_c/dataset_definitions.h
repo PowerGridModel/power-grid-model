@@ -560,9 +560,12 @@ PGM_API extern PGM_MetaAttribute const* const PGM_def_sym_output_asym_current_se
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sym_output_asym_current_sensor_i_residual;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sym_output_asym_current_sensor_i_angle_residual;
 // component fault
+/// @warning sym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sym_output_fault;
 // attributes of sym_output fault
+/// @warning sym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sym_output_fault_id;
+/// @warning sym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sym_output_fault_energized;
 // dataset asym_output
 PGM_API extern PGM_MetaDataset const* const PGM_def_asym_output;
@@ -783,9 +786,12 @@ PGM_API extern PGM_MetaAttribute const* const PGM_def_asym_output_asym_current_s
 PGM_API extern PGM_MetaAttribute const* const PGM_def_asym_output_asym_current_sensor_i_residual;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_asym_output_asym_current_sensor_i_angle_residual;
 // component fault
+/// @warning asym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("asym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_asym_output_fault;
 // attributes of asym_output fault
+/// @warning asym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("asym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_asym_output_fault_id;
+/// @warning asym_output fault is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("asym_output fault is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_asym_output_fault_energized;
 // dataset update
 PGM_API extern PGM_MetaDataset const* const PGM_def_update;
@@ -1046,44 +1052,68 @@ PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_energized
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_i;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_source_i_angle;
 // component transformer_tap_regulator
+/// @warning sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_transformer_tap_regulator;
 // attributes of sc_output transformer_tap_regulator
+/// @warning sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_id;
+/// @warning sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output transformer_tap_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_energized;
 // component voltage_regulator
+/// @warning sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_voltage_regulator;
 // attributes of sc_output voltage_regulator
+/// @warning sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_id;
+/// @warning sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output voltage_regulator is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_energized;
 // component sym_voltage_sensor
+/// @warning sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_sym_voltage_sensor;
 // attributes of sc_output sym_voltage_sensor
+/// @warning sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_voltage_sensor_id;
+/// @warning sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_voltage_sensor_energized;
 // component asym_voltage_sensor
+/// @warning sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_asym_voltage_sensor;
 // attributes of sc_output asym_voltage_sensor
+/// @warning sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_voltage_sensor_id;
+/// @warning sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_voltage_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_voltage_sensor_energized;
 // component sym_power_sensor
+/// @warning sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_sym_power_sensor;
 // attributes of sc_output sym_power_sensor
+/// @warning sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_power_sensor_id;
+/// @warning sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_power_sensor_energized;
 // component asym_power_sensor
+/// @warning sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_asym_power_sensor;
 // attributes of sc_output asym_power_sensor
+/// @warning sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_power_sensor_id;
+/// @warning sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_power_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_power_sensor_energized;
 // component sym_current_sensor
+/// @warning sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_sym_current_sensor;
 // attributes of sc_output sym_current_sensor
+/// @warning sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_current_sensor_id;
+/// @warning sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output sym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_sym_current_sensor_energized;
 // component asym_current_sensor
+/// @warning sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_asym_current_sensor;
 // attributes of sc_output asym_current_sensor
+/// @warning sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_current_sensor_id;
+/// @warning sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2
 PGM_DEPRECATED("sc_output asym_current_sensor is deprecated and will be removed in power-grid-model v2") PGM_API extern PGM_MetaAttribute const* const PGM_def_sc_output_asym_current_sensor_energized;
 // component fault
 PGM_API extern PGM_MetaComponent const* const PGM_def_sc_output_fault;
