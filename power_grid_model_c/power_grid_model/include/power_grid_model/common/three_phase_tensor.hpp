@@ -157,7 +157,7 @@ constexpr auto vector_outer_product(A const& x, B const& y) {
     three_phase_tensor::Array<T, A::RowsAtCompileTime, B::RowsAtCompileTime> result;
     for (int c = 0; c != B::RowsAtCompileTime; ++c) {
         for (int r = 0; r != A::RowsAtCompileTime; ++r) {
-            result(r, c) = x(r) * y(c);
+            result(r, c) = three_phase_tensor::multiply(x(r), y(c));
         }
     }
     return result;
@@ -181,13 +181,13 @@ constexpr auto dot(A const& x, B const& y) {
     for (int c = 0; c != B::ColsAtCompileTime; ++c) {
         for (int r = 0; r != A::RowsAtCompileTime; ++r) {
             if constexpr (requires { typename A::diagonal_tag; }) {
-                result(r, c) = x(r, r) * y(r, c);
+                result(r, c) = three_phase_tensor::multiply(x(r, r), y(r, c));
             } else if constexpr (requires { typename B::diagonal_tag; }) {
-                result(r, c) = x(r, c) * y(c, c);
+                result(r, c) = three_phase_tensor::multiply(x(r, c), y(c, c));
             } else {
-                auto value = x(r, 0) * y(0, c);
+                auto value = three_phase_tensor::multiply(x(r, 0), y(0, c));
                 for (int k = 1; k != A::ColsAtCompileTime; ++k) {
-                    value += x(r, k) * y(k, c);
+                    value += three_phase_tensor::multiply(x(r, k), y(k, c));
                 }
                 result(r, c) = value;
             }
@@ -262,7 +262,7 @@ constexpr auto diag_mult(A const& x, B const& y, C const& z) {
     three_phase_tensor::Array<T, B::RowsAtCompileTime, B::ColsAtCompileTime> result;
     for (int c = 0; c != B::ColsAtCompileTime; ++c) {
         for (int r = 0; r != B::RowsAtCompileTime; ++r) {
-            result(r, c) = x(r) * y(r, c) * z(c);
+            result(r, c) = three_phase_tensor::multiply(three_phase_tensor::multiply(x(r), y(r, c)), z(c));
         }
     }
     return result;
@@ -280,14 +280,16 @@ template <three_phase_tensor::custom_array A> constexpr DoubleComplex pos_seq(A 
 template <std::floating_point Float> constexpr auto inv(Float val) { return Float{1.0} / val; }
 template <std::floating_point Float> constexpr auto inv(std::complex<Float> const& val) { return Float{1.0} / val; }
 constexpr auto inv(ComplexTensor<asymmetric_t> const& val) {
+    using three_phase_tensor::multiply;
     ComplexTensor<asymmetric_t> result;
     for (int c = 0; c != 3; ++c) {
         for (int r = 0; r != 3; ++r) {
-            result(r, c) = val((c + 1) % 3, (r + 1) % 3) * val((c + 2) % 3, (r + 2) % 3) -
-                           val((c + 1) % 3, (r + 2) % 3) * val((c + 2) % 3, (r + 1) % 3);
+            result(r, c) = multiply(val((c + 1) % 3, (r + 1) % 3), val((c + 2) % 3, (r + 2) % 3)) -
+                           multiply(val((c + 1) % 3, (r + 2) % 3), val((c + 2) % 3, (r + 1) % 3));
         }
     }
-    auto const determinant = val(0, 0) * result(0, 0) + val(0, 1) * result(1, 0) + val(0, 2) * result(2, 0);
+    auto const determinant =
+        multiply(val(0, 0), result(0, 0)) + multiply(val(0, 1), result(1, 0)) + multiply(val(0, 2), result(2, 0));
     return result * (1.0 / determinant);
 }
 

@@ -29,6 +29,27 @@ concept array_like = requires(A const& a) {
 template <class A>
 concept custom_array = array_like<A> && requires { typename A::custom_array_tag; };
 
+// Coefficient product used by all tensor kernels (element-wise *, dot, diag_mult, outer product, inverse).
+//
+// For two complex operands this is the textbook formula (a + bi)(c + di) = (ac - bd) + (ad + bc)i. That is what Eigen's
+// vectorized kernels (used for these tensors before) and MSVC's std::complex compute. With GCC and Clang, the
+// std::complex operator* of libstdc++ and libc++ follows C99 Annex G instead: after the textbook formula, it checks the
+// result for NaN and then calls the __muldc3 runtime routine to recover infinities. Clang emits that check and call
+// for every product already in its front end, so its inliner sees a 3x3 tensor dot as "too costly to inline" and
+// every tensor operation in the hot sparse LU loops becomes an out-of-line call that returns its result through
+// memory. The infinity recovery does not matter here, so the textbook formula is used for all compilers.
+template <class A, class B> constexpr auto multiply(A const& a, B const& b) {
+    if constexpr (std::same_as<A, DoubleComplex> && std::same_as<B, DoubleComplex>) {
+        return DoubleComplex{(a.real() * b.real()) - (a.imag() * b.imag()),
+                             (a.real() * b.imag()) + (a.imag() * b.real())};
+    } else {
+        return a * b;
+    }
+}
+struct multiplies {
+    template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
+};
+
 template <class T, int Rows, int Cols> class Array;
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
@@ -295,7 +316,7 @@ constexpr auto operator-(A const& a, B const& b) {
 template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator*(A const& a, B const& b) {
-    return transform(a, b, std::multiplies{});
+    return transform(a, b, multiplies{});
 }
 template <class A, class B>
     requires array_operands<A, B>
