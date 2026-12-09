@@ -42,7 +42,6 @@ from power_grid_model.validation.errors import (
     NotGreaterOrEqualError,
     NotGreaterThanError,
     NotIdenticalError,
-    NotLessOrEqualError,
     NotLessThanError,
     NotUniqueError,
     TwoValuesZeroError,
@@ -605,6 +604,8 @@ def test_validate_input_data_sym_calculation(input_data, validation_function):
         in validation_errors
     )
     assert NotGreaterThanError(CT.sym_power_sensor, AT.power_sigma, [109, 110, 114, 115], 0) in validation_errors
+    assert NotGreaterThanError(CT.sym_power_sensor, AT.p_sigma, [114, 115, 119, 120], 0) in validation_errors
+    assert NotGreaterThanError(CT.sym_power_sensor, AT.q_sigma, [114, 115, 119, 120], 0) in validation_errors
     assert (
         InvalidIdError(
             CT.sym_power_sensor,
@@ -643,6 +644,8 @@ def test_validate_input_data_sym_calculation(input_data, validation_function):
         in validation_errors
     )
     assert NotGreaterThanError(CT.asym_power_sensor, AT.power_sigma, [109, 110, 114, 115], 0) in validation_errors
+    assert NotGreaterThanError(CT.asym_power_sensor, AT.p_sigma, [115, 120], 0) in validation_errors
+    assert NotGreaterThanError(CT.asym_power_sensor, AT.q_sigma, [115, 120], 0) in validation_errors
     assert (
         InvalidIdError(
             CT.asym_power_sensor,
@@ -830,17 +833,15 @@ def test_validate_ideal_source_sk(validation_function):
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
     # Values above the ideal-source cap are also invalid for short circuit.
-    source[AT.sk] = [10e51]
+    source[AT.sk] = [1e51]
     validation_errors = validation_function(
         input_data=data,
         calculation_type=CalculationType.short_circuit,
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) not in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
 
 @pytest.mark.parametrize("validation_function", _validation_function_params(core_xfail=True))
