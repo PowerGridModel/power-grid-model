@@ -30,8 +30,8 @@ from power_grid_model._core.data_types import (
     SingleColumnarOutputDataset,
     SingleDataset,
     SingleOutputDataset,
-    SingleRowBasedDataset,
     SingleRowBasedOutputDataset,
+    SingleRowBasedResult,
 )
 from power_grid_model._core.dataset_definitions import (
     ComponentType,
@@ -501,7 +501,7 @@ class PowerGridModel:
         decode_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
-    ) -> SingleRowBasedDataset: ...
+    ) -> SingleRowBasedResult: ...
     @overload
     def calculate_power_flow(
         self,
@@ -897,7 +897,7 @@ class PowerGridModel:
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
-    ) -> SingleRowBasedDataset: ...
+    ) -> SingleRowBasedResult: ...
     @overload
     def calculate_short_circuit(
         self,
