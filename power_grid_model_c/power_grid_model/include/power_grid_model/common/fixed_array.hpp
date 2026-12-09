@@ -46,6 +46,24 @@ struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
 
+// Coefficient quotient used by element-wise / on tensors.
+//
+// For two complex numbers, std::complex operator/ is an out-of-line __divdc3 call with GCC and Clang (C99 Annex G).
+// Like Eigen's vectorized kernels (used for these tensors before), scale the divisor by s = max(|c|, |d|) so that
+// |c + di|^2 can neither overflow nor underflow. Two reciprocals (of s and of the scaled denominator) replace the six
+// divisions of Eigen's formula; the result can differ from Eigen's and from std::complex in the last bits.
+constexpr DoubleComplex divide(DoubleComplex const& a, DoubleComplex const& b) {
+    double const inv_scale = 1.0 / std::max(std::abs(b.real()), std::abs(b.imag()));
+    double const c = b.real() * inv_scale;
+    double const d = b.imag() * inv_scale;
+    double const factor = inv_scale / ((c * c) + (d * d));
+    return {((a.real() * c) + (a.imag() * d)) * factor, ((a.imag() * c) - (a.real() * d)) * factor};
+}
+template <class A, class B> constexpr auto divide(A const& a, B const& b) { return a / b; }
+struct divides {
+    template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return divide(a, b); }
+};
+
 template <class T, int Rows, int Cols> class Array;
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
@@ -141,7 +159,7 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
     template <class A> constexpr Derived& operator+=(A const& value) { return update(value, std::plus{}); }
     template <class A> constexpr Derived& operator-=(A const& value) { return update(value, std::minus{}); }
     template <class A> constexpr Derived& operator*=(A const& value) { return update(value, multiplies{}); }
-    template <class A> constexpr Derived& operator/=(A const& value) { return update(value, std::divides{}); }
+    template <class A> constexpr Derived& operator/=(A const& value) { return update(value, divides{}); }
 
     constexpr void setConstant(T const& value) {
         for (int i = 0; i != size(); ++i) {
@@ -335,7 +353,7 @@ constexpr auto operator*(A const& a, B const& b) {
 template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator/(A const& a, B const& b) {
-    return transform(a, b, std::divides{});
+    return transform(a, b, divides{});
 }
 template <class A, class B>
     requires array_operands<A, B>
