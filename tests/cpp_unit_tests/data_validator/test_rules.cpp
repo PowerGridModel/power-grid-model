@@ -322,11 +322,13 @@ TEST_CASE("Validation rules") {
     }
 
     SUBCASE("filtered valid id only checks ids with a filter value in the table") {
+        using namespace std::string_view_literals;
+
         IDToComponentElementMap const id_map{{1, {.component_type = "node", .element_idx = 0}},
                                              {2, {.component_type = "source", .element_idx = 0}}};
         using FilterTableEntry = std::pair<int, std::span<std::string_view const>>;
-        static constexpr std::array nodes{std::string_view{"node"}};
-        static constexpr std::array sources{std::string_view{"source"}};
+        static constexpr std::array nodes{"node"sv};
+        static constexpr std::array sources{"source"sv};
         static constexpr std::array table{FilterTableEntry{10, nodes}, FilterTableEntry{20, sources}};
         rules::FilteredValidId<int> const rule{.id_to_component_element_map = id_map,
                                                .filter_to_ref_components = table};

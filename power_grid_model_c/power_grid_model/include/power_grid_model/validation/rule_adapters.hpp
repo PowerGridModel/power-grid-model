@@ -142,11 +142,11 @@ inline RuleDefinition make_valid_id_rule(std::string_view attribute_name,
     auto const apply_to_component = [attribute_name](ValidationContext const& context, Issues& issues,
                                                      auto const& component_span, std::string_view component_name,
                                                      std::span<std::string_view const> ref_components_arg) {
-        rules::ValidId const rule{.id_to_component_element_map = context.id_to_component_element_map,
-                                  .ref_components = ref_components_arg};
+        auto const rule = rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
+                                         .ref_components = ref_components_arg};
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        if (attribute_span.size() == 0) {
+        if (std::ranges::empty(attribute_span)) {
             // Attribute should not be optional and not passing this rule.
             return;
         }
@@ -162,7 +162,6 @@ template <auto InputAttribute, auto FilterAttribute>
 inline RuleDefinition
 make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view filter_attribute_name,
                             detail::filtered_valid_id_table_t<FilterAttribute> filter_to_ref_components) {
-
     using InputComponentType = detail::member_pointer_traits<decltype(InputAttribute)>::struct_type;
     using FilterType = detail::member_pointer_traits<decltype(FilterAttribute)>::value_type;
 
@@ -172,15 +171,15 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const filter_span = meta_data::get_attribute_span(component_span, FilterAttribute, filter_attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        if (attribute_span.size() == 0 || filter_span.size() == 0) {
+        if (std::ranges::empty(attribute_span) || std::ranges::empty(filter_span)) {
             // Attribute and filter should not be optional and not passing this rule.
             return;
         }
         assert(attribute_span.size() == ids.size() && filter_span.size() == ids.size());
 
-        rules::FilteredValidId<FilterType> const rule{.id_to_component_element_map =
-                                                          context.id_to_component_element_map,
-                                                      .filter_to_ref_components = filter_table};
+        auto const rule =
+            rules::FilteredValidId<FilterType>{.id_to_component_element_map = context.id_to_component_element_map,
+                                               .filter_to_ref_components = filter_table};
         std::vector<ID> invalid_ids;
         for (auto const& [attribute, filter, id] : std::views::zip(attribute_span, filter_span, ids)) {
             if (std::invoke(rule, attribute, filter)) {
