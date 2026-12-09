@@ -117,9 +117,11 @@ template <auto Test> constexpr void check_constexpr_if_supported() {
     }
 }
 
+// complex_tensor_case and tensor4_case are only checked at runtime (see the test case below), not with static_assert:
+// libstdc++ implements std::complex<double> compound assignment on the GNU __complex__ extension, which clang cannot
+// evaluate in a constant expression. Turn them back into static_asserts once all supported standard libraries provide
+// a fully constexpr std::complex (P1383, C++26).
 static_assert(real_tensor_case(1.0) && real_tensor_case(2.0));
-static_assert(complex_tensor_case(1.0) && complex_tensor_case(2.0));
-static_assert(tensor4_case(1.0) && tensor4_case(2.0));
 static_assert([] {
     check_constexpr_if_supported<sqrt_tensor_case>();
     check_constexpr_if_supported<real_math_tensor_case>();
