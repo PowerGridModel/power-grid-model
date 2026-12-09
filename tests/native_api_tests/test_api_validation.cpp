@@ -130,7 +130,7 @@ TEST_CASE("C++ batch validation reports base-input findings independently") {
     )json"));
 }
 
-TEST_CASE("C++ batch validation reports findings for update scenarios (not implemented yet)") {
+TEST_CASE("C++ batch validation reports findings for update scenarios") {
     auto options = make_validation_options();
     ValidationReport report{make_single_line_input_dataset(10, 1, 1, 1.0),
                             make_batch_line_update_dataset({10, 10}, {1, 2}, {1, 1}), options};

@@ -21,22 +21,6 @@
 #include <vector>
 
 namespace {
-class CountingRule {
-  public:
-    static constexpr power_grid_model::validation::RuleCode code{power_grid_model::validation::RuleCode::infinity};
-
-    CountingRule(int& calls, bool result) : calls_{&calls}, result_{result} {}
-
-    bool operator()(double /*unused*/) const {
-        ++(*calls_);
-        return result_;
-    }
-
-  private:
-    int* calls_;
-    bool result_;
-};
-
 using namespace power_grid_model;
 using namespace power_grid_model::validation;
 using namespace test;
@@ -47,7 +31,7 @@ using test::TestInput;
 
 TEST_CASE("Unary rule adapter behavior for input data") {
     SUBCASE("maps one field to an issue") {
-        auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required);
+        auto const rule = make_unary_rule<&TestInput::value>("value", mock_is_nan);
         CHECK(rule.code == RuleCode::missing_value);
         REQUIRE(rule.fields.size() == 1);
         CHECK(rule.fields.front() == TestInput::value_name);
@@ -134,7 +118,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
         for (auto const& [condition, options, applied] : cases) {
             CAPTURE(static_cast<int>(condition));
-            auto const rule = make_unary_rule<&TestInput::value>("value", rules::is_required, condition);
+            auto const rule = make_unary_rule<&TestInput::value>("value", mock_is_nan, condition);
             ValidationContext context{.input = dataset, .options = options};
             Issues issues;
 
@@ -211,17 +195,15 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     };
 
     SUBCASE("maps one field to an issue and skips nan updates") {
-        auto const required_rule =
-            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_required);
-        auto const greater_than_zero_rule =
-            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_greater_than_zero);
+        auto const nan_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_nan);
+        auto const negative_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
 
-        CHECK(required_rule.code == RuleCode::missing_value);
-        REQUIRE(required_rule.fields.size() == 1);
-        CHECK(required_rule.fields.front() == TestUpdate::value_name);
-        CHECK(greater_than_zero_rule.code == RuleCode::not_greater_than_zero);
-        REQUIRE(greater_than_zero_rule.fields.size() == 1);
-        CHECK(greater_than_zero_rule.fields.front() == TestUpdate::value_name);
+        CHECK(nan_rule.code == RuleCode::missing_value);
+        REQUIRE(nan_rule.fields.size() == 1);
+        CHECK(nan_rule.fields.front() == TestUpdate::value_name);
+        CHECK(negative_rule.code == RuleCode::not_greater_than_zero);
+        REQUIRE(negative_rule.fields.size() == 1);
+        CHECK(negative_rule.fields.front() == TestUpdate::value_name);
 
         auto const check_formats = [&](bool input_columnar, bool update_columnar) {
             auto const input = make_input(input_columnar);
@@ -238,15 +220,15 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             auto context = make_context(input, update);
 
             Issues issues;
-            // is_required never flags nans in update, only records non-nan updated indices
-            // nans checks are deferred to the final input sweep
-            required_rule.apply(TestComponent::name, context, issues, 0);
+            // nan_rule never flags nans in update, only records non-nan updated indices
+            // nan checks are deferred to the final input sweep
+            nan_rule.apply(TestComponent::name, context, issues, 0);
             CHECK(issues.empty());
             CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
             CHECK(get_tracker(context).last_scenario == 0);
 
-            // greater than zero rule flags invalid non-nan (-1.0 for id 41) and skips nan (id 42)
-            greater_than_zero_rule.apply(TestComponent::name, context, issues, 0);
+            // negative_rule flags invalid non-nan (-1.0 for id 41) and skips nan (id 42)
+            negative_rule.apply(TestComponent::name, context, issues, 0);
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().rule == RuleCode::not_greater_than_zero);
             CHECK(issues.front().component == TestComponent::name);
@@ -287,8 +269,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     }
 
     SUBCASE("sparse updates intersect updated indices across scenarios") {
-        auto const rule =
-            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_greater_than_zero);
+        auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
 
         std::array<Idx, 3> const indptr{0, 1, 2};
         std::array<TestUpdate, 2> const sparse_rows{{{.id = 41, .value = -1.0}, {.id = 42, .value = 2.0}}};
@@ -340,8 +321,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             auto context = make_context(input, update);
 
             Issues issues;
-            auto const rule =
-                make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_greater_than_zero);
+            auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
 
             rule.apply(TestComponent::name, context, issues, 0);
 
@@ -413,8 +393,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
             auto context = make_context(input, update);
 
-            auto const rule =
-                make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, rules::is_greater_than_zero);
+            auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, 0);
@@ -432,11 +411,11 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
 
-        auto const rule = make_update_unary_rule<&TestUpdate::value>(
-            TestUpdate::value_name, rules::is_greater_than_zero, ConditionalValidationType::only_power_flow);
+        auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative,
+                                                                     ConditionalValidationType::only_power_flow);
 
         SUBCASE("not applicable skips rule and does not touch tracker") {
-            DataValidatorOptions options{.calculation_type = CalculationType::state_estimation};
+            DataValidatorOptions const options{.calculation_type = CalculationType::state_estimation};
             auto context = make_context(input, update, options);
 
             Issues issues;
@@ -447,7 +426,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         }
 
         SUBCASE("applicable evaluates rule and updates tracker") {
-            DataValidatorOptions options{.calculation_type = CalculationType::power_flow};
+            DataValidatorOptions const options{.calculation_type = CalculationType::power_flow};
             auto context = make_context(input, update, options);
 
             Issues issues;
@@ -457,6 +436,50 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             CHECK(issues.front().ids == std::vector<ID>{41});
             CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         }
+    }
+
+    SUBCASE("multiple rules on the same attribute only update tracker once per scenario") {
+        auto const input = make_input(false);
+        std::array<TestUpdate, 4> const multi_scenario_rows{{{.id = 41, .value = -1.0},
+                                                             {.id = 42, .value = power_grid_model::nan},
+                                                             {.id = 41, .value = 1.0},
+                                                             {.id = 42, .value = 2.0}}};
+        auto update = make_empty_dataset(true, "update", 2);
+        update.add_buffer(TestComponent::name, 2, multi_scenario_rows.size(), nullptr, multi_scenario_rows.data());
+        auto context = make_context(input, update);
+
+        int calls{};
+        auto const negative_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
+        auto const counting_rule =
+            make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, CountingRule{calls, true});
+
+        Issues issues_s0;
+        negative_rule.apply(TestComponent::name, context, issues_s0, 0);
+        CHECK(get_tracker(context).last_scenario == 0);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+
+        counting_rule.apply(TestComponent::name, context, issues_s0, 0);
+        CHECK(get_tracker(context).last_scenario == 0);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+        CHECK(calls == 1);
+        REQUIRE(issues_s0.size() == 2);
+        CHECK(issues_s0[0].rule == RuleCode::not_greater_than_zero);
+        CHECK(issues_s0[0].ids == std::vector<ID>{41});
+        CHECK(issues_s0[1].rule == RuleCode::infinity);
+        CHECK(issues_s0[1].ids == std::vector<ID>{41});
+
+        Issues issues_s1;
+        negative_rule.apply(TestComponent::name, context, issues_s1, 1);
+        CHECK(get_tracker(context).last_scenario == 1);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+
+        counting_rule.apply(TestComponent::name, context, issues_s1, 1);
+        CHECK(get_tracker(context).last_scenario == 1);
+        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
+        CHECK(calls == 3);
+        REQUIRE(issues_s1.size() == 1);
+        CHECK(issues_s1.front().rule == RuleCode::infinity);
+        CHECK(issues_s1.front().ids == std::vector<ID>{41, 42});
     }
 }
 

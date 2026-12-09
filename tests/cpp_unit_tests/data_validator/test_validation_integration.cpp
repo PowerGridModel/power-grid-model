@@ -82,19 +82,20 @@ TEST_CASE("Validation integration") {
     }
 }
 
-TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)") {
+TEST_CASE("Batch validation reports invalid update scenario values") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
     std::vector<LineInput> const lines{
         {.id = 10, .from_node = 1, .to_node = 2, .from_status = 1, .to_status = 1, .r1 = 1.0}};
-    std::vector<BranchUpdate> const updates{
-        {.id = 10, .from_status = 1, .to_status = 1},
-        {.id = 10, .from_status = 2, .to_status = 1},
-    };
     ConstDataset input_dataset{false, 1, "input", meta_data};
     input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
+
+    std::vector<BranchUpdate> const updates{
+        {.id = 10, .from_status = na_IntS, .to_status = 1},
+        {.id = 10, .from_status = 2, .to_status = na_IntS},
+    };
     ConstDataset update_dataset{true, 2, "update", meta_data};
     update_dataset.add_buffer("line", 1, updates.size(), nullptr, updates.data());
 
@@ -103,6 +104,7 @@ TEST_CASE("Batch validation reports invalid update scenario values (not implemen
     CHECK(report.is_batch);
     CHECK_FALSE(report.valid());
     REQUIRE(report.scopes.size() == 1);
+
     CHECK(report.scopes.front().scenario == 1);
     REQUIRE(report.scopes.front().issues.size() == 1);
     CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
