@@ -244,6 +244,20 @@ def test_batch_power_flow(model: PowerGridModel, update_batch: BatchDataset, sym
     compare_result(result, sym_output_batch, rtol=0.0, atol=1e-8)
 
 
+def test_results_fit_plain_numpy_annotations(model: PowerGridModel, update_batch_row: BatchDataset) -> None:
+    # Users annotate results with plain numpy arrays. dict is invariant, so returning labelled arrays would make
+    # these assignments fail static type checking; mypy checks this test.
+    single: dict[CT, np.ndarray] = model.calculate_power_flow()
+    columnar: dict[CT, dict[str, np.ndarray]] = model.calculate_power_flow(
+        output_component_types=ComponentAttributeFilterOptions.relevant
+    )
+    batch: dict[CT, np.ndarray] = model.calculate_power_flow(update_data=update_batch_row)
+
+    assert isinstance(single[CT.node], np.ndarray)
+    assert isinstance(columnar[CT.node][AT.u], np.ndarray)
+    assert batch[CT.node].shape == (2, 1)
+
+
 def test_construction_error(input):
     input[CT.sym_load][AT.id][0] = 0
     with pytest.raises(PowerGridError, match="Conflicting id detected:"):
