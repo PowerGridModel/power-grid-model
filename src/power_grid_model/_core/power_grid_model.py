@@ -673,6 +673,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             calculation_initialization (an enumeration or string): The start of the Newton-Raphson iteration;
@@ -697,8 +699,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_power_flow(
             symmetric=symmetric,
@@ -870,6 +874,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
 
@@ -885,8 +891,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_state_estimation(
             symmetric=symmetric,
@@ -1034,6 +1042,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             short_circuit_voltage_scaling ({ShortCircuitVoltageSaling, str}, optional):
@@ -1051,8 +1061,11 @@ class PowerGridModel:
 
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
+
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_short_circuit(
             calculation_method=calculation_method,

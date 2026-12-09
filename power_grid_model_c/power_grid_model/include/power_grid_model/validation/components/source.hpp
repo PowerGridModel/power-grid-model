@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+//
+// SPDX-License-Identifier: MPL-2.0
+
+#pragma once
+
+#include "../../auxiliary/input.hpp"
+#include "../context.hpp"
+#include "../registry.hpp"
+#include "../rule_adapters.hpp"
+#include "../rules.hpp"
+#include "power_grid_model/auxiliary/input.hpp"
+#include "power_grid_model/validation/context.hpp"
+
+namespace power_grid_model::validation::components {
+
+inline ComponentRules const& source_rule_table() {
+    using ConditionalValidationType::only_power_flow;
+    using ConditionalValidationType::only_short_circuit;
+
+    static ComponentRules const component_rules{
+        .component = "source",
+        .input_rules = {make_unary_rule<&SourceInput::node>("node", rules::is_required),
+                        make_unary_rule<&SourceInput::status>("status", rules::is_required),
+                        make_unary_rule<&SourceInput::status>("status", rules::is_boolean),
+                        make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_required, only_power_flow),
+                        make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_finite),
+                        make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_greater_than_zero),
+                        make_unary_rule<&SourceInput::u_ref_angle>("u_ref_angle", rules::is_finite),
+                        make_unary_rule<&SourceInput::sk>("sk", rules::is_greater_than_zero),
+                        make_unary_rule<&SourceInput::sk>("sk", rules::is_less_than_or_equal_to<1e50>,
+                                                          only_short_circuit),
+                        make_unary_rule<&SourceInput::rx_ratio>("rx_ratio", rules::is_finite),
+                        make_unary_rule<&SourceInput::rx_ratio>("rx_ratio", rules::is_greater_than_or_equal_to_zero),
+                        make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_finite),
+                        make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_greater_than_zero)},
+        .batch_rules = {
+            make_unary_rule<&SourceInput::status>("status", rules::is_required),
+            make_unary_rule<&SourceInput::status>("status", rules::is_boolean),
+            make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_required, only_power_flow),
+            make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_finite),
+            make_unary_rule<&SourceInput::u_ref>("u_ref", rules::is_greater_than_zero),
+            make_unary_rule<&SourceInput::u_ref_angle>("u_ref_angle", rules::is_finite),
+            make_unary_rule<&SourceInput::sk>("sk", rules::is_greater_than_zero),
+            make_unary_rule<&SourceInput::sk>("sk", rules::is_less_than_or_equal_to<1e50>, only_short_circuit),
+            make_unary_rule<&SourceInput::rx_ratio>("rx_ratio", rules::is_finite),
+            make_unary_rule<&SourceInput::rx_ratio>("rx_ratio", rules::is_greater_than_or_equal_to_zero),
+            make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_finite),
+            make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_greater_than_zero)}};
+    return component_rules;
+}
+
+} // namespace power_grid_model::validation::components
