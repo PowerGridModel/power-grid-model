@@ -29,10 +29,8 @@
 namespace power_grid_model::validation::detail {
 inline bool is_nan_value(meta_data::ConstAttributeView const& view, Idx position) {
     assert(view.meta_attribute != nullptr);
-    return meta_data::ctype_func_selector(view.meta_attribute->ctype, [&view, position]<class T> {
-        auto const ptr = view.first + position * view.stride;
-        return is_nan(*reinterpret_cast<T const*>(ptr));
-    });
+    return meta_data::ctype_func_selector(view.meta_attribute->ctype,
+                                          [&view, position]<class T> { return is_nan(view.as<T>()[position]); });
 }
 
 inline std::unordered_set<ID> updated_ids(ConstDataset const& input_dataset, ConstDataset const& update_dataset,
