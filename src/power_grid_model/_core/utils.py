@@ -39,7 +39,7 @@ from power_grid_model._core.data_types import (
 from power_grid_model._core.dataset_definitions import AttributeType, ComponentType, DatasetType
 from power_grid_model._core.enum import ComponentAttributeFilterOptions
 from power_grid_model._core.errors import PowerGridError
-from power_grid_model._core.power_grid_meta import initialize_array, power_grid_meta_data
+from power_grid_model._core.power_grid_meta import _power_grid_meta_data, initialize_array
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
 
 SINGLE_DATASET_NDIM = 1
@@ -197,7 +197,7 @@ def _get_sym_or_asym_attributes(dataset_type: DatasetType, component: ComponentT
     """
     asym_attributes = set()
     sym_attributes = set()
-    for meta_dataset_type, dataset_meta in power_grid_meta_data.items():
+    for meta_dataset_type, dataset_meta in _power_grid_meta_data.items():
         if dataset_type != meta_dataset_type:
             continue
         for component_name_meta, component_meta in dataset_meta.items():
@@ -503,7 +503,7 @@ def validate_data_filter(
         KeyError: with "unknown component types" for any unknown components
         KeyError: with "unknown attributes" for unknown attribute(s) for a known component
     """
-    dataset_meta = power_grid_meta_data[dataset_type]
+    dataset_meta = _power_grid_meta_data[dataset_type]
 
     for source, components in {
         "data_filter": data_filter.keys(),
@@ -733,12 +733,12 @@ def get_dataset_type(data: Dataset) -> DatasetType:
     Returns:
         The dataset type.
     """
-    candidates = set(power_grid_meta_data.keys())
+    candidates = set(_power_grid_meta_data.keys())
 
     if all(is_columnar(v) for v in data.values()):
         raise ValueError("The dataset type could not be deduced. At least one component should have row based data.")
 
-    for dataset_type, dataset_metadatas in power_grid_meta_data.items():
+    for dataset_type, dataset_metadatas in _power_grid_meta_data.items():
         for component, dataset_metadata in dataset_metadatas.items():
             if component not in data or is_columnar(data[component]):
                 continue

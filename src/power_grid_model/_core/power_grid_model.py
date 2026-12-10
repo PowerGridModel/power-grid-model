@@ -13,7 +13,10 @@ from typing import Any, Literal, overload
 
 import numpy as np
 
-from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import (
+    deprecate_output_component,
+    deprecate_positional_arguments as _deprecate_positional_arguments,
+)
 from power_grid_model._core.data_handling import (
     create_output_data,
     get_output_type,
@@ -60,6 +63,24 @@ from power_grid_model._core.power_grid_core import (
     get_power_grid_core as get_pgc,
 )
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
+
+_SENSORS = frozenset(
+    {
+        ComponentType.sym_voltage_sensor,
+        ComponentType.asym_voltage_sensor,
+        ComponentType.sym_power_sensor,
+        ComponentType.asym_power_sensor,
+        ComponentType.sym_current_sensor,
+        ComponentType.asym_current_sensor,
+    }
+)
+_REGULATORS = frozenset({ComponentType.transformer_tap_regulator, ComponentType.voltage_regulator})
+_EXCLUDED_OUTPUT_COMPONENTS = {
+    CalculationType.power_flow: _SENSORS | {ComponentType.fault},
+    CalculationType.state_estimation: _REGULATORS | {ComponentType.fault},
+    CalculationType.short_circuit: _SENSORS | _REGULATORS,
+}
+"""Components for which a calculation type produces no output."""
 
 
 class PowerGridModel:
@@ -233,37 +254,8 @@ class PowerGridModel:
         return indexer
 
     def _get_output_component_count(self, calculation_type: CalculationType):
-        exclude_types = {
-            CalculationType.power_flow: [
-                ComponentType.sym_voltage_sensor,
-                ComponentType.asym_voltage_sensor,
-                ComponentType.sym_power_sensor,
-                ComponentType.asym_power_sensor,
-                ComponentType.sym_current_sensor,
-                ComponentType.asym_current_sensor,
-                ComponentType.fault,
-            ],
-            CalculationType.state_estimation: [
-                ComponentType.fault,
-                ComponentType.transformer_tap_regulator,
-                ComponentType.voltage_regulator,
-            ],
-            CalculationType.short_circuit: [
-                ComponentType.sym_voltage_sensor,
-                ComponentType.asym_voltage_sensor,
-                ComponentType.sym_power_sensor,
-                ComponentType.asym_power_sensor,
-                ComponentType.sym_current_sensor,
-                ComponentType.asym_current_sensor,
-                ComponentType.transformer_tap_regulator,
-                ComponentType.voltage_regulator,
-            ],
-        }.get(calculation_type, [])
-
-        def include_type(component_type: ComponentType):
-            return all(exclude_type.value not in component_type.value for exclude_type in exclude_types)
-
-        return {ComponentType[k]: v for k, v in self.all_component_count.items() if include_type(k)}
+        excluded = _EXCLUDED_OUTPUT_COMPONENTS.get(calculation_type, frozenset())
+        return {ComponentType[k]: v for k, v in self.all_component_count.items() if k not in excluded}
 
     def _construct_output(
         self,
@@ -308,6 +300,23 @@ class PowerGridModel:
             decode_error=decode_error,
         )
 
+    @staticmethod
+    def _deprecate_requested_output_components(
+        output_component_types: ComponentAttributeMapping,
+        calculation_type: CalculationType,
+        experimental_features: _ExperimentalFeatures | str,
+    ) -> None:
+        if not isinstance(output_component_types, (list, set, dict)):
+            return
+        if isinstance(experimental_features, str):
+            experimental_features = _ExperimentalFeatures[experimental_features]
+        enforce = experimental_features == _ExperimentalFeatures.enabled
+        excluded = _EXCLUDED_OUTPUT_COMPONENTS.get(calculation_type, frozenset())
+        for component in map(_str_to_component_type, output_component_types):
+            if component in excluded:
+                # stacklevel points at the user's call to calculate_*()
+                deprecate_output_component(calculation_type, component, enforce=enforce, stacklevel=6)
+
     def _calculate_impl(  # noqa: PLR0913
         self,
         *,
@@ -318,7 +327,7 @@ class PowerGridModel:
         options: Options,
         continue_on_batch_error: bool,
         decode_error: bool,
-        experimental_features: _ExperimentalFeatures | str,  # NOSONAR # noqa: ARG002
+        experimental_features: _ExperimentalFeatures | str,
     ) -> Dataset:
         """
         Core calculation routine
@@ -335,6 +344,11 @@ class PowerGridModel:
         Returns:
         """
         self._batch_error = None
+        self._deprecate_requested_output_components(
+            output_component_types=output_component_types,
+            calculation_type=calculation_type,
+            experimental_features=experimental_features,
+        )
         if update_data is None:
             is_batch = False
             update_data = []

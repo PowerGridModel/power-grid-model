@@ -202,20 +202,29 @@ class CodeGenerator:
 
         # create list
         all_map = {}
+        deprecated_map = {}
         all_attributes = set()
         for dataset in dataset_meta_data:
             prefixes = ["sym_", "asym_"] if dataset.is_template else [""]
             for prefix in prefixes:
                 all_components = {}
+                deprecated_components = []
                 for component in dataset.components:
                     class_def: AttributeClass = self.all_classes[component.class_name]
                     component_attributes = [attribute.names for attribute in class_def.full_attributes]
                     all_attributes.update(component_attributes)
                     for component_name in component.names:
                         all_components[component_name] = component_attributes
+                        if component.deprecated:
+                            deprecated_components.append(component_name)
                 all_map[f"{prefix}{dataset.name}"] = all_components
+                deprecated_map[f"{prefix}{dataset.name}"] = deprecated_components
         self.render_template(
-            template_path=template_path, output_path=output_path, all_map=all_map, all_attributes=sorted(all_attributes)
+            template_path=template_path,
+            output_path=output_path,
+            all_map=all_map,
+            deprecated_map=deprecated_map,
+            all_attributes=sorted(all_attributes),
         )
 
     def render_error_codes(self, template_path: Path, data_path: Path, output_path: Path):
