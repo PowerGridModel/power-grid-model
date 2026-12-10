@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+#
+# SPDX-License-Identifier: MPL-2.0
+
+name: Check signed commits
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  verify-signatures:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail on unverified commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bad=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits" \
+            --jq '.[] | select(.commit.verification.verified != true) | "\(.sha[0:7]) \(.commit.verification.reason)"')
+          if [ -n "$bad" ]; then
+            echo "::error::Unverified commits (sign them with 'git commit -S'):"
+            echo "$bad"
+            exit 1
+          fi
