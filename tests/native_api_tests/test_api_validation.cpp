@@ -173,7 +173,11 @@ TEST_CASE("C++ batch validation reports findings for update scenarios") {
 
 TEST_CASE("C++ batch validation reports findings for input and multiple scenarios together") {
     auto options = make_validation_options();
-    DatasetConst input = make_single_line_input_dataset(10, 1, 1, 1.0);
+    ID const line_id{10};
+    IntS const from_status{1};
+    IntS const to_status{1};
+    double const r1{1.0};
+    DatasetConst input = make_single_line_input_dataset(line_id, from_status, to_status, r1);
 
     ID const node_id{1};
     double const u_rated{0.0};
