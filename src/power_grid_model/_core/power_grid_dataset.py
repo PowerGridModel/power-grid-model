@@ -41,7 +41,7 @@ from power_grid_model._core.power_grid_core import (
     WritableDatasetPtr,
     get_power_grid_core as get_pgc,
 )
-from power_grid_model._core.power_grid_meta import ComponentMetaData, DatasetMetaData, power_grid_meta_data
+from power_grid_model._core.power_grid_meta import ComponentMetaData, DatasetMetaData, _power_grid_meta_data
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
 from power_grid_model._core.utils import (
     get_dataset_type,
@@ -205,7 +205,7 @@ class CMutableDataset:
         instance._buffer_views = []
 
         instance._dataset_type = dataset_type if dataset_type in DatasetType else get_dataset_type(data)
-        instance._schema = power_grid_meta_data[instance._dataset_type]
+        instance._schema = _power_grid_meta_data[instance._dataset_type]
 
         if data:
             first_component, first_component_data = next(iter(data.items()))
@@ -415,7 +415,7 @@ class CWritableDataset:
 
         info = self.get_info()
         self._dataset_type = info.dataset_type()
-        self._schema = power_grid_meta_data[self._dataset_type]
+        self._schema = _power_grid_meta_data[self._dataset_type]
 
         self._data_filter = process_data_filter(
             dataset_type=info.dataset_type(),
