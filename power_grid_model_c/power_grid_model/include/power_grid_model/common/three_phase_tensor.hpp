@@ -376,6 +376,15 @@ constexpr bool is_nan(Enum x) {
 }
 constexpr bool is_nan(Idx x) { return x == na_Idx; }
 
+template <typename T>
+    requires requires(T x) {
+        { is_nan(t) } -> bool;
+    }
+constexpr bool any_nan(T x) {
+    return std::is_nan(x);
+}
+template <class Derived> inline bool any_nan(Eigen::ArrayBase<Derived> const& x) { return x.isNaN().any(); }
+
 // is normal
 inline auto is_normal(std::floating_point auto value) { return std::isnormal(value); }
 template <std::floating_point Float> inline auto is_normal(std::complex<Float> const& value) {

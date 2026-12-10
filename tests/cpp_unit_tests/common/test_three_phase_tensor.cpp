@@ -111,6 +111,54 @@ TEST_CASE("Three phase tensor") {
         CHECK(cabs(inv((1.0 + 1.0i)) - 1.0 / (1.0 + 1.0i)) < 1e-8);
     }
 
+    SUBCASE("Test is_nan") {
+        CHECK(is_nan{na_IntS});
+        CHECK(is_nan{na_ID});
+        CHECK(is_nan{na_Idx});
+        CHECK(is_nan{nan});
+        CHECK(is_nan{RealValue<asymmetric_t>{nan, nan, nan}});
+        CHECK_FALSE(is_nan{IntS{}});
+        CHECK_FALSE(is_nan{IntS{1}});
+        CHECK_FALSE(is_nan{ID{}});
+        CHECK_FALSE(is_nan{ID{1}});
+        CHECK_FALSE(is_nan{Idx{}});
+        CHECK_FALSE(is_nan{Idx{1}});
+        CHECK_FALSE(is_nan{RealValue<symmetric_t>{}});
+        CHECK_FALSE(is_nan{RealValue<symmetric_t>{1}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{1}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{0.0, 0.0, nan}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{0.0, nan, 0.0}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{nan, 0.0, 0.0}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{0.0, nan, nan}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{nan, 0.0, nan}});
+        CHECK_FALSE(is_nan{RealValue<asymmetric_t>{nan, nan, 0.0}});
+    }
+
+    SUBCASE("Test any_nan") {
+        CHECK(any_nan{na_IntS});
+        CHECK(any_nan{na_ID});
+        CHECK(any_nan{na_Idx});
+        CHECK(any_nan{nan});
+        CHECK(any_nan{RealValue<asymmetric_t>{nan, nan, nan}});
+        CHECK_FALSE(any_nan{IntS{}});
+        CHECK_FALSE(any_nan{IntS{1}});
+        CHECK_FALSE(any_nan{ID{}});
+        CHECK_FALSE(any_nan{ID{1}});
+        CHECK_FALSE(any_nan{Idx{}});
+        CHECK_FALSE(any_nan{Idx{1}});
+        CHECK_FALSE(any_nan{RealValue<symmetric_t>{}});
+        CHECK_FALSE(any_nan{RealValue<symmetric_t>{1}});
+        CHECK_FALSE(any_nan{RealValue<asymmetric_t>{}});
+        CHECK_FALSE(any_nan{RealValue<asymmetric_t>{1}});
+        CHECK(any_nan{RealValue<asymmetric_t>{0.0, 0.0, nan}});
+        CHECK(any_nan{RealValue<asymmetric_t>{0.0, nan, 0.0}});
+        CHECK(any_nan{RealValue<asymmetric_t>{nan, 0.0, 0.0}});
+        CHECK(any_nan{RealValue<asymmetric_t>{0.0, nan, nan}});
+        CHECK(any_nan{RealValue<asymmetric_t>{nan, 0.0, nan}});
+        CHECK(any_nan{RealValue<asymmetric_t>{nan, nan, 0.0}});
+    }
+
     SUBCASE("Test value initialization") {
         constexpr NodeOutput<symmetric_t> sym{};
         static_assert(sym.id == na_IntID);
