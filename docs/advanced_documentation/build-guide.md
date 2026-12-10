@@ -312,7 +312,7 @@ uv run pytest
 uv run power-grid-model -h
 ```
 
-### Build CMake Project
+### Build CMake Project on Ubuntu
 
 Refer to the [Build CMake Project](#build-cmake-project) section above for full details.
 As a quick start, from the root of the repository:
