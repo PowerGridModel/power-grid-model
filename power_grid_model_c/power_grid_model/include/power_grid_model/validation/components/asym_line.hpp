@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
@@ -90,10 +91,10 @@ inline ComponentRules const& asym_line_rule_table() {
                         make_unary_rule<&AsymLineInput::c1>("c1", rules::is_greater_than_zero),
                         make_unary_rule<&AsymLineInput::i_n>("i_n", rules::is_finite),
                         make_unary_rule<&AsymLineInput::i_n>("i_n", rules::is_greater_than_zero)},
-        .batch_rules = {make_unary_rule<&AsymLineInput::from_status>("from_status", rules::is_required),
-                        make_unary_rule<&AsymLineInput::from_status>("from_status", rules::is_boolean),
-                        make_unary_rule<&AsymLineInput::to_status>("to_status", rules::is_required),
-                        make_unary_rule<&AsymLineInput::to_status>("to_status", rules::is_boolean)}};
+        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_required),
+                        make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
+                        make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_required),
+                        make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_boolean)}};
     return component_rules;
 }
 

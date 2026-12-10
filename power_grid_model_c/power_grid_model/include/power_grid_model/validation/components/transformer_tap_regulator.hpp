@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../../common/enum.hpp"
 #include "../context.hpp"
 #include "../registry.hpp"
@@ -40,21 +41,23 @@ inline ComponentRules const& transformer_tap_regulator_rule_table() {
              make_unary_rule<&TransformerTapRegulatorInput::line_drop_compensation_x>(
                  "line_drop_compensation_x", rules::is_greater_than_or_equal_to_zero)},
         .batch_rules = {
-            make_unary_rule<&TransformerTapRegulatorInput::status>("status", rules::is_required),
-            make_unary_rule<&TransformerTapRegulatorInput::status>("status", rules::is_boolean),
-            make_unary_rule<&TransformerTapRegulatorInput::u_set>("u_set", rules::is_required, only_power_flow),
-            make_unary_rule<&TransformerTapRegulatorInput::u_set>("u_set", rules::is_finite),
-            make_unary_rule<&TransformerTapRegulatorInput::u_set>("u_set", rules::is_greater_than_or_equal_to_zero),
-            make_unary_rule<&TransformerTapRegulatorInput::u_band>("u_band", rules::is_required, only_power_flow),
-            make_unary_rule<&TransformerTapRegulatorInput::u_band>("u_band", rules::is_finite),
-            make_unary_rule<&TransformerTapRegulatorInput::u_band>("u_band", rules::is_greater_than_zero),
-            make_unary_rule<&TransformerTapRegulatorInput::line_drop_compensation_r>("line_drop_compensation_r",
-                                                                                     rules::is_finite),
-            make_unary_rule<&TransformerTapRegulatorInput::line_drop_compensation_r>(
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::status>("status", rules::is_required),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::status>("status", rules::is_boolean),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_set>("u_set", rules::is_required, only_power_flow),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_set>("u_set", rules::is_finite),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_set>("u_set",
+                                                                          rules::is_greater_than_or_equal_to_zero),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_band>("u_band", rules::is_required,
+                                                                           only_power_flow),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_band>("u_band", rules::is_finite),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::u_band>("u_band", rules::is_greater_than_zero),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::line_drop_compensation_r>("line_drop_compensation_r",
+                                                                                             rules::is_finite),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::line_drop_compensation_r>(
                 "line_drop_compensation_r", rules::is_greater_than_or_equal_to_zero),
-            make_unary_rule<&TransformerTapRegulatorInput::line_drop_compensation_x>("line_drop_compensation_x",
-                                                                                     rules::is_finite),
-            make_unary_rule<&TransformerTapRegulatorInput::line_drop_compensation_x>(
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::line_drop_compensation_x>("line_drop_compensation_x",
+                                                                                             rules::is_finite),
+            make_update_unary_rule<&TransformerTapRegulatorUpdate::line_drop_compensation_x>(
                 "line_drop_compensation_x", rules::is_greater_than_or_equal_to_zero)}};
     return component_rules;
 }

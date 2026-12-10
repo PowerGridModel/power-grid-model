@@ -8,18 +8,39 @@
 
 #include "../auxiliary/dataset.hpp"
 #include "../common/common.hpp"
-#include "../common/exception.hpp"
 
+#include <cassert>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace power_grid_model::validation {
 namespace detail {
 struct ComponentElement {
     std::string_view component_type;
     Idx element_idx;
+};
+
+// keeps track of the indices that are always updated across all scenarios for a component attribute
+struct UpdateTracker {
+    bool initialized{false};
+    Idx last_scenario{na_Idx};
+    // TODO(figueroa1395): consider optimizing by replacing by a sparse vector representation (similar to idx_ptr in the
+    // core) currently it's very efficient for sparse updates, but not great for dense updates this is to be done after
+    // logic and tests are set
+    std::unordered_set<Idx> indices{};
+
+    // if initialized and indices are empty, no indices are updated across all scenarios
+    // if an index is absent in one scenario, then it can never be considered always updated
+    [[nodiscard]] bool is_depleted() const noexcept { return initialized && indices.empty(); }
+
+    void mark_empty() noexcept {
+        initialized = true;
+        indices.clear();
+    }
 };
 } // namespace detail
 
@@ -33,23 +54,21 @@ enum class ConditionalValidationType : std::uint8_t {
 };
 
 using IDToComponentElementMap = std::unordered_map<ID, detail::ComponentElement>;
+using ComponentToAttributeToIdxsMap =
+    std::unordered_map<std::string_view, std::unordered_map<std::string_view, detail::UpdateTracker>>;
 
 struct ValidationContext {
     std::reference_wrapper<ConstDataset const> input;
+    std::optional<std::reference_wrapper<ConstDataset const>> update{}; // default is std::nullopt
     DataValidatorOptions options{};
 
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere
     IDToComponentElementMap id_to_component_element_map{};
+    ComponentToAttributeToIdxsMap component_to_attribute_to_idx_map{};
 
-    ConstDataset const& dataset(ValidationDatasetType source) const {
-        switch (source) {
-        case ValidationDatasetType::input:
-            return input.get();
-        case ValidationDatasetType::input_with_update:
-            throw NotImplementedError{};
-        default:
-            throw BadInternalEnumValueError{"ValidationContext::dataset", source};
-        }
+    ConstDataset const& get_input() const { return input.get(); }
+    ConstDataset const& get_update() const {
+        assert(update.has_value());
+        return update->get();
     }
 };
 

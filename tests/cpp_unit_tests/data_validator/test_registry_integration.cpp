@@ -7,6 +7,7 @@
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
+#include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
@@ -65,18 +66,23 @@ TEST_CASE("Default validation registry") {
         ConstDataset input{false, 1, "input", meta_data};
         input.add_buffer("node", 0, 0, nullptr, nullptr);
         input.add_buffer("line", 0, 0, nullptr, nullptr);
-        ValidationContext const context{.input = input,
-                                        .options = {.calculation_type = CalculationType::power_flow,
-                                                    .calculation_symmetry = CalculationSymmetry::asymmetric}};
+        ConstDataset update{true, 1, "update", meta_data};
+        update.add_buffer("node", 0, 0, nullptr, nullptr);
+        update.add_buffer("line", 0, 0, nullptr, nullptr);
+
+        ValidationContext context{.input = input,
+                                  .update = update,
+                                  .options = {.calculation_type = CalculationType::power_flow,
+                                              .calculation_symmetry = CalculationSymmetry::asymmetric}};
         Issues issues;
 
         for (auto const& component_rules : default_registry()) {
             std::string_view const component_name = component_rules.component;
             for (auto const& rule : component_rules.input_rules) {
-                rule.apply(component_name, context, issues);
+                rule.apply(component_name, context, issues, na_Idx);
             }
             for (auto const& rule : component_rules.batch_rules) {
-                rule.apply(component_name, context, issues);
+                rule.apply(component_name, context, issues, Idx{0});
             }
         }
 

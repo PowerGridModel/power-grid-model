@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../../auxiliary/input.hpp"
+#include "../../auxiliary/update.hpp"
 #include "../../common/enum.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
@@ -67,10 +68,10 @@ inline ComponentRules const& transformer_rule_table() {
                         make_unary_rule<&TransformerInput::x_grounding_from>("x_grounding_from", rules::is_finite),
                         make_unary_rule<&TransformerInput::r_grounding_to>("r_grounding_to", rules::is_finite),
                         make_unary_rule<&TransformerInput::x_grounding_to>("x_grounding_to", rules::is_finite)},
-        .batch_rules = {make_unary_rule<&TransformerInput::from_status>("from_status", rules::is_required),
-                        make_unary_rule<&TransformerInput::from_status>("from_status", rules::is_boolean),
-                        make_unary_rule<&TransformerInput::to_status>("to_status", rules::is_required),
-                        make_unary_rule<&TransformerInput::to_status>("to_status", rules::is_boolean)}};
+        .batch_rules = {make_update_unary_rule<&TransformerUpdate::from_status>("from_status", rules::is_required),
+                        make_update_unary_rule<&TransformerUpdate::from_status>("from_status", rules::is_boolean),
+                        make_update_unary_rule<&TransformerUpdate::to_status>("to_status", rules::is_required),
+                        make_update_unary_rule<&TransformerUpdate::to_status>("to_status", rules::is_boolean)}};
     return component_rules;
 }
 
