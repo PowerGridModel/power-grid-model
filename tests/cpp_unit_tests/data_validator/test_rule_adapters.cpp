@@ -16,7 +16,6 @@
 
 #include <array>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -190,10 +189,6 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         return context;
     };
 
-    auto const get_tracker = [](ValidationContext const& context) -> validation::detail::UpdateTracker const& {
-        return context.always_updated_indices.at(TestComponent::name).at(TestUpdate::value_name);
-    };
-
     SUBCASE("maps one field to an issue and skips nan updates") {
         auto const nan_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_nan);
         auto const negative_rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
@@ -220,21 +215,15 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             auto context = make_context(input, update);
 
             Issues issues;
-            // nan_rule never flags nans in update, only records non-nan updated indices
-            // nan checks are deferred to the final input sweep
             nan_rule.apply(TestComponent::name, context, issues, 0);
             CHECK(issues.empty());
-            CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
-            CHECK(get_tracker(context).last_scenario == 0);
 
-            // negative_rule flags invalid non-nan (-1.0 for id 41) and skips nan (id 42)
             negative_rule.apply(TestComponent::name, context, issues, 0);
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().rule == RuleCode::not_greater_than_zero);
             CHECK(issues.front().component == TestComponent::name);
             CHECK(issues.front().field == TestUpdate::value_name);
             CHECK(issues.front().ids == std::vector<ID>{41});
-            CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         };
 
         SUBCASE("row input and row update") { check_formats(false, false); }
@@ -243,7 +232,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         SUBCASE("columnar input and columnar update") { check_formats(true, true); }
     }
 
-    SUBCASE("omitted update column skips rule evaluation and depletes update tracker") {
+    SUBCASE("omitted update column skips rule evaluation") {
         auto const check_missing_update_column = [&](bool input_columnar) {
             auto const input = make_input(input_columnar);
             auto update = make_empty_dataset(true, "update");
@@ -261,14 +250,13 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
             CHECK(issues.empty());
             CHECK(calls == 0);
-            CHECK(get_tracker(context).is_depleted());
         };
 
         SUBCASE("row input") { check_missing_update_column(false); }
         SUBCASE("columnar input") { check_missing_update_column(true); }
     }
 
-    SUBCASE("sparse updates intersect updated indices across scenarios") {
+    SUBCASE("sparse updates are evaluated independently per scenario") {
         auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative);
 
         std::array<Idx, 3> const indptr{0, 1, 2};
@@ -292,14 +280,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             rule.apply(TestComponent::name, context, issues, 0);
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
-            CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
-            CHECK_FALSE(get_tracker(context).is_depleted());
 
             rule.apply(TestComponent::name, context, issues, 1);
             CHECK(issues.size() == 1);
-            // the intersection of the indices across across scenario 0 ({0}) and scenario 1 ({1}) is empty ({})
-            // everything must be checked in the input then
-            CHECK(get_tracker(context).is_depleted());
         };
 
         SUBCASE("row input and row update") { check_formats(false, false); }
@@ -325,23 +308,21 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
             rule.apply(TestComponent::name, context, issues, 0);
 
-            return std::pair{issues, get_tracker(context).indices};
+            return issues;
         };
 
         for (bool const input_columnar : {false, true}) {
-            auto const [without_ids, without_ids_tracked] = apply_rule(input_columnar, false);
-            auto const [with_ids, with_ids_tracked] = apply_rule(input_columnar, true);
+            auto const without_ids = apply_rule(input_columnar, false);
+            auto const with_ids = apply_rule(input_columnar, true);
 
             REQUIRE(without_ids.size() == 1);
             REQUIRE(with_ids.size() == 1);
             CHECK(without_ids.front().ids == std::vector<ID>{41});
             CHECK(with_ids.front().ids == std::vector<ID>{41});
-            CHECK(without_ids_tracked == std::unordered_set<Idx>{0});
-            CHECK(with_ids_tracked == std::unordered_set<Idx>{0});
         }
     }
 
-    SUBCASE("empty scenarios skip evaluation and permanently deplete update tracker") {
+    SUBCASE("empty scenarios skip evaluation") {
         auto const input = make_input(false);
 
         SUBCASE("empty middle scenario") {
@@ -363,19 +344,16 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             REQUIRE(issues.empty());
 
             rule.apply(TestComponent::name, context, issues, 0);
-            CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
             CHECK(calls == 1);
             REQUIRE(issues.size() == 1);
             CHECK(issues[0].ids == std::vector<ID>{41});
 
             rule.apply(TestComponent::name, context, issues, 1);
-            CHECK(get_tracker(context).is_depleted());
             CHECK(calls == 1);
             REQUIRE(issues.size() == 1);
             CHECK(issues[0].ids == std::vector<ID>{41});
 
             rule.apply(TestComponent::name, context, issues, 2);
-            CHECK(get_tracker(context).is_depleted());
             CHECK(calls == 2);
             REQUIRE(issues.size() == 2);
             CHECK(issues[0].ids == std::vector<ID>{41});
@@ -398,11 +376,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
             rule.apply(TestComponent::name, context, issues, 0);
             CHECK(issues.empty());
-            CHECK(get_tracker(context).is_depleted());
 
             rule.apply(TestComponent::name, context, issues, 1);
             CHECK(issues.empty());
-            CHECK(get_tracker(context).is_depleted());
         }
     }
 
@@ -414,7 +390,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         auto const rule = make_update_unary_rule<&TestUpdate::value>(TestUpdate::value_name, mock_is_negative,
                                                                      ConditionalValidationType::only_power_flow);
 
-        SUBCASE("not applicable skips rule and does not touch tracker") {
+        SUBCASE("not applicable skips rule") {
             DataValidatorOptions const options{.calculation_type = CalculationType::state_estimation};
             auto context = make_context(input, update, options);
 
@@ -422,10 +398,9 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             rule.apply(TestComponent::name, context, issues, 0);
 
             CHECK(issues.empty());
-            CHECK(context.always_updated_indices.empty());
         }
 
-        SUBCASE("applicable evaluates rule and updates tracker") {
+        SUBCASE("applicable evaluates rule") {
             DataValidatorOptions const options{.calculation_type = CalculationType::power_flow};
             auto context = make_context(input, update, options);
 
@@ -434,11 +409,10 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
             REQUIRE(issues.size() == 1);
             CHECK(issues.front().ids == std::vector<ID>{41});
-            CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         }
     }
 
-    SUBCASE("multiple rules on the same attribute only update tracker once per scenario") {
+    SUBCASE("multiple rules on the same attribute are evaluated independently") {
         auto const input = make_input(false);
         std::array<TestUpdate, 4> const multi_scenario_rows{{{.id = 41, .value = -1.0},
                                                              {.id = 42, .value = power_grid_model::nan},
@@ -455,12 +429,8 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
         Issues issues_s0;
         negative_rule.apply(TestComponent::name, context, issues_s0, 0);
-        CHECK(get_tracker(context).last_scenario == 0);
-        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
 
         counting_rule.apply(TestComponent::name, context, issues_s0, 0);
-        CHECK(get_tracker(context).last_scenario == 0);
-        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         CHECK(calls == 1);
         REQUIRE(issues_s0.size() == 2);
         CHECK(issues_s0[0].rule == RuleCode::not_greater_than_zero);
@@ -470,12 +440,8 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
         Issues issues_s1;
         negative_rule.apply(TestComponent::name, context, issues_s1, 1);
-        CHECK(get_tracker(context).last_scenario == 1);
-        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
 
         counting_rule.apply(TestComponent::name, context, issues_s1, 1);
-        CHECK(get_tracker(context).last_scenario == 1);
-        CHECK(get_tracker(context).indices == std::unordered_set<Idx>{0});
         CHECK(calls == 3);
         REQUIRE(issues_s1.size() == 1);
         CHECK(issues_s1.front().rule == RuleCode::infinity);
