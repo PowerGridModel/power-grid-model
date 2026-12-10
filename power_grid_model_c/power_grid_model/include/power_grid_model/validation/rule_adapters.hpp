@@ -26,7 +26,6 @@
 #include <set>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -55,8 +54,8 @@ inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationD
                                          functor_c auto callable) {
     return {.code = RuleType::code,
             .fields = {attribute},
-            .apply = [source, callable](std::string_view component_name, ValidationContext& context, Issues& issues,
-                                        Idx scenario_idx) {
+            .apply = [source, callable](std::string_view component_name, ValidationContext const& context,
+                                        Issues& issues, Idx scenario_idx) {
                 auto const& dataset =
                     source == ValidationDatasetType::input ? context.get_input() : context.get_update();
 
@@ -134,82 +133,38 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
     using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
     using UpdateComponentType = UpdateTrait::struct_type;
 
-    auto const apply_to_component = [attribute_name, rule,
-                                     condition](ValidationContext& context, Issues& issues, auto const& component_span,
-                                                std::string_view component_name, Idx current_scenario) {
+    auto const apply_to_component = [attribute_name, rule, condition](
+                                        ValidationContext const& context, Issues& issues, auto const& component_span,
+                                        std::string_view component_name, Idx /*current_scenario*/) {
         if (!detail::is_applicable(condition, context)) {
-            return;
-        }
-        assert(current_scenario != na_Idx);
-        auto& tracker = context.always_updated_indices[component_name][attribute_name];
-        // track the last scenario in which this attribute was seen
-        // this is so UpdateTracker is only updated once per scenario, per set of rules related to the same attribute
-        // if last_scenario == current_scenario, UpdateTracker was already checked by a previous rule
-        bool const should_track_updates = !tracker.is_depleted() && tracker.last_scenario != current_scenario;
-
-        // TODO(figueroa1395): handle empty component span appropriately when handling IDs
-        if (component_span.empty()) {
-            if (should_track_updates) {
-                tracker.mark_empty();
-            }
             return;
         }
 
         auto const attribute_span = meta_data::get_attribute_span(component_span, UpdateAttribute, attribute_name);
-        // columnar update data not provided. All attribute indices to be checked at the final input sweep
         if (attribute_span.empty()) {
-            if (should_track_updates) {
-                tracker.mark_empty();
-            }
             return;
         }
 
-        auto const& id_map = context.id_to_component_element_map;
-        auto const apply_to_ids = [&issues, &id_map, &tracker, &attribute_span, component_name, attribute_name, &rule,
-                                   should_track_updates, current_scenario](auto const& ids) {
-            assert(!ids.empty()); // empty components are skipped and optional IDs fallback to input IDs
-            assert(std::ranges::all_of(ids, [&id_map](ID const id) { return id_map.contains(id); }));
-            assert(attribute_span.empty() || attribute_span.size() == ids.size());
-
-            std::unordered_set<Idx> always_updated_indices;
-            if (should_track_updates) {
-                // the always updated indices can only decrease in size across scenarios
-                auto const ids_size = narrow_cast<std::size_t>(ids.size());
-                always_updated_indices.reserve(tracker.initialized ? std::min(ids_size, tracker.indices.size())
-                                                                   : ids_size);
-            }
-
+        auto const apply_to_ids = [&issues, &attribute_span, component_name, attribute_name, &rule](auto const& ids) {
+            assert(attribute_span.size() == ids.size());
             std::vector<ID> invalid_ids;
             for (auto const [attribute, id] : std::views::zip(attribute_span, ids)) {
-                if (is_nan(attribute)) {
+                if (is_nan(attribute) || is_nan(id)) {
                     continue;
-                }
-                if (should_track_updates) {
-                    Idx const element_idx = id_map.at(id).element_idx;
-                    // this is the intersection of the always updated indices across scenarios
-                    // this ensures that only indices that are updated in all scenarios are considered always updated
-                    if (!tracker.initialized || tracker.indices.contains(element_idx)) {
-                        always_updated_indices.insert(element_idx);
-                    }
                 }
                 if (std::invoke(rule, attribute)) {
                     invalid_ids.push_back(id);
                 }
             }
-            if (should_track_updates) {
-                // the intersection of the updated indices in the current scenario replaces the previous set
-                tracker.indices = std::move(always_updated_indices);
-                tracker.initialized = true;
-                tracker.last_scenario = current_scenario;
-            }
-
             add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
         };
 
-        if (auto const update_ids = detail::get_ids_span<UpdateComponentType>(component_span); !update_ids.empty()) {
+        auto const update_ids = detail::get_ids_span<UpdateComponentType>(component_span);
+        bool const has_explicit_ids =
+            !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+        if (has_explicit_ids) {
             return apply_to_ids(update_ids);
         }
-        // optional IDs fallback: use the respective input IDs
         return apply_to_ids(meta_data::get_component_ids_view(context.get_input(), component_name));
     };
 
