@@ -47,7 +47,7 @@ TEST_CASE("Batch validation orchestration") {
                 add_issue(issues, RuleCode::not_boolean, component_name, "status", {3});
             }};
         ValidationRegistry const registry{
-            {.component = "test", .input_rules = {input_rule}, .batch_rules = {batch_rule}}};
+            {.component = TestComponent::name, .input_rules = {input_rule}, .batch_rules = {batch_rule}}};
 
         auto const report = validate_batch_with_registry(input, update,
                                                          {.calculation_type = CalculationType::state_estimation,
@@ -91,9 +91,175 @@ TEST_CASE("Batch validation orchestration") {
             .code = RuleCode::not_boolean,
             .fields = {"status"},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
-        ValidationRegistry const registry{{.component = "test", .input_rules = {}, .batch_rules = {rule}}};
+        ValidationRegistry const registry{{.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
         CHECK_THROWS_AS(validate_batch_with_registry(input, update, {}, registry), InvalidArguments);
         CHECK_FALSE(called);
+    }
+
+    SUBCASE("reports issues only for failing scenarios in order") {
+        std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        std::array<TestUpdate, 3> const update_rows{{{.id = 3, .value = 1.0}, {.id = 3, .value = 2.0}, {.id = 3}}};
+        auto update = make_empty_dataset(true, "update", 3);
+        update.add_buffer(TestComponent::name, 1, update_rows.size(), nullptr, update_rows.data());
+
+        Idx call_count{};
+        RuleDefinition batch_rule{.code = RuleCode::not_boolean,
+                                  .fields = {"status"},
+                                  .apply = [&call_count](std::string_view component_name, ValidationContext const&,
+                                                         Issues& issues, Idx scenario_idx) {
+                                      ++call_count;
+                                      if (scenario_idx == 1 || scenario_idx == 2) {
+                                          add_issue(issues, RuleCode::not_boolean, component_name, "status", {3});
+                                      }
+                                  }};
+        ValidationRegistry const registry{
+            {.component = TestComponent::name, .input_rules = {}, .batch_rules = {batch_rule}}};
+
+        auto const report = validate_batch_with_registry(input, update, {}, registry);
+
+        CHECK(report.is_batch);
+        CHECK(call_count == 3);
+        CHECK_FALSE(report.valid());
+        REQUIRE(report.scopes.size() == 2);
+
+        CHECK(report.scopes[0].scenario == 1);
+        REQUIRE(report.scopes[0].issues.size() == 1);
+        CHECK(report.scopes[0].issues.front().ids == std::vector<ID>{3});
+
+        CHECK(report.scopes[1].scenario == 2);
+        REQUIRE(report.scopes[1].issues.size() == 1);
+        CHECK(report.scopes[1].issues.front().ids == std::vector<ID>{3});
+    }
+
+    SUBCASE("reports base input id issues together with scenario scopes") {
+        std::array<TestInput, 2> const rows{{{.id = 7, .value = 1.0}, {.id = 7, .value = 2.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        std::array<TestUpdate, 2> const update_rows{{{.id = 7, .value = 1.0}, {.id = 7, .value = 2.0}}};
+        auto update = make_empty_dataset(true, "update", 2);
+        update.add_buffer(TestComponent::name, 1, update_rows.size(), nullptr, update_rows.data());
+
+        Idx call_count{};
+        RuleDefinition batch_rule{.code = RuleCode::not_boolean,
+                                  .fields = {"status"},
+                                  .apply = [&call_count](std::string_view component_name, ValidationContext const&,
+                                                         Issues& issues, Idx scenario_idx) {
+                                      ++call_count;
+                                      if (scenario_idx == 1) {
+                                          add_issue(issues, RuleCode::not_boolean, component_name, "status", {7});
+                                      }
+                                  }};
+
+        ValidationRegistry const registry{
+            {.component = TestComponent::name, .input_rules = {}, .batch_rules = {batch_rule}}};
+
+        auto const report = validate_batch_with_registry(input, update, {}, registry);
+
+        CHECK(report.is_batch);
+        CHECK(call_count == 2);
+        CHECK_FALSE(report.valid());
+        REQUIRE(report.scopes.size() == 2);
+
+        CHECK(report.scopes[0].scenario == na_Idx);
+        REQUIRE(report.scopes[0].issues.size() == 1);
+        CHECK(report.scopes[0].issues.front().rule == RuleCode::not_unique);
+        CHECK(report.scopes[0].issues.front().ids == std::vector<ID>{7});
+
+        CHECK(report.scopes[1].scenario == 1);
+        REQUIRE(report.scopes[1].issues.size() == 1);
+        CHECK(report.scopes[1].issues.front().rule == RuleCode::not_boolean);
+        CHECK(report.scopes[1].issues.front().ids == std::vector<ID>{7});
+    }
+
+    SUBCASE("batch size zero returns valid report without running rules") {
+        std::array<TestInput, 2> const rows{{{.id = 7}, {.id = 7}}};
+        auto input = make_empty_dataset(false, "input");
+
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+        auto const update = make_empty_dataset(true, "update", 0);
+
+        bool called = false;
+        RuleDefinition batch_rule{
+            .code = RuleCode::not_boolean,
+            .fields = {"status"},
+            .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
+
+        ValidationRegistry const registry{
+            {.component = TestComponent::name, .input_rules = {}, .batch_rules = {batch_rule}}};
+
+        auto const report = validate_batch_with_registry(input, update, {}, registry);
+
+        CHECK(report.is_batch);
+        CHECK(report.valid());
+        CHECK(report.scopes.empty());
+        CHECK_FALSE(called);
+    }
+
+    SUBCASE("runs batch rules for columnar update without id column") {
+        std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        std::array<double, 1> const update_values{-1.0};
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_values.size(), update_values.size(), nullptr, nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_values.data());
+
+        bool called = false;
+        RuleDefinition batch_rule{.code = RuleCode::not_greater_than_zero,
+                                  .fields = {TestUpdate::value_name},
+                                  .apply = [&called](std::string_view component_name, ValidationContext const&,
+                                                     Issues& issues, Idx scenario_idx) {
+                                      called = true;
+                                      CHECK(scenario_idx == 0);
+                                      add_issue(issues, RuleCode::not_greater_than_zero, component_name,
+                                                TestUpdate::value_name, {3});
+                                  }};
+        ValidationRegistry const registry{
+            {.component = TestComponent::name, .input_rules = {}, .batch_rules = {batch_rule}}};
+
+        auto const report = validate_batch_with_registry(input, update, {}, registry);
+
+        CHECK(called);
+        CHECK(report.is_batch);
+        CHECK_FALSE(report.valid());
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(report.scopes.front().scenario == 0);
+        CHECK(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::not_greater_than_zero);
+        CHECK(report.scopes.front().issues.front().field == TestUpdate::value_name);
+        CHECK(report.scopes.front().issues.front().ids.front() == Idx{3});
+    }
+
+    SUBCASE("skips components with empty batch rules") {
+        std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        std::array<TestUpdate, 1> const update_rows{{{.id = 3, .value = 2.0}}};
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+        update.add_buffer(TestComponent2::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+
+        std::vector<std::string_view> called_components;
+        RuleDefinition batch_rule{.code = RuleCode::not_boolean,
+                                  .fields = {"status"},
+                                  .apply = [&called_components](std::string_view component_name,
+                                                                ValidationContext const&, Issues&,
+                                                                Idx) { called_components.push_back(component_name); }};
+        ValidationRegistry const registry{
+            {.component = TestComponent::name, .input_rules = {}, .batch_rules = {}},
+            {.component = TestComponent2::name, .input_rules = {}, .batch_rules = {batch_rule}}};
+
+        auto const report = validate_batch_with_registry(input, update, {}, registry);
+
+        CHECK(report.is_batch);
+        CHECK(report.valid());
+        CHECK(called_components == std::vector<std::string_view>{TestComponent2::name});
     }
 }

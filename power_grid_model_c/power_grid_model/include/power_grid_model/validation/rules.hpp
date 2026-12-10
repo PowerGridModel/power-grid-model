@@ -13,7 +13,6 @@
 #include "power_grid_model/common/common.hpp"
 
 #include <cassert>
-#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
