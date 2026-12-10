@@ -49,6 +49,23 @@ extensions = [
     "sphinxcontrib.tikz",
 ]
 
+# Sphinx issue #1602: suppress only warning types present in the baseline build.
+# autosectionlabel warning types are scoped to their source document; the other
+# entries are the narrowest warning types Sphinx exposes for these messages.
+suppress_warnings = [
+    "autosectionlabel.advanced_documentation/build-guide",
+    "autosectionlabel.advanced_documentation/devcontainer-setup",
+    "autosectionlabel.example_notebooks/Power Flow Example",
+    "autosectionlabel.example_notebooks/State Estimation Example",
+    "autosectionlabel.example_notebooks/Transformer Examples",
+    "autosectionlabel.user_manual/components",
+    "docutils",
+    "misc.highlighting_failure",
+    "myst.header",
+    "myst.role_unknown",
+    "myst.xref_missing",
+]
+
 templates_path = ["_templates"]
 
 tikz_latex_preamble = "\\usepackage{circuitikz}"
