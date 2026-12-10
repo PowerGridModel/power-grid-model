@@ -30,15 +30,10 @@ inline ComponentRules const& shunt_rule_table() {
                         make_unary_rule<&ShuntInput::g0>("g0", rules::is_finite),
                         make_unary_rule<&ShuntInput::b0>("b0", rules::is_required, only_asymmetric),
                         make_unary_rule<&ShuntInput::b0>("b0", rules::is_finite)},
-        .batch_rules = {make_update_unary_rule<&ShuntUpdate::status>("status", rules::is_required),
-                        make_update_unary_rule<&ShuntUpdate::status>("status", rules::is_boolean),
-                        make_update_unary_rule<&ShuntUpdate::g1>("g1", rules::is_required),
+        .batch_rules = {make_update_unary_rule<&ShuntUpdate::status>("status", rules::is_boolean),
                         make_update_unary_rule<&ShuntUpdate::g1>("g1", rules::is_finite),
-                        make_update_unary_rule<&ShuntUpdate::b1>("b1", rules::is_required),
                         make_update_unary_rule<&ShuntUpdate::b1>("b1", rules::is_finite),
-                        make_update_unary_rule<&ShuntUpdate::g0>("g0", rules::is_required, only_asymmetric),
                         make_update_unary_rule<&ShuntUpdate::g0>("g0", rules::is_finite),
-                        make_update_unary_rule<&ShuntUpdate::b0>("b0", rules::is_required, only_asymmetric),
                         make_update_unary_rule<&ShuntUpdate::b0>("b0", rules::is_finite)}};
     return component_rules;
 }

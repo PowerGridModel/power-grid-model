@@ -42,9 +42,7 @@ inline ComponentRules const& line_rule_table() {
                         make_unary_rule<&LineInput::tan0>("tan0", rules::is_finite),
                         make_unary_rule<&LineInput::i_n>("i_n", rules::is_finite),
                         make_unary_rule<&LineInput::i_n>("i_n", rules::is_greater_than_zero)},
-        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_required),
-                        make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
-                        make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_required),
+        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
                         make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_boolean)}};
     return component_rules;
 }

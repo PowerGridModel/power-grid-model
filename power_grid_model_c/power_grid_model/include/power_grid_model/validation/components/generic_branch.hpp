@@ -34,9 +34,7 @@ inline ComponentRules const& generic_branch_rule_table() {
                         make_unary_rule<&GenericBranchInput::theta>("theta", rules::is_finite),
                         make_unary_rule<&GenericBranchInput::sn>("sn", rules::is_finite),
                         make_unary_rule<&GenericBranchInput::sn>("sn", rules::is_greater_than_or_equal_to_zero)},
-        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_required),
-                        make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
-                        make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_required),
+        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
                         make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_boolean)}};
     return component_rules;
 }
