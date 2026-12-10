@@ -164,6 +164,7 @@ jobs:
 
   build-and-test-python:
     strategy:
+      fail-fast: false
       matrix:
         platform: [linux-x64, linux-aarch64, macos-arm64, windows]
         include:
