@@ -45,11 +45,7 @@ inline std::unordered_set<ID> updated_ids(ConstDataset const& input_dataset, Con
     bool const has_optional_ids =
         update_ids.empty() || std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
     auto const input_ids = meta_data::get_component_ids_view(input_dataset, component);
-    if (has_optional_ids) {
-        assert(attribute_view.size == narrow_cast<Idx>(input_ids.size()));
-    } else {
-        assert(attribute_view.size == narrow_cast<Idx>(update_ids.size()));
-    }
+    assert(attribute_view.size == narrow_cast<Idx>(has_optional_ids ? input_ids.size() : update_ids.size()));
 
     std::unordered_set<ID> result;
     result.reserve(std::min(candidate_ids.size(), narrow_cast<std::size_t>(attribute_view.size)));
