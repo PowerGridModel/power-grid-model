@@ -30,12 +30,25 @@ DatasetConst make_single_node_input_dataset(ID const& node_id, double const& u_r
 
 DatasetConst make_single_line_input_dataset(ID const& line_id, IntS const& from_status, IntS const& to_status,
                                             double const& r1) {
+    static constexpr ID from_node{1};
+    static constexpr ID to_node{2};
+    static constexpr double default_value{1.0};
+
     DatasetConst dataset{"input", false, 1};
     dataset.add_buffer("line", 1, 1, nullptr, nullptr);
     dataset.add_attribute_buffer("line", "id", &line_id);
+    dataset.add_attribute_buffer("line", "from_node", &from_node);
+    dataset.add_attribute_buffer("line", "to_node", &to_node);
     dataset.add_attribute_buffer("line", "from_status", &from_status);
     dataset.add_attribute_buffer("line", "to_status", &to_status);
     dataset.add_attribute_buffer("line", "r1", &r1);
+    dataset.add_attribute_buffer("line", "x1", &default_value);
+    dataset.add_attribute_buffer("line", "c1", &default_value);
+    dataset.add_attribute_buffer("line", "tan1", &default_value);
+    dataset.add_attribute_buffer("line", "r0", &default_value);
+    dataset.add_attribute_buffer("line", "x0", &default_value);
+    dataset.add_attribute_buffer("line", "c0", &default_value);
+    dataset.add_attribute_buffer("line", "tan0", &default_value);
     return dataset;
 }
 

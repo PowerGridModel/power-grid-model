@@ -40,14 +40,21 @@ TEST_CASE("Validation integration") {
         CHECK_FALSE(options.calculation_symmetry.has_value());
     }
 
-    SUBCASE("batch validation checks line status without node or r1 validation") {
+    SUBCASE("batch validation runs final input sweep while skipping always-updated attributes") {
         std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = power_grid_model::nan}}};
         std::array<LineInput, 1> const lines{{{.id = 10,
                                                .from_node = 1,
                                                .to_node = 2,
                                                .from_status = 2,
                                                .to_status = 1,
-                                               .r1 = std::numeric_limits<double>::infinity()}}};
+                                               .r1 = std::numeric_limits<double>::infinity(),
+                                               .x1 = 1.0,
+                                               .c1 = 0.0,
+                                               .tan1 = 0.0,
+                                               .r0 = 1.0,
+                                               .x0 = 1.0,
+                                               .c0 = 0.0,
+                                               .tan0 = 0.0}}};
         std::array<BranchUpdate, 1> const updates{{{.id = 10, .from_status = 0, .to_status = 1}}};
         ConstDataset input_dataset{false, 1, "input", meta_data};
         input_dataset.add_buffer("node", nodes.size(), nodes.size(), nullptr, nodes.data());
@@ -58,8 +65,22 @@ TEST_CASE("Validation integration") {
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
         CHECK(report.is_batch);
-        CHECK(report.scopes.empty());
-        CHECK(report.is_valid);
+        CHECK_FALSE(report.is_valid);
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(report.scopes.front().scenario == na_Idx);
+        REQUIRE(report.scopes.front().issues.size() == 2);
+
+        auto const& node_issue = report.scopes.front().issues[0];
+        CHECK(node_issue.rule == RuleCode::missing_value);
+        CHECK(node_issue.component == "node");
+        CHECK(node_issue.field == "u_rated");
+        CHECK(node_issue.ids == std::vector<ID>{1});
+
+        auto const& line_issue = report.scopes.front().issues[1];
+        CHECK(line_issue.rule == RuleCode::infinity);
+        CHECK(line_issue.component == "line");
+        CHECK(line_issue.field == "r1");
+        CHECK(line_issue.ids == std::vector<ID>{10});
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
@@ -87,8 +108,19 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
-    std::vector<LineInput> const lines{
-        {.id = 10, .from_node = 1, .to_node = 2, .from_status = 1, .to_status = 1, .r1 = 1.0}};
+    std::vector<LineInput> const lines{{.id = 10,
+                                        .from_node = 1,
+                                        .to_node = 2,
+                                        .from_status = 1,
+                                        .to_status = 1,
+                                        .r1 = 1.0,
+                                        .x1 = 1.0,
+                                        .c1 = 0.0,
+                                        .tan1 = 0.0,
+                                        .r0 = 1.0,
+                                        .x0 = 1.0,
+                                        .c0 = 0.0,
+                                        .tan0 = 0.0}};
     ConstDataset input_dataset{false, 1, "input", meta_data};
     input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
 
