@@ -20,6 +20,7 @@
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/error_codes.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/common/logging.hpp>
@@ -28,12 +29,16 @@
 #include <power_grid_model/main_model_fwd.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <concepts>
 #include <exception>
+#include <format>
 #include <memory>
 #include <ranges>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -114,22 +119,56 @@ void check_no_experimental_features_used(MainModel const& model, MainModel::Opti
     model.check_no_experimental_features_used(opt, batch_dataset);
 }
 
+// output of these components is not produced by the respective calculation type; mirrors the Python implementation
+std::span<std::string_view const> excluded_output_components(CalculationType calculation_type) {
+    using namespace std::string_view_literals;
+
+    static constexpr std::array power_flow{"sym_voltage_sensor"sv,
+                                           "asym_voltage_sensor"sv,
+                                           "sym_power_sensor"sv,
+                                           "asym_power_sensor"sv,
+                                           "sym_current_sensor"sv,
+                                           "asym_current_sensor"sv,
+                                           "fault"sv};
+    static constexpr std::array state_estimation{"fault"sv, "transformer_tap_regulator"sv, "voltage_regulator"sv};
+    static constexpr std::array short_circuit{
+        "sym_voltage_sensor"sv, "asym_voltage_sensor"sv, "sym_power_sensor"sv,          "asym_power_sensor"sv,
+        "sym_current_sensor"sv, "asym_current_sensor"sv, "transformer_tap_regulator"sv, "voltage_regulator"sv};
+    switch (calculation_type) {
+    case CalculationType::power_flow:
+        return power_flow;
+    case CalculationType::state_estimation:
+        return state_estimation;
+    case CalculationType::short_circuit:
+        return short_circuit;
+    default:
+        return {};
+    }
+}
+
 void check_no_future_deprecations(MainModel const& model, MainModel::Options const& opt,
-                                  ConstDataset const* batch_dataset) {
-    // optionally add deprecation checks here
-    using namespace std::string_literals;
+                                  ConstDataset const* batch_dataset, MutableDataset const& output_dataset) {
+    // TODO(mgovers): v2: always run this check
+    for (auto const component : excluded_output_components(opt.calculation_type)) {
+        if (output_dataset.contains_component(component)) {
+            throw DatasetError{
+                std::format("Requesting {} output for this calculation type is deprecated and will raise an error in "
+                            "power-grid-model v2\n",
+                            component)};
+        }
+    }
 
     model.check_no_future_deprecations(opt, batch_dataset);
 }
 
 void check_experimental_support(Idx experimental_features, MainModel const& model, MainModel::Options const& opt,
-                                ConstDataset const* batch_dataset) {
+                                ConstDataset const* batch_dataset, MutableDataset const& output_dataset) {
     switch (experimental_features) {
     case PGM_experimental_features_disabled:
         check_no_experimental_features_used(model, opt, batch_dataset);
         break;
     case PGM_experimental_features_enabled:
-        check_no_future_deprecations(model, opt, batch_dataset);
+        check_no_future_deprecations(model, opt, batch_dataset, output_dataset);
         break;
     default:
         throw BadRequestEnumValueError{"calculate_impl", "PGM_ExperimentalFeatures", experimental_features};
@@ -335,7 +374,7 @@ void calculate_impl(MainModel& model, PGM_Options const& options, MutableDataset
     check_calculate_valid_options(options);
     auto const extracted_options = extract_calculation_options(options);
 
-    check_experimental_support(options.experimental_features, model, extracted_options, batch_dataset);
+    check_experimental_support(options.experimental_features, model, extracted_options, batch_dataset, output_dataset);
 
     calculate_multi_dimensional_impl(model, extracted_options, output_dataset, batch_dataset);
 }

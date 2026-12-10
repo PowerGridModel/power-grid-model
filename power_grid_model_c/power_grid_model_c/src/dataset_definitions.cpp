@@ -1034,6 +1034,16 @@ PGM_MetaAttribute const* const PGM_def_sc_output_source_id = PGM_meta_get_attrib
 PGM_MetaAttribute const* const PGM_def_sc_output_source_energized = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "source", "energized");
 PGM_MetaAttribute const* const PGM_def_sc_output_source_i = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "source", "i");
 PGM_MetaAttribute const* const PGM_def_sc_output_source_i_angle = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "source", "i_angle");
+// component transformer_tap_regulator
+PGM_MetaComponent const* const PGM_def_sc_output_transformer_tap_regulator = PGM_meta_get_component_by_name(nullptr, "sc_output", "transformer_tap_regulator");
+// attributes of sc_output transformer_tap_regulator
+PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_id = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "transformer_tap_regulator", "id");
+PGM_MetaAttribute const* const PGM_def_sc_output_transformer_tap_regulator_energized = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "transformer_tap_regulator", "energized");
+// component voltage_regulator
+PGM_MetaComponent const* const PGM_def_sc_output_voltage_regulator = PGM_meta_get_component_by_name(nullptr, "sc_output", "voltage_regulator");
+// attributes of sc_output voltage_regulator
+PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_id = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "voltage_regulator", "id");
+PGM_MetaAttribute const* const PGM_def_sc_output_voltage_regulator_energized = PGM_meta_get_attribute_by_name(nullptr, "sc_output", "voltage_regulator", "energized");
 // component sym_voltage_sensor
 PGM_MetaComponent const* const PGM_def_sc_output_sym_voltage_sensor = PGM_meta_get_component_by_name(nullptr, "sc_output", "sym_voltage_sensor");
 // attributes of sc_output sym_voltage_sensor
