@@ -9,13 +9,21 @@
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& asym_line_rule_table() {
+    using namespace std::string_view_literals;
+
+    static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "asym_line",
         .input_rules = {make_unary_rule<&AsymLineInput::from_node>("from_node", rules::is_required),
+                        make_valid_id_rule<&AsymLineInput::from_node>("from_node", node_components),
                         make_unary_rule<&AsymLineInput::to_node>("to_node", rules::is_required),
+                        make_valid_id_rule<&AsymLineInput::to_node>("to_node", node_components),
                         make_unary_rule<&AsymLineInput::from_status>("from_status", rules::is_required),
                         make_unary_rule<&AsymLineInput::from_status>("from_status", rules::is_boolean),
                         make_unary_rule<&AsymLineInput::to_status>("to_status", rules::is_required),
