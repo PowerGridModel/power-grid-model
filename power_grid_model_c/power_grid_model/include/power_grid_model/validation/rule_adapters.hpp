@@ -184,7 +184,8 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
                 if (is_nan(attribute)) {
                     continue;
                 }
-                if (should_track_updates) {
+                // partially updated asymmetric attributes keep (unvalidated) input values for some phases
+                if (should_track_updates && !any_nan(attribute)) {
                     Idx const element_idx = id_map.at(id).element_idx;
                     // this is the intersection of the always updated indices across scenarios
                     // this ensures that only indices that are updated in all scenarios are considered always updated
