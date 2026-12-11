@@ -52,6 +52,11 @@ struct multiplies {
 // Like Eigen's vectorized kernels (used for these tensors before), scale the divisor by s = max(|c|, |d|) so that
 // |c + di|^2 can neither overflow nor underflow. Two reciprocals (of s and of the scaled denominator) replace the six
 // divisions of Eigen's formula; the result can differ from Eigen's and from std::complex in the last bits.
+//
+// Range: 1 / s overflows for s below about 5.6e-308 (1 / DBL_MAX), giving NaN where std::complex is finite, and
+// loses a few bits for s above about 4.5e307. That is far outside any physical value (Eigen's vectorized kernel
+// already underflowed below about 1e-154), so the reciprocals are kept: dividing by s instead is ~40-60% slower.
+// A zero divisor gives NaN, like Eigen's vectorized kernel (std::complex gives inf).
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
     double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
     double const c = y.real() * inv_scale;
