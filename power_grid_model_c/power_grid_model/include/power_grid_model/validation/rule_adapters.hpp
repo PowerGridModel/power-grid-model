@@ -114,14 +114,41 @@ inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType 
             auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
             auto const ids = detail::get_ids_span<InputComponentType>(component_span);
             assert(attribute_span.empty() || attribute_span.size() == ids.size());
-            if (attribute_span.empty() && ids.size() > 0) {
+
+            auto const always_updated_indices_view =
+                context.get_always_updated_indices_view(component_name, attribute_name);
+
+            if (attribute_span.empty() && !ids.empty()) {
                 if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
-                    std::vector<ID> invalid_ids(ids.begin(), ids.end());
+                    std::vector<ID> invalid_ids;
+                    if (!always_updated_indices_view.has_value()) {
+                        invalid_ids.assign(ids.begin(), ids.end());
+                    } else {
+                        auto const& indices_to_skip = always_updated_indices_view->base();
+                        for (auto const [idx, id] : enumerate(ids)) {
+                            if (!indices_to_skip.contains(narrow_cast<Idx>(idx))) {
+                                invalid_ids.push_back(id);
+                            }
+                        }
+                    }
                     add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
                 }
                 return;
             }
-            rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+
+            if (!always_updated_indices_view.has_value()) {
+                rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+                return;
+            }
+
+            auto const& indices_to_skip = always_updated_indices_view->base();
+            std::vector<ID> filtered_invalid_ids;
+            for (auto const [idx, attribute, id] : std::views::zip(IdxRange{std::ssize(ids)}, attribute_span, ids)) {
+                if (!indices_to_skip.contains(idx) && std::invoke(rule, attribute)) {
+                    filtered_invalid_ids.push_back(id);
+                }
+            }
+            add_issue(issues, RuleType::code, component_name, attribute_name, std::move(filtered_invalid_ids));
         };
 
     return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, ValidationDatasetType::input,
@@ -242,7 +269,7 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
-                id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
+                id, detail::ComponentElement{.component_type = component_name, .element_idx = narrow_cast<Idx>(idx)});
             if (std::invoke(RuleType{}, inserted)) {
                 component_type_to_bad_ids_map[it->second.component_type].insert(id);
                 component_type_to_bad_ids_map[component_name].insert(id);

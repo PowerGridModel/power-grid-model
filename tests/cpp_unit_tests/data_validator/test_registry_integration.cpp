@@ -4,6 +4,7 @@
 
 #include <power_grid_model/validation/registration.hpp>
 #include <power_grid_model/validation/registry.hpp>
+#include <power_grid_model/validation/validation.hpp>
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
@@ -88,5 +89,34 @@ TEST_CASE("Default validation registry") {
         }
 
         CHECK(issues.empty());
+    }
+
+    SUBCASE("every batch rule field has a matching input rule") {
+        for (auto const& component_rules : default_registry()) {
+            std::set<std::string_view> input_fields;
+            for (auto const& rule : component_rules.input_rules) {
+                input_fields.insert(rule.fields.begin(), rule.fields.end());
+            }
+            for (auto const& rule : component_rules.batch_rules) {
+                for (auto const& field : rule.fields) {
+                    CHECK(input_fields.contains(field));
+                }
+            }
+        }
+    }
+
+    SUBCASE("validate_batch_data accepts empty component buffers for all registered components") {
+        ConstDataset input{false, 1, "input", meta_data};
+        ConstDataset update{true, 1, "update", meta_data};
+        for (auto const& component_rules : default_registry()) {
+            input.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
+            update.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
+        }
+
+        auto const report = validate_batch_data(input, update, {});
+
+        CHECK(report.is_batch);
+        CHECK(report.valid());
+        CHECK(report.scopes.empty());
     }
 }

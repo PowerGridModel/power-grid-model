@@ -72,6 +72,17 @@ inline ValidationReport validate_batch_with_registry(ConstDataset const& input_d
         }
     }
 
+    // final input sweep
+    for (auto const& component_rules : registry) {
+        std::string_view const component_name = component_rules.component;
+        if (component_rules.input_rules.empty() || !should_validate_component(input_dataset, component_name)) {
+            continue;
+        }
+        for (auto const& rule : component_rules.input_rules) {
+            rule.apply(component_name, context, input_issues, na_Idx);
+        }
+    }
+
     return report_issues(std::move(input_issues), std::move(batch_issues));
 }
 
