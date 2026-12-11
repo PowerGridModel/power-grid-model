@@ -4,6 +4,9 @@
 
 #include "validation_test_utils.hpp"
 
+#include <power_grid_model/auxiliary/input.hpp>
+#include <power_grid_model/auxiliary/meta_data_gen.hpp>
+#include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/context.hpp>
@@ -633,5 +636,56 @@ TEST_CASE("Test check_input_ids") {
         CHECK(issues[1].ids == std::vector<ID>{2, 3});
         CHECK(issues[2].component == TestComponent3::name);
         CHECK(issues[2].ids == std::vector<ID>{3});
+    }
+}
+
+TEST_CASE("Unary update rule adapter with asymmetric attributes") {
+    using meta_data::meta_data_gen::meta_data;
+    using power_grid_model::nan;
+
+    struct Case {
+        RealValue<asymmetric_t> update_value;
+        bool fully_updated;
+        int expected_calls;
+    };
+    // phases `b` and `c` of a partial update are nan and keep their (possibly invalid) input value,
+    // so such an element must not be tracked as updated
+    std::array const cases{
+        Case{.update_value = {1.0, 2.0, 3.0}, .fully_updated = true, .expected_calls = 1},
+        Case{.update_value = {nan, nan, nan}, .fully_updated = false, .expected_calls = 0},
+        Case{.update_value = {1.0, nan, nan}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {nan, 1.0, nan}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {nan, nan, 1.0}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {1.0, 1.0, nan}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {1.0, nan, 1.0}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {nan, 1.0, 1.0}, .fully_updated = false, .expected_calls = 1},
+        Case{.update_value = {1.0, 2.0, nan}, .fully_updated = false, .expected_calls = 1},
+    };
+
+    for (auto const& [update_value, fully_updated, expected_calls] : cases) {
+        CAPTURE(update_value.transpose());
+        std::array<AsymLoadGenInput, 1> const input_rows{
+            {{.id = 1, .p_specified = RealValue<asymmetric_t>{-1.0, -1.0, -1.0}}}};
+        std::array<AsymLoadGenUpdate, 1> const update_rows{{{.id = 1, .p_specified = update_value}}};
+
+        ConstDataset input{false, 1, "input", meta_data};
+        input.add_buffer("asym_load", input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        ConstDataset update{true, 1, "update", meta_data};
+        update.add_buffer("asym_load", update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+
+        ValidationContext context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(context, id_issues);
+        REQUIRE(id_issues.empty());
+
+        int calls{};
+        auto const rule =
+            make_update_unary_rule<&AsymLoadGenUpdate::p_specified>("p_specified", CountingRule{calls, false});
+        Issues issues;
+        rule.apply("asym_load", context, issues, 0);
+
+        auto const& tracker = context.always_updated_indices.at("asym_load").at("p_specified");
+        CHECK(calls == expected_calls);
+        CHECK(tracker.indices == (fully_updated ? std::unordered_set<Idx>{0} : std::unordered_set<Idx>{}));
     }
 }
