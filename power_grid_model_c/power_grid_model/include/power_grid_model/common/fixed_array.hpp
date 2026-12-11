@@ -38,8 +38,8 @@ concept custom_array = array_like<A> && requires { typename A::custom_array_tag;
 // inlining, so a 3x3 tensor-vector dot was "too costly to inline" and every tensor kernel in the sparse LU loops became
 // an out-of-line call. Infinity recovery is not needed here.
 // Where FMA is available (e.g. arm64), the compiler may contract ac - bd into a fused multiply-add (< 1 ulp change).
-constexpr DoubleComplex multiply(DoubleComplex const& a, DoubleComplex const& b) {
-    return {(a.real() * b.real()) - (a.imag() * b.imag()), (a.real() * b.imag()) + (a.imag() * b.real())};
+constexpr DoubleComplex multiply(DoubleComplex const& x, DoubleComplex const& y) {
+    return {(x.real() * y.real()) - (x.imag() * y.imag()), (x.real() * y.imag()) + (x.imag() * y.real())};
 }
 template <class A, class B> constexpr auto multiply(A const& a, B const& b) { return a * b; }
 struct multiplies {
@@ -52,12 +52,12 @@ struct multiplies {
 // Like Eigen's vectorized kernels (used for these tensors before), scale the divisor by s = max(|c|, |d|) so that
 // |c + di|^2 can neither overflow nor underflow. Two reciprocals (of s and of the scaled denominator) replace the six
 // divisions of Eigen's formula; the result can differ from Eigen's and from std::complex in the last bits.
-constexpr DoubleComplex divide(DoubleComplex const& a, DoubleComplex const& b) {
-    double const inv_scale = 1.0 / std::max(std::abs(b.real()), std::abs(b.imag()));
-    double const c = b.real() * inv_scale;
-    double const d = b.imag() * inv_scale;
+constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
+    double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
+    double const c = y.real() * inv_scale;
+    double const d = y.imag() * inv_scale;
     double const factor = inv_scale / ((c * c) + (d * d));
-    return {((a.real() * c) + (a.imag() * d)) * factor, ((a.imag() * c) - (a.real() * d)) * factor};
+    return {((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
 }
 template <class A, class B> constexpr auto divide(A const& a, B const& b) { return a / b; }
 struct divides {
