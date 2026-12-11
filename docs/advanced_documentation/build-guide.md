@@ -312,7 +312,7 @@ uv run pytest
 uv run power-grid-model -h
 ```
 
-### Build CMake Project
+### Build CMake Project on Ubuntu
 
 Refer to the [Build CMake Project](#build-cmake-project) section above for full details.
 As a quick start, from the root of the repository:
@@ -361,7 +361,7 @@ You can install `uv` by the following command as suggested in their [website](ht
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-### C++ Dependencies for CMake
+### C++ Dependencies for CMake on Windows
 
 The recommended way to get [C++ packages](#c) is via `conda`. Open a miniforge console.
 
@@ -369,7 +369,7 @@ The recommended way to get [C++ packages](#c) is via `conda`. Open a miniforge c
 conda create --yes -p C:\conda_envs\cpp_pkgs -c conda-forge libboost-headers eigen nlohmann_json msgpack-cxx cli11 doctest
 ```
 
-### Environment variables
+### Environment Variables on Windows
 
 Set `CMAKE_PREFIX_PATH` so CMake can locate the C++ libraries. In PowerShell:
 
@@ -385,7 +385,7 @@ To make it persistent across sessions:
 [System.Environment]::SetEnvironmentVariable("CMAKE_PREFIX_PATH", "C:\conda_envs\cpp_pkgs\Library", "User")
 ```
 
-### Build Python Library from Source
+### Build Python Library from Source on Windows
 
 Clone repository, go to a root folder you prefer to save the repositories, open a Git Bash Console.
 
@@ -417,7 +417,7 @@ lower degree of optimizations. Note this may come with a significant impact on t
 uv sync --config-settings=cmake.build-type="Debug"
 ```
 
-### Build CMake Project
+### Build CMake Project on Windows
 
 If you have installed Visual Studio 2019/2022 (not the build tools), you can open the repo folder as a cmake project.
 The IDE should be able to automatically detect the Visual Studio cmake configuration file `CMakePresets.json`.
@@ -440,7 +440,7 @@ It includes debug and release builds.
 
 In this section, an example is given for setup in macOS Tahoe and the project's default Python.
 
-### C++ Dependencies for CMake
+### C++ Dependencies for CMake on macOS
 
 The recommended way to get the [C++ packages](#c) and `uv` is via [Homebrew](https://brew.sh):
 
@@ -448,7 +448,7 @@ The recommended way to get the [C++ packages](#c) and `uv` is via [Homebrew](htt
 brew install ninja cmake boost eigen nlohmann-json msgpack-cxx doctest uv cli11
 ```
 
-### Environment variables
+### Environment Variables on macOS
 
 Append the following lines into the file `${HOME}/.zshrc` (or `${HOME}/.bashrc` if using bash).
 
@@ -458,7 +458,7 @@ export CC=clang
 export CMAKE_PREFIX_PATH=/usr/local  # only needed for CMake builds
 ```
 
-### Build Python Library from Source
+### Build Python Library from Source on macOS
 
 Go to a root folder of your choice to save the repositories.
 
@@ -475,7 +475,7 @@ uv run pytest
 uv run power-grid-model -h
 ```
 
-### Build CMake Project
+### Build CMake Project on macOS
 
 Refer to the [Build CMake Project](#build-cmake-project) section above for full details.
 As a quick start, from the root of the repository:

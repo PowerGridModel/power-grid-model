@@ -53,7 +53,6 @@ extensions = [
 # autosectionlabel warning types are scoped to their source document; the other
 # entries are the narrowest warning types Sphinx exposes for these messages.
 suppress_warnings = [
-    "autosectionlabel.advanced_documentation/build-guide",
     "autosectionlabel.advanced_documentation/devcontainer-setup",
     "autosectionlabel.example_notebooks/Power Flow Example",
     "autosectionlabel.example_notebooks/State Estimation Example",
