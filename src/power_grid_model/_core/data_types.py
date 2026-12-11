@@ -9,6 +9,7 @@ Data types for library-internal use. In an attempt to clarify type hints, some t
 have been defined and explained in this file.
 """
 
+from collections.abc import Mapping
 from typing import Any, NewType, TypedDict, TypeVar
 
 import numpy as np
@@ -172,6 +173,15 @@ DataArray = SingleArray | BatchArray
 _ComponentData = TypeVar("_ComponentData", SingleComponentData, BatchComponentData)  # deduction helper
 ComponentData = DataArray | ColumnarData
 ComponentDataLike = ComponentData | _UnlabelledComponentData
+
+# Input-side counterparts of the dataset types for public functions. Users pass plain numpy data, so the values are
+# the *Like unions above. Mapping is covariant in its values, so dict[ComponentType, np.ndarray] matches; the keys are
+# Any because they are converted to ComponentType on entry (_map_to_component_types), which is also where the data
+# is cast to the internal types.
+SingleComponentDataLike = SingleComponentData | np.ndarray | dict[Any, np.ndarray]
+SingleDatasetLike = Mapping[Any, SingleComponentDataLike]
+BatchDatasetLike = Mapping[Any, BatchComponentDataLike]
+DatasetLike = Mapping[Any, ComponentDataLike]
 
 Dataset = dict[ComponentTypeVar, _ComponentData]
 
