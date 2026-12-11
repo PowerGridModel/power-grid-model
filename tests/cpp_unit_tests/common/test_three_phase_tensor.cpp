@@ -455,4 +455,24 @@ TEST_CASE("Three phase tensor - braced vector is a diagonal tensor") {
     CHECK(rotated(2) == DoubleComplex{1.0, 0.0} * a);
 }
 
+TEST_CASE("Three phase tensor - compound assignment with own coefficient, shape-checked assignment") {
+    // the scalar operand is read before the array is changed (it may be one of its coefficients)
+    RealValue<asymmetric_t> v{2.0, 4.0, 6.0};
+    v /= v(0);
+    CHECK(v(0) == 1.0);
+    CHECK(v(1) == 2.0);
+    CHECK(v(2) == 3.0);
+    ComplexValue<asymmetric_t> w{DoubleComplex{1.0, 1.0}, DoubleComplex{2.0, 0.0}, DoubleComplex{3.0, 0.0}};
+    w -= w(0);
+    CHECK(w(0) == DoubleComplex{0.0, 0.0});
+    CHECK(w(1) == DoubleComplex{1.0, -1.0});
+    CHECK(w(2) == DoubleComplex{2.0, -1.0});
+
+    // assigning a vector to a tensor is a shape error, not a diagonal tensor
+    static_assert(!std::is_assignable_v<RealTensor<asymmetric_t>&, RealValue<asymmetric_t> const&>);
+    static_assert(!std::is_assignable_v<ComplexTensor<asymmetric_t>&, ComplexValue<asymmetric_t> const&>);
+    static_assert(std::is_assignable_v<RealTensor<asymmetric_t>&, RealTensor<asymmetric_t> const&>);
+    static_assert(std::is_assignable_v<RealValue<asymmetric_t>&, RealValue<asymmetric_t> const&>);
+}
+
 } // namespace power_grid_model
