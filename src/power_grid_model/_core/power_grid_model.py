@@ -25,13 +25,14 @@ from power_grid_model._core.data_handling import (
     prepare_update_view,
 )
 from power_grid_model._core.data_types import (
-    BatchDataset,
+    BatchDatasetLike,
     Dataset,
+    DatasetLike,
     DenseBatchColumnarOutputDataset,
     DenseBatchOutputDataset,
     DenseBatchRowBasedOutputDataset,
     SingleColumnarOutputDataset,
-    SingleDataset,
+    SingleDatasetLike,
     SingleOutputDataset,
     SingleRowBasedOutputDataset,
     SingleRowBasedResult,
@@ -178,11 +179,11 @@ class PowerGridModel:
         return instance
 
     @overload  # TODO(mgovers): v2: make this the only remaining overload
-    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0): ...
+    def __init__(self, input_data: SingleDatasetLike, *, system_frequency: float = 50.0): ...
     @overload  # TODO(mgovers): v2: remove this legacy overload
-    def __init__(self, input_data: SingleDataset, system_frequency: float): ...
+    def __init__(self, input_data: SingleDatasetLike, system_frequency: float): ...
     @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
-    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0):
+    def __init__(self, input_data: SingleDatasetLike, *, system_frequency: float = 50.0):
         """
         Initialize the model from an input data set.
 
@@ -203,7 +204,7 @@ class PowerGridModel:
         assert_no_error()
         self._all_component_count = {k: v for k, v in prepared_input.get_info().total_elements().items() if v > 0}
 
-    def update(self, *, update_data: Dataset):
+    def update(self, *, update_data: DatasetLike):
         """
         Update the model with changes.
 
@@ -322,7 +323,7 @@ class PowerGridModel:
         *,
         calculation_type: CalculationType,
         symmetric: bool,
-        update_data: Dataset | list[Dataset] | None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None,
         output_component_types: ComponentAttributeMapping,
         options: Options,
         continue_on_batch_error: bool,
@@ -349,15 +350,12 @@ class PowerGridModel:
             calculation_type=calculation_type,
             experimental_features=experimental_features,
         )
+        is_batch = update_data is not None
         if update_data is None:
-            is_batch = False
             update_data = []
-        else:
-            is_batch = True
-        if not isinstance(update_data, list):
+        elif not isinstance(update_data, list):
             update_data = [update_data]
-        update_data = [_map_to_component_types(x) for x in update_data]
-        prepared_update = [prepare_update_view(x) for x in update_data]
+        prepared_update = [prepare_update_view(_map_to_component_types(x)) for x in update_data]
         for this_dataset, next_dataset in itertools.pairwise(prepared_update):
             this_dataset.set_next_cartesian_product_dimension(next_dataset)
         update_ptr: ConstDatasetPtr = prepared_update[0].get_dataset_ptr() if prepared_update else ConstDatasetPtr()
@@ -399,7 +397,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.newton_raphson,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -438,7 +436,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.iterative_linear,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -470,7 +468,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = CalculationMethod.iec60909,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -556,7 +554,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -572,7 +570,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -588,7 +586,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -603,7 +601,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.newton_raphson,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -768,7 +766,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -782,7 +780,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -796,7 +794,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -809,7 +807,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.iterative_linear,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -949,7 +947,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -961,7 +959,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -973,7 +971,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -984,7 +982,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = CalculationMethod.iec60909,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
