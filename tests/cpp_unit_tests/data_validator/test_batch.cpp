@@ -7,7 +7,6 @@
 #include <power_grid_model/validation/batch.hpp>
 
 #include <power_grid_model/common/common.hpp>
-#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
@@ -17,7 +16,6 @@
 #include <doctest/doctest.h>
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -145,12 +143,13 @@ void check_issue(ValidationIssue const& issue, RuleCode code, std::string_view c
 } // namespace
 
 TEST_CASE("Batch validation orchestration") {
+    using enum RuleCode;
     SUBCASE("validate dataset types before running rules") {
         auto const input = make_empty_dataset(false, "input");
         auto const update = make_empty_dataset(false, "update");
         bool called = false;
         RuleDefinition rule{
-            .code = RuleCode::not_boolean,
+            .code = not_boolean,
             .fields = {"status"},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
         ValidationRegistry const registry{{.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
@@ -165,7 +164,7 @@ TEST_CASE("Batch validation orchestration") {
 
         bool called = false;
         RuleDefinition batch_rule{
-            .code = RuleCode::not_boolean,
+            .code = not_boolean,
             .fields = {"status"},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
 
@@ -194,12 +193,9 @@ TEST_CASE("Batch validation orchestration") {
                 REQUIRE(report.scopes.size() == 1);
                 CHECK(report.scopes.front().scenario == na_Idx);
                 REQUIRE(report.scopes.front().issues.size() == 3);
-                check_issue(report.scopes.front().issues[0], RuleCode::not_unique, TestComponent::name,
-                            TestInput::id_name, {1});
-                check_issue(report.scopes.front().issues[1], RuleCode::not_unique, TestComponent2::name,
-                            TestInput::id_name, {6});
-                check_issue(report.scopes.front().issues[2], RuleCode::not_unique, TestComponent3::name,
-                            TestInput::id_name, {1});
+                check_issue(report.scopes.front().issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+                check_issue(report.scopes.front().issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+                check_issue(report.scopes.front().issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
             } else {
                 CHECK(report.valid());
                 CHECK(report.scopes.empty());
@@ -275,20 +271,20 @@ TEST_CASE("Batch validation orchestration") {
                 REQUIRE(report.scopes.front().issues.size() == 5);
 
                 // component 1
-                check_issue(report.scopes.front().issues[0], RuleCode::missing_value, TestComponent::name,
-                            TestInput::value_name, {2});
-                check_issue(report.scopes.front().issues[1], RuleCode::not_greater_than_zero, TestComponent::name,
+                check_issue(report.scopes.front().issues[0], missing_value, TestComponent::name, TestInput::value_name,
+                            {2});
+                check_issue(report.scopes.front().issues[1], not_greater_than_zero, TestComponent::name,
                             TestInput::value_name, {3});
 
                 // component 2
-                check_issue(report.scopes.front().issues[2], RuleCode::missing_value, TestComponent2::name,
-                            TestInput::value_name, {4});
-                check_issue(report.scopes.front().issues[3], RuleCode::not_greater_than_zero, TestComponent2::name,
+                check_issue(report.scopes.front().issues[2], missing_value, TestComponent2::name, TestInput::value_name,
+                            {4});
+                check_issue(report.scopes.front().issues[3], not_greater_than_zero, TestComponent2::name,
                             TestInput::value_name, {5});
 
                 // component 3
-                check_issue(report.scopes.front().issues[4], RuleCode::missing_value, TestComponent3::name,
-                            TestInput::value_name, {8});
+                check_issue(report.scopes.front().issues[4], missing_value, TestComponent3::name, TestInput::value_name,
+                            {8});
             }
         }
         SUBCASE("input rules, InputMode::invalid_ids") {
@@ -303,28 +299,25 @@ TEST_CASE("Batch validation orchestration") {
                 REQUIRE(report.scopes.front().issues.size() == 8);
 
                 // IDs sweep check
-                check_issue(report.scopes.front().issues[0], RuleCode::not_unique, TestComponent::name,
-                            TestInput::id_name, {1});
-                check_issue(report.scopes.front().issues[1], RuleCode::not_unique, TestComponent2::name,
-                            TestInput::id_name, {6});
-                check_issue(report.scopes.front().issues[2], RuleCode::not_unique, TestComponent3::name,
-                            TestInput::id_name, {1});
+                check_issue(report.scopes.front().issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+                check_issue(report.scopes.front().issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+                check_issue(report.scopes.front().issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
 
                 // component 1
-                check_issue(report.scopes.front().issues[3], RuleCode::missing_value, TestComponent::name,
-                            TestInput::value_name, {2});
-                check_issue(report.scopes.front().issues[4], RuleCode::not_greater_than_zero, TestComponent::name,
+                check_issue(report.scopes.front().issues[3], missing_value, TestComponent::name, TestInput::value_name,
+                            {2});
+                check_issue(report.scopes.front().issues[4], not_greater_than_zero, TestComponent::name,
                             TestInput::value_name, {3});
 
                 // component 2
-                check_issue(report.scopes.front().issues[5], RuleCode::missing_value, TestComponent2::name,
-                            TestInput::value_name, {4});
-                check_issue(report.scopes.front().issues[6], RuleCode::not_greater_than_zero, TestComponent2::name,
+                check_issue(report.scopes.front().issues[5], missing_value, TestComponent2::name, TestInput::value_name,
+                            {4});
+                check_issue(report.scopes.front().issues[6], not_greater_than_zero, TestComponent2::name,
                             TestInput::value_name, {5});
 
                 // component 3
-                check_issue(report.scopes.front().issues[7], RuleCode::missing_value, TestComponent3::name,
-                            TestInput::value_name, {1});
+                check_issue(report.scopes.front().issues[7], missing_value, TestComponent3::name, TestInput::value_name,
+                            {1});
             }
         }
         SUBCASE("batch rules, InputMode::empty, no update") {
@@ -354,12 +347,9 @@ TEST_CASE("Batch validation orchestration") {
             REQUIRE(report.scopes.front().issues.size() == 3);
 
             // IDs sweep check
-            check_issue(report.scopes.front().issues[0], RuleCode::not_unique, TestComponent::name, TestInput::id_name,
-                        {1});
-            check_issue(report.scopes.front().issues[1], RuleCode::not_unique, TestComponent2::name, TestInput::id_name,
-                        {6});
-            check_issue(report.scopes.front().issues[2], RuleCode::not_unique, TestComponent3::name, TestInput::id_name,
-                        {1});
+            check_issue(report.scopes.front().issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+            check_issue(report.scopes.front().issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+            check_issue(report.scopes.front().issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
         }
         SUBCASE("batch rules, InputMode::valid_ids, with update") {
             RuleConfig const rule_config{.has_input_rules = false, .has_batch_rules = true};
@@ -372,16 +362,16 @@ TEST_CASE("Batch validation orchestration") {
             // scenario 1
             CHECK(report.scopes[0].scenario == 1);
             REQUIRE(report.scopes[0].issues.size() == 2);
-            check_issue(report.scopes[0].issues[0], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestUpdate::value_name, {2});
-            check_issue(report.scopes[0].issues[1], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[0].issues[0], not_greater_than_zero, TestComponent::name, TestUpdate::value_name,
+                        {2});
+            check_issue(report.scopes[0].issues[1], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
 
             // scenario 2
             CHECK(report.scopes[1].scenario == 2);
             REQUIRE(report.scopes[1].issues.size() == 1);
-            check_issue(report.scopes[1].issues[0], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[1].issues[0], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
         }
         SUBCASE("batch rules, InputMode::invalid_ids, with update") {
             RuleConfig const rule_config{.has_input_rules = false, .has_batch_rules = true};
@@ -394,25 +384,23 @@ TEST_CASE("Batch validation orchestration") {
             // IDs sweep check
             CHECK(report.scopes[0].scenario == na_Idx);
             REQUIRE(report.scopes[0].issues.size() == 3);
-            check_issue(report.scopes[0].issues[0], RuleCode::not_unique, TestComponent::name, TestInput::id_name, {1});
-            check_issue(report.scopes[0].issues[1], RuleCode::not_unique, TestComponent2::name, TestInput::id_name,
-                        {6});
-            check_issue(report.scopes[0].issues[2], RuleCode::not_unique, TestComponent3::name, TestInput::id_name,
-                        {1});
+            check_issue(report.scopes[0].issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+            check_issue(report.scopes[0].issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+            check_issue(report.scopes[0].issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
 
             // scenario 1
             CHECK(report.scopes[1].scenario == 1);
             REQUIRE(report.scopes[1].issues.size() == 2);
-            check_issue(report.scopes[1].issues[0], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestUpdate::value_name, {2});
-            check_issue(report.scopes[1].issues[1], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[1].issues[0], not_greater_than_zero, TestComponent::name, TestUpdate::value_name,
+                        {2});
+            check_issue(report.scopes[1].issues[1], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
 
             // scenario 2
             CHECK(report.scopes[2].scenario == 2);
             REQUIRE(report.scopes[2].issues.size() == 1);
-            check_issue(report.scopes[2].issues[0], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[2].issues[0], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
         }
         SUBCASE("input and batch rules, InputMode::empty, no update") {
             RuleConfig const rule_config{.has_input_rules = true, .has_batch_rules = true};
@@ -433,20 +421,20 @@ TEST_CASE("Batch validation orchestration") {
             REQUIRE(report.scopes.front().issues.size() == 5);
 
             // component 1
-            check_issue(report.scopes.front().issues[0], RuleCode::missing_value, TestComponent::name,
-                        TestInput::value_name, {2});
-            check_issue(report.scopes.front().issues[1], RuleCode::not_greater_than_zero, TestComponent::name,
+            check_issue(report.scopes.front().issues[0], missing_value, TestComponent::name, TestInput::value_name,
+                        {2});
+            check_issue(report.scopes.front().issues[1], not_greater_than_zero, TestComponent::name,
                         TestInput::value_name, {3});
 
             // component 2
-            check_issue(report.scopes.front().issues[2], RuleCode::missing_value, TestComponent2::name,
-                        TestInput::value_name, {4});
-            check_issue(report.scopes.front().issues[3], RuleCode::not_greater_than_zero, TestComponent2::name,
+            check_issue(report.scopes.front().issues[2], missing_value, TestComponent2::name, TestInput::value_name,
+                        {4});
+            check_issue(report.scopes.front().issues[3], not_greater_than_zero, TestComponent2::name,
                         TestInput::value_name, {5});
 
             // component 3
-            check_issue(report.scopes.front().issues[4], RuleCode::missing_value, TestComponent3::name,
-                        TestInput::value_name, {8});
+            check_issue(report.scopes.front().issues[4], missing_value, TestComponent3::name, TestInput::value_name,
+                        {8});
         }
         SUBCASE("input and batch rules, InputMode::invalid_ids, no update") {
             RuleConfig const rule_config{.has_input_rules = true, .has_batch_rules = true};
@@ -459,28 +447,25 @@ TEST_CASE("Batch validation orchestration") {
             REQUIRE(report.scopes.front().issues.size() == 8);
 
             // IDs sweep check
-            check_issue(report.scopes.front().issues[0], RuleCode::not_unique, TestComponent::name, TestInput::id_name,
-                        {1});
-            check_issue(report.scopes.front().issues[1], RuleCode::not_unique, TestComponent2::name, TestInput::id_name,
-                        {6});
-            check_issue(report.scopes.front().issues[2], RuleCode::not_unique, TestComponent3::name, TestInput::id_name,
-                        {1});
+            check_issue(report.scopes.front().issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+            check_issue(report.scopes.front().issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+            check_issue(report.scopes.front().issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
 
             // component 1
-            check_issue(report.scopes.front().issues[3], RuleCode::missing_value, TestComponent::name,
-                        TestInput::value_name, {2});
-            check_issue(report.scopes.front().issues[4], RuleCode::not_greater_than_zero, TestComponent::name,
+            check_issue(report.scopes.front().issues[3], missing_value, TestComponent::name, TestInput::value_name,
+                        {2});
+            check_issue(report.scopes.front().issues[4], not_greater_than_zero, TestComponent::name,
                         TestInput::value_name, {3});
 
             // component 2
-            check_issue(report.scopes.front().issues[5], RuleCode::missing_value, TestComponent2::name,
-                        TestInput::value_name, {4});
-            check_issue(report.scopes.front().issues[6], RuleCode::not_greater_than_zero, TestComponent2::name,
+            check_issue(report.scopes.front().issues[5], missing_value, TestComponent2::name, TestInput::value_name,
+                        {4});
+            check_issue(report.scopes.front().issues[6], not_greater_than_zero, TestComponent2::name,
                         TestInput::value_name, {5});
 
             // component 3
-            check_issue(report.scopes.front().issues[7], RuleCode::missing_value, TestComponent3::name,
-                        TestInput::value_name, {1});
+            check_issue(report.scopes.front().issues[7], missing_value, TestComponent3::name, TestInput::value_name,
+                        {1});
         }
         SUBCASE("input and batch rules, InputMode::valid_ids, with update") {
             RuleConfig const rule_config{.has_input_rules = true, .has_batch_rules = true};
@@ -493,28 +478,26 @@ TEST_CASE("Batch validation orchestration") {
             // final input sweep
             CHECK(report.scopes[0].scenario == na_Idx);
             REQUIRE(report.scopes[0].issues.size() == 4);
-            check_issue(report.scopes[0].issues[0], RuleCode::missing_value, TestComponent::name, TestInput::value_name,
-                        {2});
-            check_issue(report.scopes[0].issues[1], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestInput::value_name, {3});
-            check_issue(report.scopes[0].issues[2], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestInput::value_name, {5});
-            check_issue(report.scopes[0].issues[3], RuleCode::missing_value, TestComponent3::name,
-                        TestInput::value_name, {8});
+            check_issue(report.scopes[0].issues[0], missing_value, TestComponent::name, TestInput::value_name, {2});
+            check_issue(report.scopes[0].issues[1], not_greater_than_zero, TestComponent::name, TestInput::value_name,
+                        {3});
+            check_issue(report.scopes[0].issues[2], not_greater_than_zero, TestComponent2::name, TestInput::value_name,
+                        {5});
+            check_issue(report.scopes[0].issues[3], missing_value, TestComponent3::name, TestInput::value_name, {8});
 
             // scenario 1
             CHECK(report.scopes[1].scenario == 1);
             REQUIRE(report.scopes[1].issues.size() == 2);
-            check_issue(report.scopes[1].issues[0], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestUpdate::value_name, {2});
-            check_issue(report.scopes[1].issues[1], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[1].issues[0], not_greater_than_zero, TestComponent::name, TestUpdate::value_name,
+                        {2});
+            check_issue(report.scopes[1].issues[1], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
 
             // scenario 2
             CHECK(report.scopes[2].scenario == 2);
             REQUIRE(report.scopes[2].issues.size() == 1);
-            check_issue(report.scopes[2].issues[0], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[2].issues[0], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
         }
         SUBCASE("input and batch rules, InputMode::invalid_ids, with update") {
             RuleConfig const rule_config{.has_input_rules = true, .has_batch_rules = true};
@@ -527,38 +510,35 @@ TEST_CASE("Batch validation orchestration") {
             // IDs sweep + final input sweep
             CHECK(report.scopes[0].scenario == na_Idx);
             REQUIRE(report.scopes[0].issues.size() == 7);
-            check_issue(report.scopes[0].issues[0], RuleCode::not_unique, TestComponent::name, TestInput::id_name, {1});
-            check_issue(report.scopes[0].issues[1], RuleCode::not_unique, TestComponent2::name, TestInput::id_name,
-                        {6});
-            check_issue(report.scopes[0].issues[2], RuleCode::not_unique, TestComponent3::name, TestInput::id_name,
-                        {1});
-            check_issue(report.scopes[0].issues[3], RuleCode::missing_value, TestComponent::name, TestInput::value_name,
-                        {2});
-            check_issue(report.scopes[0].issues[4], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestInput::value_name, {3});
-            check_issue(report.scopes[0].issues[5], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestInput::value_name, {5});
-            check_issue(report.scopes[0].issues[6], RuleCode::missing_value, TestComponent3::name,
-                        TestInput::value_name, {1});
+            check_issue(report.scopes[0].issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
+            check_issue(report.scopes[0].issues[1], not_unique, TestComponent2::name, TestInput::id_name, {6});
+            check_issue(report.scopes[0].issues[2], not_unique, TestComponent3::name, TestInput::id_name, {1});
+            check_issue(report.scopes[0].issues[3], missing_value, TestComponent::name, TestInput::value_name, {2});
+            check_issue(report.scopes[0].issues[4], not_greater_than_zero, TestComponent::name, TestInput::value_name,
+                        {3});
+            check_issue(report.scopes[0].issues[5], not_greater_than_zero, TestComponent2::name, TestInput::value_name,
+                        {5});
+            check_issue(report.scopes[0].issues[6], missing_value, TestComponent3::name, TestInput::value_name, {1});
 
             // scenario 1
             CHECK(report.scopes[1].scenario == 1);
             REQUIRE(report.scopes[1].issues.size() == 2);
-            check_issue(report.scopes[1].issues[0], RuleCode::not_greater_than_zero, TestComponent::name,
-                        TestUpdate::value_name, {2});
-            check_issue(report.scopes[1].issues[1], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[1].issues[0], not_greater_than_zero, TestComponent::name, TestUpdate::value_name,
+                        {2});
+            check_issue(report.scopes[1].issues[1], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
 
             // scenario 2
             CHECK(report.scopes[2].scenario == 2);
             REQUIRE(report.scopes[2].issues.size() == 1);
-            check_issue(report.scopes[2].issues[0], RuleCode::not_greater_than_zero, TestComponent2::name,
-                        TestUpdate::value_name, {6});
+            check_issue(report.scopes[2].issues[0], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                        {6});
         }
     }
 }
 
 TEST_CASE("report_issues for batch validation") {
+    using enum RuleCode;
     SUBCASE("empty input and batch issues returns valid report") {
         auto const report = report_issues({}, std::vector<Issues>(3));
 
@@ -569,7 +549,7 @@ TEST_CASE("report_issues for batch validation") {
 
     SUBCASE("only input issues produces na_Idx scope") {
         Issues input_issues;
-        add_issue(input_issues, RuleCode::not_unique, TestComponent::name, TestInput::id_name, {1});
+        add_issue(input_issues, not_unique, TestComponent::name, TestInput::id_name, {1});
 
         auto const report = report_issues(std::move(input_issues), std::vector<Issues>(2));
 
@@ -578,14 +558,13 @@ TEST_CASE("report_issues for batch validation") {
         REQUIRE(report.scopes.size() == 1);
         CHECK(report.scopes[0].scenario == na_Idx);
         REQUIRE(report.scopes[0].issues.size() == 1);
-        check_issue(report.scopes[0].issues[0], RuleCode::not_unique, TestComponent::name, TestInput::id_name, {1});
+        check_issue(report.scopes[0].issues[0], not_unique, TestComponent::name, TestInput::id_name, {1});
     }
 
     SUBCASE("only failing scenarios are included in order") {
         std::vector<Issues> batch_issues(3);
-        add_issue(batch_issues[1], RuleCode::not_boolean, TestComponent::name, TestUpdate::value_name, {2});
-        add_issue(batch_issues[2], RuleCode::not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
-                  {4, 6});
+        add_issue(batch_issues[1], not_boolean, TestComponent::name, TestUpdate::value_name, {2});
+        add_issue(batch_issues[2], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name, {4, 6});
 
         auto const report = report_issues({}, std::move(batch_issues));
 
@@ -593,19 +572,18 @@ TEST_CASE("report_issues for batch validation") {
         CHECK_FALSE(report.valid());
         REQUIRE(report.scopes.size() == 2);
         CHECK(report.scopes[0].scenario == 1);
-        check_issue(report.scopes[0].issues[0], RuleCode::not_boolean, TestComponent::name, TestUpdate::value_name,
-                    {2});
+        check_issue(report.scopes[0].issues[0], not_boolean, TestComponent::name, TestUpdate::value_name, {2});
         CHECK(report.scopes[1].scenario == 2);
-        check_issue(report.scopes[1].issues[0], RuleCode::not_greater_than_zero, TestComponent2::name,
-                    TestUpdate::value_name, {4, 6});
+        check_issue(report.scopes[1].issues[0], not_greater_than_zero, TestComponent2::name, TestUpdate::value_name,
+                    {4, 6});
     }
 
     SUBCASE("places na_Idx scope before failing scenario scopes") {
         Issues input_issues;
-        add_issue(input_issues, RuleCode::missing_value, TestComponent::name, TestInput::value_name, {2});
+        add_issue(input_issues, missing_value, TestComponent::name, TestInput::value_name, {2});
 
         std::vector<Issues> batch_issues(2);
-        add_issue(batch_issues[1], RuleCode::not_boolean, TestComponent2::name, TestUpdate::value_name, {5});
+        add_issue(batch_issues[1], not_boolean, TestComponent2::name, TestUpdate::value_name, {5});
 
         auto const report = report_issues(std::move(input_issues), std::move(batch_issues));
 
@@ -613,10 +591,8 @@ TEST_CASE("report_issues for batch validation") {
         CHECK_FALSE(report.valid());
         REQUIRE(report.scopes.size() == 2);
         CHECK(report.scopes[0].scenario == na_Idx);
-        check_issue(report.scopes[0].issues[0], RuleCode::missing_value, TestComponent::name, TestInput::value_name,
-                    {2});
+        check_issue(report.scopes[0].issues[0], missing_value, TestComponent::name, TestInput::value_name, {2});
         CHECK(report.scopes[1].scenario == 1);
-        check_issue(report.scopes[1].issues[0], RuleCode::not_boolean, TestComponent2::name, TestUpdate::value_name,
-                    {5});
+        check_issue(report.scopes[1].issues[0], not_boolean, TestComponent2::name, TestUpdate::value_name, {5});
     }
 }
