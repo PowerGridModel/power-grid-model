@@ -18,15 +18,19 @@ from power_grid_model._core.data_types import (
     BatchColumn as _BatchColumn,
     BatchColumnarData as _BatchColumnarData,
     BatchComponentData as _BatchComponentData,
+    BatchComponentDataLike as _BatchComponentDataLike,
     BatchDataset as _BatchDataset,
+    BatchDatasetLike as _BatchDatasetLike,
     BatchList as _BatchList,
     BatchPythonDataset as _BatchPythonDataset,
     ColumnarData as _ColumnarData,
     Component as _Component,
     ComponentData as _ComponentData,
+    ComponentDataLike as _ComponentDataLike,
     ComponentList as _ComponentList,
     DataArray as _DataArray,
     Dataset as _Dataset,
+    DatasetLike as _DatasetLike,
     DenseBatchArray as _DenseBatchArray,
     DenseBatchColumnarData as _DenseBatchColumnarData,
     DenseBatchData as _DenseBatchData,
@@ -39,6 +43,7 @@ from power_grid_model._core.data_types import (
     SingleColumnarData as _SingleColumnarData,
     SingleComponentData as _SingleComponentData,
     SingleDataset as _SingleDataset,
+    SingleDatasetLike as _SingleDatasetLike,
     SinglePythonDataset as _SinglePythonDataset,
     SparseBatchArray,
     SparseBatchColumnarData,
@@ -86,6 +91,15 @@ BatchComponentData = _BatchComponentData
 Batch component data can be :class:`BatchArray` or :class:`BatchColumnarData`.
 """
 
+BatchComponentDataLike = _BatchComponentDataLike
+"""
+Input type for functions that take :class:`BatchComponentData`. Besides labelled batch component data, it accepts
+unlabelled numpy data: a plain numpy array, a dictionary of plain numpy columns, or a sparse dictionary whose
+"indptr" and "data" may each be plain numpy data.
+
+- Example: {"indptr": np.array([0, 2, 5]), "data": initialize_array("update", ComponentType.sym_load, 5)}
+"""
+
 BatchDataset = _BatchDataset
 """
 A batch dataset is a dictionary where the keys are the component types and the values are :class:`BatchComponentData`
@@ -96,6 +110,14 @@ A batch dataset is a dictionary where the keys are the component types and the v
     ComponentType.link: :class:`DenseBatchColumnarData`,
     ComponentType.transformer: :class:`SparseBatchColumnarData`
   }
+"""
+
+BatchDatasetLike = _BatchDatasetLike
+"""
+Input type for functions that take a :class:`BatchDataset`. The values may be any :class:`BatchComponentDataLike`, so
+plain numpy data is accepted, and any mapping from component types (or their names) to such data works.
+
+- Example: {ComponentType.sym_load: update_array}
 """
 
 BatchList = _BatchList
@@ -136,6 +158,12 @@ ComponentData = _ComponentData
 Component data can be :class:`DataArray` or :class:`ColumnarData`.
 """
 
+ComponentDataLike = _ComponentDataLike
+"""
+Input type for functions that take :class:`ComponentData`. Like :class:`BatchComponentDataLike`, it also accepts
+unlabelled numpy data.
+"""
+
 ComponentList = _ComponentList
 """
 A component list is a list containing components. In essence it stores the same information as a np.ndarray,
@@ -173,6 +201,12 @@ A general data set can be a :class:`SingleDataset` or a :class:`BatchDataset`.
         ComponentType.transformer: :class:`SparseBatchColumnarData`
       }
 
+"""
+
+DatasetLike = _DatasetLike
+"""
+Input type for functions that take a :class:`Dataset`. The values may be any :class:`ComponentDataLike`, so plain numpy
+data is accepted, and any mapping from component types (or their names) to such data works.
 """
 
 DenseBatchArray = _DenseBatchArray
@@ -304,6 +338,15 @@ A single dataset is a dictionary where the keys are the component types and the 
 - Example: {ComponentType.node: :class:`SingleArray`, ComponentType.line: :class:`SingleColumnarData`}
 """
 
+SingleDatasetLike = _SingleDatasetLike
+"""
+Input type for functions that take a :class:`SingleDataset`. The values may be labelled single component data, a plain
+numpy array or a dictionary of plain numpy columns, and any mapping from component types (or their names) to such data
+works.
+
+- Example: {ComponentType.node: node_array, ComponentType.line: line_array}
+"""
+
 SinglePythonDataset = _SinglePythonDataset
 """
 A single dataset in native python representation is a dictionary, where the keys are the component names and the
@@ -346,15 +389,19 @@ __all__ = [
     "BatchColumn",
     "BatchColumnarData",
     "BatchComponentData",
+    "BatchComponentDataLike",
     "BatchDataset",
+    "BatchDatasetLike",
     "BatchList",
     "BatchPythonDataset",
     "ColumnarData",
     "Component",
     "ComponentData",
+    "ComponentDataLike",
     "ComponentList",
     "DataArray",
     "Dataset",
+    "DatasetLike",
     "DenseBatchArray",
     "DenseBatchColumnarData",
     "DenseBatchData",
@@ -367,6 +414,7 @@ __all__ = [
     "SingleColumnarData",
     "SingleComponentData",
     "SingleDataset",
+    "SingleDatasetLike",
     "SinglePythonDataset",
     "SparseBatchArray",
     "SparseBatchColumnarData",
