@@ -441,4 +441,18 @@ TEST_CASE("Three phase tensor") {
     }
 }
 
+TEST_CASE("Three phase tensor - braced vector is a diagonal tensor") {
+    // RealTensor{{x, y, z}} builds a vector and then the diagonal tensor (used by the PV-node Jacobian)
+    RealTensor<asymmetric_t> const tensor{{1.0, 2.0, 3.0}};
+    for (Idx r = 0; r != 3; ++r) {
+        for (Idx c = 0; c != 3; ++c) {
+            CHECK(tensor(r, c) == (r == c ? static_cast<double>(r + 1) : 0.0));
+        }
+    }
+    ComplexValue<asymmetric_t> const rotated{DoubleComplex{1.0, 0.0}};
+    CHECK(rotated(0) == DoubleComplex{1.0, 0.0});
+    CHECK(rotated(1) == DoubleComplex{1.0, 0.0} * a2);
+    CHECK(rotated(2) == DoubleComplex{1.0, 0.0} * a);
+}
+
 } // namespace power_grid_model

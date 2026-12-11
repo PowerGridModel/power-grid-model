@@ -65,21 +65,26 @@ struct divides {
 };
 
 template <class T, int Rows, int Cols> class Array;
+// tag of the Array constructor from all coefficients in storage (column-major) order
+struct column_major_t {
+    explicit column_major_t() = default;
+};
+inline constexpr column_major_t column_major{};
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
 // Owning arrays have their own storage: they never partially overlap another array.
 template <class A> constexpr bool is_owning_array_v = false;
 template <class T, int Rows, int Cols> constexpr bool is_owning_array_v<Array<T, Rows, Cols>> = true;
 
+// The result is initialised in one go from the unrolled coefficients (column-major, like the storage), so the
+// compiler can keep them in registers instead of storing them one by one into a temporary and copying that.
 template <array_like A, class F> constexpr auto transform(A const& a, F f) {
     using T = std::remove_cvref_t<decltype(f(a(0, 0)))>;
-    Array<T, A::RowsAtCompileTime, A::ColsAtCompileTime> result;
-    for (int c = 0; c != A::ColsAtCompileTime; ++c) {
-        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
-            result(r, c) = f(a(r, c));
-        }
-    }
-    return result;
+    constexpr int rows = A::RowsAtCompileTime;
+    constexpr int cols = A::ColsAtCompileTime;
+    return [&]<std::size_t... i>(std::index_sequence<i...>) {
+        return Array<T, rows, cols>{column_major, std::array<T, rows * cols>{f(a(int(i % rows), int(i / rows)))...}};
+    }(std::make_index_sequence<rows * cols>{});
 }
 
 template <class A> constexpr decltype(auto) coefficient(A const& a, int r, int c) {
@@ -251,13 +256,17 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
   public:
     constexpr Array() = default;
     static constexpr Array Zero() { return {}; }
-    explicit constexpr Array(T const& value) {
+    // tagged, so that a braced list such as Tensor{{x, y, z}} can never select it (that is the diagonal constructor)
+    constexpr Array(column_major_t /* tag */, std::array<T, Rows * Cols> const& values) : values_{values} {}
+    // a complex 3-phase vector from one value: the symmetric phasor (value, value * a^2, value * a)
+    explicit constexpr Array(T const& value)
+        requires(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>)
+        : values_{value, value * a2, value * a} {}
+    explicit constexpr Array(T const& value)
+        requires(!(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>))
+    {
         if constexpr (Cols == 1) {
             this->setConstant(value);
-            if constexpr (Rows == 3 && std::same_as<T, DoubleComplex>) {
-                (*this)(1) *= a2;
-                (*this)(2) *= a;
-            }
         } else {
             for (int i = 0; i != Rows; ++i) {
                 (*this)(i, i) = value;
