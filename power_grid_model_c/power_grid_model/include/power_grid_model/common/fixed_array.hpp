@@ -70,26 +70,24 @@ struct divides {
 };
 
 template <class T, int Rows, int Cols> class Array;
-// tag of the Array constructor from all coefficients in storage (column-major) order
-struct column_major_t {
-    explicit column_major_t() = default;
+// tag of the Array constructor that applies a function to every coefficient of an array of the same shape
+struct transform_t {
+    explicit transform_t() = default;
 };
-inline constexpr column_major_t column_major{};
+inline constexpr transform_t transform_tag{};
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
 // Owning arrays have their own storage: they never partially overlap another array.
 template <class A> constexpr bool is_owning_array_v = false;
 template <class T, int Rows, int Cols> constexpr bool is_owning_array_v<Array<T, Rows, Cols>> = true;
 
-// The result is initialised in one go from the unrolled coefficients (column-major, like the storage), so the
-// compiler can keep them in registers instead of storing them one by one into a temporary and copying that.
+// The result is initialised in one go from the unrolled coefficients, so the compiler can keep them in registers
+// instead of storing them one by one into a temporary and copying that. They are computed directly in the member
+// initialiser of the result: building them in a lambda into a std::array first made MSVC stop inlining small kernels
+// such as cabs() into their callers.
 template <array_like A, class F> constexpr auto transform(A const& a, F f) {
     using T = std::remove_cvref_t<decltype(f(a(0, 0)))>;
-    constexpr int rows = A::RowsAtCompileTime;
-    constexpr int cols = A::ColsAtCompileTime;
-    return [&]<std::size_t... i>(std::index_sequence<i...>) {
-        return Array<T, rows, cols>{column_major, std::array<T, rows * cols>{f(a(int(i % rows), int(i / rows)))...}};
-    }(std::make_index_sequence<rows * cols>{});
+    return Array<T, A::RowsAtCompileTime, A::ColsAtCompileTime>{transform_tag, a, f};
 }
 
 template <class A> constexpr decltype(auto) coefficient(A const& a, int r, int c) {
@@ -272,8 +270,11 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
   public:
     constexpr Array() = default;
     static constexpr Array Zero() { return {}; }
-    // tagged, so that a braced list such as Tensor{{x, y, z}} can never select it (that is the diagonal constructor)
-    constexpr Array(column_major_t /* tag */, std::array<T, Rows * Cols> const& values) : values_{values} {}
+    // f applied to every coefficient of a, in storage (column-major) order; used by transform()
+    template <array_like A, class F>
+        requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
+    constexpr Array(transform_t /* tag */, A const& a, F const& f)
+        : Array{transform_tag, a, f, std::make_index_sequence<Rows * Cols>{}} {}
     // a complex 3-phase vector from one value: the symmetric phasor (value, value * a^2, value * a)
     explicit constexpr Array(T const& value)
         requires(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>)
@@ -343,6 +344,10 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
     }
 
   private:
+    template <array_like A, class F, std::size_t... i>
+    constexpr Array(transform_t /* tag */, A const& a, F const& f, std::index_sequence<i...> /* indices */)
+        : values_{f(a(int(i % Rows), int(i / Rows)))...} {}
+
     std::array<T, Rows * Cols> values_{};
 };
 
