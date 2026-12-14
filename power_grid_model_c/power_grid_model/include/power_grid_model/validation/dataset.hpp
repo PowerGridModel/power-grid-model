@@ -22,8 +22,6 @@ inline bool should_validate_component(ConstDataset const& dataset, std::string_v
     if (dataset.is_row_based(buffer)) {
         return true;
     }
-    // TODO(figueroa1395): This is so update component buffers with optional IDs are not skipped.
-    // To be done properly after handling of IDs is fully implemented.
     if (is_update && !buffer.attributes.empty()) {
         return true;
     }

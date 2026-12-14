@@ -47,8 +47,6 @@ using filtered_valid_id_table_t = rules::FilteredValidId<member_value_t<FilterAt
 
 template <class InputComponentType> inline auto get_ids_span(auto const component_span) {
     auto const ids = meta_data::get_attribute_span(component_span, &InputComponentType::id, "id");
-    // TODO(figueroa1395): Handle validation of the absent IDs correctly
-    // For now a buffer without IDs will result in an empty span
     if (!ids.empty()) {
         assert(ids.size() == narrow_cast<std::size_t>(component_span.size()));
     }
@@ -152,7 +150,7 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
         // if last_scenario == current_scenario, UpdateTracker was already checked by a previous rule
         bool const should_track_updates = !tracker.is_depleted() && tracker.last_scenario != current_scenario;
 
-        // TODO(figueroa1395): handle empty component span appropriately when handling IDs
+        // TODO(figueroa1395): Only row updates with nan ids remains to be handled correctly
         if (component_span.empty()) {
             if (should_track_updates) {
                 tracker.mark_empty();
@@ -288,8 +286,6 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.
-    // evaluate again since this might include a lot of refactoring and this is currently the way in the core.
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
@@ -306,7 +302,6 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     // check each ID for uniqueness within and across components
     // as well as update the global ID to component element map
     for (std::string_view const component_name : component_names) {
-        // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(

@@ -118,7 +118,6 @@ TEST_CASE("C++ batch validation reports base-input findings independently") {
     CHECK(input_report.passed());
     CHECK(batch_report.passed());
     CHECK(json::parse(input_report.get_to_zero_terminated_string())["is_batch"] == false);
-    // TODO(figueroa1395): This test now passes because the input sweep after batch validation is missing
     CHECK(json::parse(batch_report.get_to_zero_terminated_string()) == json::parse(R"json(
         {
             "type": "validation_report",
