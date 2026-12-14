@@ -5,6 +5,7 @@
 import warnings
 from contextlib import suppress
 from copy import copy, deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -28,7 +29,7 @@ from power_grid_model._core.power_grid_model import _EXCLUDED_OUTPUT_COMPONENTS
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
-from power_grid_model.utils import get_dataset_scenario
+from power_grid_model.utils import get_dataset_scenario, json_deserialize_from_file
 from power_grid_model.validation import assert_valid_input_data
 
 from .utils import compare_result
@@ -203,6 +204,41 @@ def test_deprecated_requested_output(model: PowerGridModel, calculation_type: Ca
 def test_simple_power_flow(model: PowerGridModel, sym_output):
     result = model.calculate_power_flow()
     compare_result(result, sym_output, rtol=0.0, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("generator_id", "q_min", "q_max"),
+    [
+        pytest.param(30001, -5e6, 15e6, id="return-from-q-min"),
+        pytest.param(30024, float("nan"), 10e6, id="return-from-q-max"),
+    ],
+)
+def test_newton_raphson_q_limit_reactivates_voltage_regulator(generator_id: int, q_min: float, q_max: float):
+    input_data = json_deserialize_from_file(
+        file_path=Path(__file__).parents[1] / "data" / "power_flow" / "ieee118" / "input.json"
+    )
+    regulators = input_data[CT.voltage_regulator]
+    regulator_index = np.flatnonzero(regulators[AT.regulated_object] == generator_id)[0]
+    regulators[AT.q_min][regulator_index] = q_min
+    regulators[AT.q_max][regulator_index] = q_max
+
+    result = PowerGridModel(input_data).calculate_power_flow(calculation_method="newton_raphson", error_tolerance=1e-8)
+
+    generators = result[CT.sym_gen]
+    nodes = result[CT.node]
+    regulator_results = result[CT.voltage_regulator]
+    generator_index = np.flatnonzero(generators[AT.id] == generator_id)[0]
+    generator_input_index = np.flatnonzero(input_data[CT.sym_gen][AT.id] == generator_id)[0]
+    node_id = input_data[CT.sym_gen][AT.node][generator_input_index]
+    node_index = np.flatnonzero(nodes[AT.id] == node_id)[0]
+    regulator_id = regulators[AT.id][regulator_index]
+    regulator_output_index = np.flatnonzero(regulator_results[AT.id] == regulator_id)[0]
+
+    assert regulator_results[AT.limit_violated][regulator_output_index] == 0
+    assert nodes[AT.u_pu][node_index] == pytest.approx(regulators[AT.u_ref][regulator_index], abs=1e-8)
+    generator_q = generators[AT.q][generator_index]
+    assert np.isnan(q_min) or generator_q >= q_min
+    assert generator_q <= q_max
 
 
 @pytest.mark.parametrize(
