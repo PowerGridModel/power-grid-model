@@ -30,6 +30,7 @@ using namespace power_grid_model::validation;
 using namespace test;
 using test::make_empty_dataset;
 using test::TestComponent;
+using test::TestComponent2;
 using test::TestInput;
 } // namespace
 
@@ -164,14 +165,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
     }
 }
 
-TEST_CASE("Valid id rule adapter behavior") {
-    using namespace power_grid_model;
-    using namespace power_grid_model::validation;
-    using test::make_empty_dataset;
-    using test::TestComponent;
-    using test::TestComponent2;
-    using test::TestInput;
-
+TEST_CASE(("Valid id rule adapter behavior")) {
     // ids of the first component are valid only if they refer to the second component: 41 and 42 refer to the wrong
     // component and 44 is unknown
     std::array const rows{TestInput{.id = 41, .value = 0.0}, TestInput{.id = 42, .value = 0.0},
@@ -193,7 +187,7 @@ TEST_CASE("Valid id rule adapter behavior") {
     REQUIRE(rule.fields.size() == 1);
     CHECK(rule.fields.front() == TestInput::id_name);
 
-    rule.apply(TestComponent::name, context, issues);
+    rule.apply(TestComponent::name, context, issues, na_Idx);
 
     REQUIRE(issues.size() == 1);
     CHECK(issues.front().rule == RuleCode::invalid_id);
@@ -203,13 +197,6 @@ TEST_CASE("Valid id rule adapter behavior") {
 }
 
 TEST_CASE("Filtered valid id rule adapter behavior") {
-    using namespace power_grid_model;
-    using namespace power_grid_model::validation;
-    using test::make_empty_dataset;
-    using test::TestComponent;
-    using test::TestComponent2;
-    using test::TestInput;
-
     std::array const rows{TestInput{.id = 41, .value = 1.0}, TestInput{.id = 42, .value = 1.0},
                           TestInput{.id = 43, .value = 2.0}, TestInput{.id = 44, .value = 2.0},
                           TestInput{.id = 45, .value = power_grid_model::nan}};
@@ -240,7 +227,7 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
 
     Issues issues;
     SUBCASE("row data") {
-        rule.apply(TestComponent::name, context, issues);
+        rule.apply(TestComponent::name, context, issues, na_Idx);
 
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().rule == RuleCode::invalid_id);
@@ -256,13 +243,13 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
         ValidationContext columnar_context{.input = columnar_dataset};
         columnar_context.id_to_component_element_map = context.id_to_component_element_map;
 
-        rule.apply(TestComponent::name, columnar_context, issues);
+        rule.apply(TestComponent::name, columnar_context, issues, na_Idx);
 
         CHECK(issues.empty());
     }
 }
-  
-  TEST_CASE("Unary rule adapter behavior for update data") {
+
+TEST_CASE("Unary rule adapter behavior for update data") {
     std::array<TestInput, 2> const input_rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
     std::array<ID, 2> const input_ids{input_rows[0].id, input_rows[1].id};
     std::array<double, 2> const input_values{input_rows[0].value, input_rows[1].value};

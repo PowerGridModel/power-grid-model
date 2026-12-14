@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <functional>
 #include <ranges>
 #include <set>
@@ -228,23 +229,23 @@ inline RuleDefinition make_valid_id_rule(std::string_view attribute_name,
     using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
     using InputComponentType = InputTrait::struct_type;
 
-    auto const apply_to_component = [attribute_name](ValidationContext const& context, Issues& issues,
-                                                     auto const& component_span, std::string_view component_name,
-                                                     std::span<std::string_view const> ref_components_arg) {
-        auto const rule = rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
-                                         .ref_components = ref_components_arg};
-        auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
-        auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-        if (std::ranges::empty(attribute_span)) {
-            // Attribute should not be optional and not passing this rule.
-            return;
-        }
-        assert(attribute_span.size() == ids.size());
-        rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
-    };
+    auto const apply_to_component =
+        [attribute_name, ref_components](ValidationContext const& context, Issues& issues, auto const& component_span,
+                                         std::string_view component_name, Idx /*scenario_idx*/) {
+            auto const rule = rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
+                                             .ref_components = ref_components};
+            auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
+            auto const ids = detail::get_ids_span<InputComponentType>(component_span);
+            if (std::ranges::empty(attribute_span)) {
+                // Attribute should not be optional and not passing this rule.
+                return;
+            }
+            assert(attribute_span.size() == ids.size());
+            rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
+        };
 
     return detail::unary_rule_factory<InputComponentType, rules::ValidId>(attribute_name, ValidationDatasetType::input,
-                                                                          apply_to_component, ref_components);
+                                                                          apply_to_component);
 }
 
 template <auto InputAttribute, auto FilterAttribute>
@@ -254,9 +255,9 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
     using InputComponentType = detail::member_pointer_traits<decltype(InputAttribute)>::struct_type;
     using FilterType = detail::member_pointer_traits<decltype(FilterAttribute)>::value_type;
 
-    auto const apply_to_component = [attribute_name, filter_attribute_name](
+    auto const apply_to_component = [attribute_name, filter_attribute_name, filter_to_ref_components](
                                         ValidationContext const& context, Issues& issues, auto const& component_span,
-                                        std::string_view component_name, auto const& filter_table) {
+                                        std::string_view component_name, Idx /*scenario_idx*/) {
         auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
         auto const filter_span = meta_data::get_attribute_span(component_span, FilterAttribute, filter_attribute_name);
         auto const ids = detail::get_ids_span<InputComponentType>(component_span);
@@ -268,7 +269,7 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
 
         auto const rule =
             rules::FilteredValidId<FilterType>{.id_to_component_element_map = context.id_to_component_element_map,
-                                               .filter_to_ref_components = filter_table};
+                                               .filter_to_ref_components = filter_to_ref_components};
         std::vector<ID> invalid_ids;
         for (auto const& [attribute, filter, id] : std::views::zip(attribute_span, filter_span, ids)) {
             if (std::invoke(rule, attribute, filter)) {
@@ -279,7 +280,7 @@ make_filtered_valid_id_rule(std::string_view attribute_name, std::string_view fi
     };
 
     auto rule_definition = detail::unary_rule_factory<InputComponentType, rules::FilteredValidId<FilterType>>(
-        attribute_name, ValidationDatasetType::input, apply_to_component, filter_to_ref_components);
+        attribute_name, ValidationDatasetType::input, apply_to_component);
     // TODO (nitbharambe) change factory to add fields
     rule_definition.fields.push_back(filter_attribute_name);
     return rule_definition;

@@ -48,8 +48,8 @@ TEST_CASE("Default validation registry") {
         std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
 
         for (auto const& component_rules : registry) {
-            auto const& component = input_meta.get_component(component_rules.component);
-            auto check_rules = [&component, &component_rules, &registered_rules](auto const& rules, bool is_batch) {
+            auto check_rules = [&component_rules, &registered_rules](auto const& component, auto const& rules,
+                                                                     bool is_batch) {
                 for (auto const& rule : rules) {
                     CHECK(static_cast<bool>(rule.apply));
                     REQUIRE_FALSE(rule.fields.empty());
