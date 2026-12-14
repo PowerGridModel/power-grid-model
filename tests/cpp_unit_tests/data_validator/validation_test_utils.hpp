@@ -7,6 +7,7 @@
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data.hpp>
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/validation/rules.hpp>
 
 #include <array>
@@ -19,18 +20,22 @@ struct TestInput {
     static constexpr char const* id_name = "id";
     static constexpr char const* other_name = "other";
     static constexpr char const* value_name = "value";
+    static constexpr char const* asym_value_name = "asym_value";
 
     ID id{na_IntID};
     double other{nan}; // to test whether different layouts are handled correctly
     double value{nan};
+    RealValue<asymmetric_t> asym_value{nan};
 };
 
 struct TestUpdate {
     static constexpr char const* id_name = "id";
     static constexpr char const* value_name = "value";
+    static constexpr char const* asym_value_name = "asym_value";
 
     ID id{na_IntID};
     double value{nan};
+    RealValue<asymmetric_t> asym_value{nan};
 };
 
 struct TestComponent {
@@ -56,7 +61,7 @@ struct TestComponent3 {
 
 namespace detail {
 
-inline constexpr std::array<meta_data::MetaAttribute, 2> test_input_attributes{
+inline constexpr std::array<meta_data::MetaAttribute, 3> test_input_attributes{
     meta_data::MetaAttribute{.name = TestInput::id_name,
                              .ctype = meta_data::ctype_v<ID>,
                              .offset = offsetof(TestInput, id),
@@ -67,9 +72,14 @@ inline constexpr std::array<meta_data::MetaAttribute, 2> test_input_attributes{
                              .offset = offsetof(TestInput, value),
                              .size = sizeof(double),
                              .component_size = sizeof(TestInput)},
+    meta_data::MetaAttribute{.name = TestInput::asym_value_name,
+                             .ctype = meta_data::ctype_v<RealValue<asymmetric_t>>,
+                             .offset = offsetof(TestInput, asym_value),
+                             .size = sizeof(RealValue<asymmetric_t>),
+                             .component_size = sizeof(TestInput)},
 };
 
-inline constexpr std::array<meta_data::MetaAttribute, 2> test_update_attributes{
+inline constexpr std::array<meta_data::MetaAttribute, 3> test_update_attributes{
     meta_data::MetaAttribute{.name = TestUpdate::id_name,
                              .ctype = meta_data::ctype_v<ID>,
                              .offset = offsetof(TestUpdate, id),
@@ -79,6 +89,11 @@ inline constexpr std::array<meta_data::MetaAttribute, 2> test_update_attributes{
                              .ctype = meta_data::ctype_v<double>,
                              .offset = offsetof(TestUpdate, value),
                              .size = sizeof(double),
+                             .component_size = sizeof(TestUpdate)},
+    meta_data::MetaAttribute{.name = TestUpdate::asym_value_name,
+                             .ctype = meta_data::ctype_v<RealValue<asymmetric_t>>,
+                             .offset = offsetof(TestUpdate, asym_value),
+                             .size = sizeof(RealValue<asymmetric_t>),
                              .component_size = sizeof(TestUpdate)},
 };
 

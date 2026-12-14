@@ -19,6 +19,7 @@
 #include <set>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 TEST_CASE("Default validation registry") {
     using namespace power_grid_model;
@@ -41,22 +42,24 @@ TEST_CASE("Default validation registry") {
         CHECK(registered_components == all_components);
     }
 
-    SUBCASE("references valid fields") {
+    SUBCASE("Full registry checks") {
         auto const& input_meta = meta_data.get_dataset("input");
         auto const& update_meta = meta_data.get_dataset("update");
         auto const& registry = default_registry();
-        std::set<std::tuple<std::string_view, bool, RuleCode, std::string_view>> registered_fields;
+        std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
 
         for (auto const& component_rules : registry) {
-            auto check_rules = [&component_rules, &registered_fields](auto const& component, auto const& rules,
-                                                                      bool is_batch) {
+            auto check_rules = [&component_rules, &registered_rules](auto const& component, auto const& rules,
+                                                                     bool is_batch) {
                 for (auto const& rule : rules) {
                     CHECK(static_cast<bool>(rule.apply));
                     REQUIRE_FALSE(rule.fields.empty());
                     for (auto const& field : rule.fields) {
+                        // Check if the field exists in the component
                         CHECK(component.has_attribute(field));
-                        CHECK(registered_fields.emplace(component_rules.component, is_batch, rule.code, field).second);
                     }
+                    // Check for duplicate rules based on component, fields, input/batch, code
+                    CHECK(registered_rules.emplace(component_rules.component, is_batch, rule.code, rule.fields).second);
                 }
             };
             check_rules(input_meta.get_component(component_rules.component), component_rules.input_rules, false);

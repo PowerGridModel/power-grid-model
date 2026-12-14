@@ -4,11 +4,9 @@
 
 #include "validation_test_utils.hpp"
 
-#include <power_grid_model/auxiliary/input.hpp>
-#include <power_grid_model/auxiliary/meta_data_gen.hpp>
-#include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
+#include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
@@ -18,6 +16,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <span>
 #include <string_view>
 #include <unordered_set>
 #include <utility>
@@ -29,6 +28,7 @@ using namespace power_grid_model::validation;
 using namespace test;
 using test::make_empty_dataset;
 using test::TestComponent;
+using test::TestComponent2;
 using test::TestInput;
 } // namespace
 
@@ -160,6 +160,90 @@ TEST_CASE("Unary rule adapter behavior for input data") {
             CHECK(issues.front().ids == std::vector<ID>{41, 42});
             CHECK(calls == 1);
         }
+    }
+}
+
+TEST_CASE(("Valid id rule adapter behavior")) {
+    // ids of the first component are valid only if they refer to the second component: 41 and 42 refer to the wrong
+    // component and 44 is unknown
+    std::array const rows{TestInput{.id = 41, .value = 0.0}, TestInput{.id = 42, .value = 0.0},
+                          TestInput{.id = 43, .value = 0.0}, TestInput{.id = 44, .value = 0.0}};
+    std::array const ref_ids{ID{43}};
+    auto dataset = make_empty_dataset(false, "input");
+    dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+    dataset.add_buffer(TestComponent2::name, ref_ids.size(), ref_ids.size(), nullptr, nullptr);
+    dataset.add_attribute_buffer(TestComponent2::name, TestInput::id_name, ref_ids.data());
+    ValidationContext context{.input = dataset};
+    context.id_to_component_element_map = {{41, {.component_type = TestComponent::name, .element_idx = 0}},
+                                           {42, {.component_type = TestComponent::name, .element_idx = 1}},
+                                           {43, {.component_type = TestComponent2::name, .element_idx = 0}}};
+    Issues issues;
+
+    static constexpr std::array ref_components{std::string_view{TestComponent2::name}};
+    auto const rule = make_valid_id_rule<&TestInput::id>(TestInput::id_name, ref_components);
+    CHECK(rule.code == RuleCode::invalid_id);
+    REQUIRE(rule.fields.size() == 1);
+    CHECK(rule.fields.front() == TestInput::id_name);
+
+    rule.apply(TestComponent::name, context, issues, na_Idx);
+
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().rule == RuleCode::invalid_id);
+    CHECK(issues.front().component == TestComponent::name);
+    CHECK(issues.front().field == TestInput::id_name);
+    CHECK(issues.front().ids == std::vector<ID>{41, 42, 44});
+}
+
+TEST_CASE("Filtered valid id rule adapter behavior") {
+    std::array const rows{TestInput{.id = 41, .value = 1.0}, TestInput{.id = 42, .value = 1.0},
+                          TestInput{.id = 43, .value = 2.0}, TestInput{.id = 44, .value = 2.0},
+                          TestInput{.id = 45, .value = power_grid_model::nan}};
+    std::array const ref_ids{ID{42}};
+    auto dataset = make_empty_dataset(false, "input");
+    dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+    dataset.add_buffer(TestComponent2::name, ref_ids.size(), ref_ids.size(), nullptr, nullptr);
+    dataset.add_attribute_buffer(TestComponent2::name, TestInput::id_name, ref_ids.data());
+    ValidationContext context{.input = dataset};
+    context.id_to_component_element_map = {{41, {.component_type = TestComponent::name, .element_idx = 0}},
+                                           {42, {.component_type = TestComponent2::name, .element_idx = 0}},
+                                           {43, {.component_type = TestComponent::name, .element_idx = 2}},
+                                           {44, {.component_type = TestComponent2::name, .element_idx = 1}},
+                                           {45, {.component_type = TestComponent2::name, .element_idx = 2}}};
+
+    using FilterTableEntry = std::pair<double, std::span<std::string_view const>>;
+    static constexpr std::array component_category_1{std::string_view{TestComponent::name}};
+    static constexpr std::array component_category_2{std::string_view{TestComponent2::name}};
+    static constexpr std::array value_to_ref_components{FilterTableEntry{1.0, component_category_2},
+                                                        FilterTableEntry{2.0, component_category_1}};
+    auto const rule = make_filtered_valid_id_rule<&TestInput::id, &TestInput::value>(
+        TestInput::id_name, TestInput::value_name, value_to_ref_components);
+
+    CHECK(rule.code == RuleCode::invalid_id);
+    REQUIRE(rule.fields.size() == 2);
+    CHECK(rule.fields.front() == TestInput::id_name);
+    CHECK(rule.fields.back() == TestInput::value_name);
+
+    Issues issues;
+    SUBCASE("row data") {
+        rule.apply(TestComponent::name, context, issues, na_Idx);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().rule == RuleCode::invalid_id);
+        CHECK(issues.front().field == TestInput::id_name);
+        CHECK(issues.front().ids == std::vector<ID>{41, 44});
+    }
+
+    SUBCASE("missing filter column checks nothing") {
+        std::array const ids{ID{41}, ID{42}};
+        auto columnar_dataset = make_empty_dataset(false, "input");
+        columnar_dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
+        columnar_dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
+        ValidationContext columnar_context{.input = columnar_dataset};
+        columnar_context.id_to_component_element_map = context.id_to_component_element_map;
+
+        rule.apply(TestComponent::name, columnar_context, issues, na_Idx);
+
+        CHECK(issues.empty());
     }
 }
 
@@ -484,6 +568,63 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         CHECK(issues_s1.front().rule == RuleCode::infinity);
         CHECK(issues_s1.front().ids == std::vector<ID>{41, 42});
     }
+
+    SUBCASE("Unary update rule adapter with asymmetric attributes") {
+        struct Case {
+            RealValue<asymmetric_t> update_value;
+            bool fully_updated;
+            int expected_calls;
+        };
+        // phases `b` and `c` of a partial update are nan and keep their (possibly invalid) input value,
+        // so such an element must not be tracked as updated
+        std::array const cases{
+            Case{.update_value = {1.0, 2.0, 3.0}, .fully_updated = true, .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, power_grid_model::nan, power_grid_model::nan},
+                 .fully_updated = false,
+                 .expected_calls = 0},
+            Case{.update_value = {1.0, power_grid_model::nan, power_grid_model::nan},
+                 .fully_updated = false,
+                 .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, 1.0, power_grid_model::nan},
+                 .fully_updated = false,
+                 .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, power_grid_model::nan, 1.0},
+                 .fully_updated = false,
+                 .expected_calls = 1},
+            Case{.update_value = {1.0, 1.0, power_grid_model::nan}, .fully_updated = false, .expected_calls = 1},
+            Case{.update_value = {1.0, power_grid_model::nan, 1.0}, .fully_updated = false, .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, 1.0, 1.0}, .fully_updated = false, .expected_calls = 1},
+            Case{.update_value = {1.0, 2.0, power_grid_model::nan}, .fully_updated = false, .expected_calls = 1},
+        };
+
+        for (auto const& [update_value, fully_updated, expected_calls] : cases) {
+            CAPTURE(update_value.transpose());
+            std::array<TestInput, 1> const input_rows{
+                {{.id = 1, .asym_value = RealValue<asymmetric_t>{-1.0, -1.0, -1.0}}}};
+            std::array<TestUpdate, 1> const update_rows{{{.id = 1, .asym_value = update_value}}};
+
+            auto input = make_empty_dataset(false, "input");
+            input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            auto update = make_empty_dataset(true, "update");
+            update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+
+            ValidationContext context{.input = input, .update = update};
+            Issues id_issues;
+            check_input_ids(context, id_issues);
+            REQUIRE(id_issues.empty());
+
+            int calls{};
+            auto const rule = make_update_unary_rule<&TestUpdate::asym_value>(TestUpdate::asym_value_name,
+                                                                              CountingRule{calls, false});
+            Issues issues;
+            rule.apply(TestComponent::name, context, issues, 0);
+
+            auto const& tracker =
+                context.always_updated_indices.at(TestComponent::name).at(TestUpdate::asym_value_name);
+            CHECK(calls == expected_calls);
+            CHECK(tracker.indices == (fully_updated ? std::unordered_set<Idx>{0} : std::unordered_set<Idx>{}));
+        }
+    }
 }
 
 TEST_CASE("Unary rule factory behavior") {
@@ -636,56 +777,5 @@ TEST_CASE("Test check_input_ids") {
         CHECK(issues[1].ids == std::vector<ID>{2, 3});
         CHECK(issues[2].component == TestComponent3::name);
         CHECK(issues[2].ids == std::vector<ID>{3});
-    }
-}
-
-TEST_CASE("Unary update rule adapter with asymmetric attributes") {
-    using meta_data::meta_data_gen::meta_data;
-    using power_grid_model::nan;
-
-    struct Case {
-        RealValue<asymmetric_t> update_value;
-        bool fully_updated;
-        int expected_calls;
-    };
-    // phases `b` and `c` of a partial update are nan and keep their (possibly invalid) input value,
-    // so such an element must not be tracked as updated
-    std::array const cases{
-        Case{.update_value = {1.0, 2.0, 3.0}, .fully_updated = true, .expected_calls = 1},
-        Case{.update_value = {nan, nan, nan}, .fully_updated = false, .expected_calls = 0},
-        Case{.update_value = {1.0, nan, nan}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {nan, 1.0, nan}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {nan, nan, 1.0}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {1.0, 1.0, nan}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {1.0, nan, 1.0}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {nan, 1.0, 1.0}, .fully_updated = false, .expected_calls = 1},
-        Case{.update_value = {1.0, 2.0, nan}, .fully_updated = false, .expected_calls = 1},
-    };
-
-    for (auto const& [update_value, fully_updated, expected_calls] : cases) {
-        CAPTURE(update_value.transpose());
-        std::array<AsymLoadGenInput, 1> const input_rows{
-            {{.id = 1, .p_specified = RealValue<asymmetric_t>{-1.0, -1.0, -1.0}}}};
-        std::array<AsymLoadGenUpdate, 1> const update_rows{{{.id = 1, .p_specified = update_value}}};
-
-        ConstDataset input{false, 1, "input", meta_data};
-        input.add_buffer("asym_load", input_rows.size(), input_rows.size(), nullptr, input_rows.data());
-        ConstDataset update{true, 1, "update", meta_data};
-        update.add_buffer("asym_load", update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-
-        ValidationContext context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(context, id_issues);
-        REQUIRE(id_issues.empty());
-
-        int calls{};
-        auto const rule =
-            make_update_unary_rule<&AsymLoadGenUpdate::p_specified>("p_specified", CountingRule{calls, false});
-        Issues issues;
-        rule.apply("asym_load", context, issues, 0);
-
-        auto const& tracker = context.always_updated_indices.at("asym_load").at("p_specified");
-        CHECK(calls == expected_calls);
-        CHECK(tracker.indices == (fully_updated ? std::unordered_set<Idx>{0} : std::unordered_set<Idx>{}));
     }
 }
