@@ -39,11 +39,7 @@ template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::s
                         make_unary_rule<&PowerSensorInput<sym>::q_sigma>("q_sigma", rules::is_greater_than_zero)},
         .batch_rules = {
             make_update_unary_rule<&PowerSensorUpdate<sym>::power_sigma>("power_sigma", rules::is_greater_than_zero),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::p_measured>("p_measured", rules::is_required,
-                                                                        only_state_estimation),
             make_update_unary_rule<&PowerSensorUpdate<sym>::p_measured>("p_measured", rules::is_finite),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::q_measured>("q_measured", rules::is_required,
-                                                                        only_state_estimation),
             make_update_unary_rule<&PowerSensorUpdate<sym>::q_measured>("q_measured", rules::is_finite),
             make_update_unary_rule<&PowerSensorUpdate<sym>::p_sigma>("p_sigma", rules::is_greater_than_zero),
             make_update_unary_rule<&PowerSensorUpdate<sym>::q_sigma>("q_sigma", rules::is_greater_than_zero)}};

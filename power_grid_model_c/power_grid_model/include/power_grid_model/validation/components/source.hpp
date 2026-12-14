@@ -36,9 +36,7 @@ inline ComponentRules const& source_rule_table() {
                         make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_finite),
                         make_unary_rule<&SourceInput::z01_ratio>("z01_ratio", rules::is_greater_than_zero)},
         .batch_rules = {
-            make_update_unary_rule<&SourceUpdate::status>("status", rules::is_required),
             make_update_unary_rule<&SourceUpdate::status>("status", rules::is_boolean),
-            make_update_unary_rule<&SourceUpdate::u_ref>("u_ref", rules::is_required, only_power_flow),
             make_update_unary_rule<&SourceUpdate::u_ref>("u_ref", rules::is_finite),
             make_update_unary_rule<&SourceUpdate::u_ref>("u_ref", rules::is_greater_than_zero),
             make_update_unary_rule<&SourceUpdate::u_ref_angle>("u_ref_angle", rules::is_finite),
