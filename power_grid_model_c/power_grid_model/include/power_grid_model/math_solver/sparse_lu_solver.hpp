@@ -10,6 +10,7 @@
 #include "../common/exception.hpp"
 #include "../common/three_phase_tensor.hpp"
 #include "../common/typing.hpp"
+#include "dense_lu_factor.hpp"
 
 #include <Eigen/Core>
 
@@ -28,44 +29,13 @@
 
 namespace power_grid_model::math_solver {
 
-constexpr double epsilon = std::numeric_limits<double>::epsilon();
-constexpr double epsilon_perturbation = 1e-13;      // perturbation threshold
-constexpr double cap_back_error_denominator = 1e-4; // denominator for cap back error
-constexpr double epsilon_sqrt = 1.49011745e-8;      // sqrt(epsilon), sqrt does not have constexpr
-
-// perturb pivot if needed
-// pass the value and abs_value by reference
-// it will get modified if perturbation happens
-// also has_pivot_perturbation will be updated if perturbation happens
-template <scalar_value Scalar>
-inline void perturb_pivot_if_needed(double perturb_threshold, Scalar& value, double& abs_value,
-                                    bool& has_pivot_perturbation) {
-    if (abs_value < perturb_threshold) {
-        Scalar const scale = (abs_value == 0.0) ? Scalar{1.0} : (value / abs_value);
-        value = scale * perturb_threshold;
-        has_pivot_perturbation = true;
-        abs_value = perturb_threshold;
-    }
-}
-
-// Triangular solve variants:
-// | Side  | Factor | Traversal | Updated RHS view | Operation  | Divide by diagonal?      |
-// |-------|--------|-----------|------------------|------------|--------------------------|
-// | Left  | L      | Forward   | Row              | L^-1 * rhs | No; L has unit diagonal  |
-// | Left  | U      | Backward  | Row              | U^-1 * rhs | Yes                      |
-// | Right | L      | Backward  | Column           | rhs * L^-1 | No; L has unit diagonal  |
-// | Right | U      | Forward   | Column           | rhs * U^-1 | Yes                      |
-// Left-lower and left-upper solves are commonly called forward and backward substitution, respectively.
-enum class TriangularSolveSide : int8_t { left, right };
-enum class TriangularFactor : int8_t { lower, upper };
-
-// Dense LU factorization class
+// Dense LU factorization class on Eigen matrices, replaced by DenseLUFactor (dense_lu_factor.hpp)
 // The implementation of the Dense LU factorization was derived from the Eigen library
 // https://gitlab.com/libeigen/eigen/-/blob/3.4/Eigen/src/LU/FullPivLU.h
 // Copyright (C) 2006-2009 Benoit Jacob <jacob.benoit.1@gmail.com>
 // The original license remains: MPL-2.0
 // We modified the implementation to add the pivot perturbation
-template <rk2_tensor Matrix> class DenseLUFactor {
+template <rk2_tensor Matrix> class EigenDenseLUFactor {
   public:
     using Scalar = Matrix::Scalar;
     static constexpr Idx n_rows = Matrix::RowsAtCompileTime;
@@ -272,8 +242,8 @@ struct sparse_lu_entry_trait<Tensor, RHSVector, XVector> {
     static constexpr Idx block_size = Tensor::RowsAtCompileTime;
     using Scalar = Tensor::Scalar;
     using Matrix = Eigen::Matrix<Scalar, block_size, block_size, Tensor::Options>;
-    using LUFactor = DenseLUFactor<Matrix>; // LU decomposition with full pivoting in place
-    using BlockPerm = LUFactor::BlockPerm;  // Extract permutation matrices p and q from LUFactor
+    using LUFactor = EigenDenseLUFactor<Matrix>; // LU decomposition with full pivoting in place
+    using BlockPerm = LUFactor::BlockPerm;       // Extract permutation matrices p and q from LUFactor
     using BlockPermArray = std::vector<BlockPerm>;
 };
 

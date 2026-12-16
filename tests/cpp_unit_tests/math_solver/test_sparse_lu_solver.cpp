@@ -320,7 +320,7 @@ BlockSparseMatrix four_node_meshed_with_preallocated_fill_in_lu_test_matrix() {
 } // namespace
 
 TEST_CASE("Dense LU factor") {
-    using LUFactor = DenseLUFactor<Matrix3>;
+    using LUFactor = EigenDenseLUFactor<Matrix3>;
 
     Matrix3 const lu_matrix{
         {11.0, 12.0, 13.0},
@@ -484,7 +484,7 @@ TEST_CASE("Test Sparse LU solver") {
                 auto matrix_data = one_block_requiring_row_and_column_pivoting_lu_test_matrix();
 
                 using DenseMatrix = Eigen::Matrix<double, 2, 2, Eigen::ColMajor>;
-                using LUFactor = DenseLUFactor<DenseMatrix>;
+                using LUFactor = EigenDenseLUFactor<DenseMatrix>;
                 DenseMatrix dense_lu = matrix_data.data[0].matrix();
                 LUFactor::BlockPerm dense_block_perm{};
                 bool has_pivot_perturbation = false;
