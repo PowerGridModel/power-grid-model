@@ -16,6 +16,7 @@
 #include <cassert>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <utility>
@@ -53,26 +54,44 @@ inline void perturb_pivot_if_needed(double perturb_threshold, Scalar& value, dou
 enum class TriangularSolveSide : int8_t { left, right };
 enum class TriangularFactor : int8_t { lower, upper };
 
+namespace detail {
+// a column of a fixed-size array, indexed at compile time, so that it stays in registers
+template <class A> using Column = std::array<typename A::Scalar, static_cast<std::size_t>(A::RowsAtCompileTime)>;
+template <class A> constexpr Column<A> load_column(A const& a, Idx c) {
+    Column<A> column; // NOLINT(cppcoreguidelines-pro-type-member-init)
+    unrolled_for<A::RowsAtCompileTime>([&a, &column, c]<Idx r> { std::get<r>(column) = a(r, c); });
+    return column;
+}
+template <class A> constexpr void store_column(A& a, Idx c, Column<A> const& column) {
+    unrolled_for<A::RowsAtCompileTime>([&a, &column, c]<Idx r> { a(r, c) = std::get<r>(column); });
+}
+} // namespace detail
+
 // Permutation matrix of a fixed size: P(i, indices[i]) = 1, so that (P * A)(i, :) = A(indices[i], :).
 // The inverse indices are stored as well, so that A * P is a gather too: (A * P)(:, j) = A(:, inverse[j]).
 template <int size> class Permutation {
   public:
-    using Index = int8_t;
+    using Index = uint8_t;
     static_assert(size > 0 && std::in_range<Index>(size));
     using Indices = std::array<Index, size>;
 
-    constexpr Permutation() : Permutation{identity_indices()} {}
+    constexpr Permutation() : indices_{identity_indices()}, inverse_{identity_indices()} {}
 
     // The permutation that applies the row swaps (i, swaps[i]) to the rows of a matrix, in order of i.
     static constexpr Permutation from_row_swaps(Indices const& swaps) {
-        Indices indices = identity_indices();
-        for (Idx const i : IdxRange{size}) {
-            std::swap(indices[i], indices[swaps[i]]);
-        }
-        return Permutation{indices};
+        Permutation p;
+        p.assign_row_swaps(swaps);
+        return p;
     }
     // The permutation that applies the column swaps (j, swaps[j]) to the columns of a matrix, in order of j.
-    static constexpr Permutation from_column_swaps(Indices const& swaps) { return from_row_swaps(swaps).transpose(); }
+    static constexpr Permutation from_column_swaps(Indices const& swaps) {
+        Permutation p;
+        p.assign_column_swaps(swaps);
+        return p;
+    }
+    // in place, without temporaries: indices and inverse are built together
+    constexpr void assign_row_swaps(Indices const& swaps) { assign_swaps(indices_, inverse_, swaps); }
+    constexpr void assign_column_swaps(Indices const& swaps) { assign_swaps(inverse_, indices_, swaps); }
 
     constexpr Permutation transpose() const { return Permutation{inverse_, indices_}; }
     constexpr Indices const& indices() const { return indices_; }
@@ -84,6 +103,36 @@ template <int size> class Permutation {
         return three_phase_tensor::Array<typename A::Scalar, size, A::ColsAtCompileTime>{
             three_phase_tensor::generate_tag, [&p, &a](Idx r, Idx c) { return a(p.indices_[r], c); }};
     }
+    // A = P * A, in place: per column, gathered in registers
+    template <three_phase_tensor::custom_array A>
+        requires(A::RowsAtCompileTime == size)
+    constexpr void permute_rows_in_place(A& a) const {
+        for (Idx const c : IdxRange{A::ColsAtCompileTime}) {
+            detail::Column<A> column; // NOLINT(cppcoreguidelines-pro-type-member-init)
+            unrolled_for<size>([this, &a, &column, c]<Idx r> { std::get<r>(column) = a(indices_[r], c); });
+            detail::store_column(a, c, column);
+        }
+    }
+    // A = A * P, in place: per cycle of the permutation, one column is held in registers
+    template <three_phase_tensor::custom_array A>
+        requires(A::ColsAtCompileTime == size)
+    constexpr void permute_columns_in_place(A& a) const {
+        std::array<bool, size> done{};
+        for (Idx const start : IdxRange{size}) {
+            if (done[start] || inverse_[start] == start) {
+                continue;
+            }
+            auto const first = detail::load_column(a, start);
+            Idx col = start;
+            for (Idx source = inverse_[col]; source != start; source = inverse_[col]) {
+                done[col] = true;
+                detail::store_column(a, col, detail::load_column(a, source));
+                col = source;
+            }
+            done[col] = true;
+            detail::store_column(a, col, first);
+        }
+    }
     // A * P
     template <three_phase_tensor::custom_array A>
         requires(A::ColsAtCompileTime == size)
@@ -93,12 +142,21 @@ template <int size> class Permutation {
     }
 
   private:
-    constexpr explicit Permutation(Indices const& indices) : indices_{indices} {
+    constexpr Permutation(Indices const& indices, Indices const& inverse) : indices_{indices}, inverse_{inverse} {}
+
+    static constexpr void assign_swaps(Indices& indices, Indices& inverse, Indices const& swaps) {
+        indices = identity_indices();
+        inverse = indices;
         for (Idx const i : IdxRange{size}) {
-            inverse_[indices_[i]] = static_cast<Index>(i);
+            Idx const j = swaps[i];
+            Index const at_i = indices[i];
+            Index const at_j = indices[j];
+            indices[i] = at_j;
+            indices[j] = at_i;
+            inverse[at_j] = static_cast<Index>(i);
+            inverse[at_i] = static_cast<Index>(j);
         }
     }
-    constexpr Permutation(Indices const& indices, Indices const& inverse) : indices_{indices}, inverse_{inverse} {}
 
     static constexpr Indices identity_indices() {
         Indices indices{};
@@ -122,6 +180,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     static_assert(three_phase_tensor::custom_array<Matrix>);
     static constexpr int size = Matrix::RowsAtCompileTime;
     using PermutationType = Permutation<size>;
+    using Index = PermutationType::Index;
     struct BlockPerm {
         PermutationType p;
         PermutationType q;
@@ -143,8 +202,8 @@ template <rk2_tensor Matrix> class DenseLUFactor {
             if (biggest_score == 0.0 && !use_pivot_perturbation) {
                 // pivot perturbation not possible, cannot proceed: identity for the remaining rows and columns
                 for (Idx const remaining : IdxRange{pivot, size}) {
-                    row_swaps[remaining] = static_cast<int8_t>(remaining);
-                    col_swaps[remaining] = static_cast<int8_t>(remaining);
+                    row_swaps[remaining] = static_cast<Index>(remaining);
+                    col_swaps[remaining] = static_cast<Index>(remaining);
                 }
                 break;
             }
@@ -156,8 +215,8 @@ template <rk2_tensor Matrix> class DenseLUFactor {
             max_pivot = std::max(max_pivot, abs_pivot);
 
             // swap rows and columns
-            row_swaps[pivot] = static_cast<int8_t>(row_biggest);
-            col_swaps[pivot] = static_cast<int8_t>(col_biggest);
+            row_swaps[pivot] = static_cast<Index>(row_biggest);
+            col_swaps[pivot] = static_cast<Index>(col_biggest);
             if (pivot != row_biggest) {
                 for (Idx const c : IdxRange{size}) {
                     std::swap(matrix(pivot, c), matrix(row_biggest, c));
@@ -174,16 +233,22 @@ template <rk2_tensor Matrix> class DenseLUFactor {
             for (Idx const r : IdxRange{pivot + 1, size}) {
                 matrix(r, pivot) = three_phase_tensor::divide(matrix(r, pivot), pivot_value);
             }
+            // rank-1 update on whole columns: the rows up to the pivot have a zero multiplier.
+            // Fixed-size, so that it vectorises without loop versioning, and the multipliers stay in registers.
+            Column<size> multiplier; // NOLINT(cppcoreguidelines-pro-type-member-init)
+            unrolled_for<size>([&matrix, &multiplier, pivot]<Idx r> {
+                std::get<r>(multiplier) = r > pivot ? matrix(r, pivot) : Scalar{};
+            });
             for (Idx const c : IdxRange{pivot + 1, size}) {
                 Scalar const u = matrix(pivot, c);
-                for (Idx const r : IdxRange{pivot + 1, size}) {
-                    matrix(r, c) -= three_phase_tensor::multiply(matrix(r, pivot), u);
-                }
+                unrolled_for<size>([&matrix, &multiplier, c, u]<Idx r> {
+                    matrix(r, c) -= three_phase_tensor::multiply(std::get<r>(multiplier), u);
+                });
             }
         }
 
-        block_perm.p = PermutationType::from_row_swaps(row_swaps);
-        block_perm.q = PermutationType::from_column_swaps(col_swaps);
+        block_perm.p.assign_row_swaps(row_swaps);
+        block_perm.q.assign_column_swaps(col_swaps);
 
         // throw SparseMatrixError if the matrix is ill-conditioned
         // only check condition number if pivot perturbation is not used
@@ -199,6 +264,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     // The lower factor has an implicit unit diagonal; the upper factor has an explicit diagonal.
     // Forward substitution is left-lower solve. Backward substitution is left-upper solve.
     // RHS is an array or a view.
+    // The columns being solved are local and indexed at compile time, so they stay in registers.
     template <TriangularSolveSide side, TriangularFactor factor, class RHS>
         requires three_phase_tensor::custom_array<std::remove_cvref_t<RHS>>
     // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): written through, also for view temporaries
@@ -209,43 +275,46 @@ template <rk2_tensor Matrix> class DenseLUFactor {
             static_assert(R::RowsAtCompileTime == size);
             // per column of rhs: the column-oriented substitution subtracts in the same order as the row-oriented one
             for (Idx const c : IdxRange{R::ColsAtCompileTime}) {
+                auto x = detail::load_column(rhs, c);
                 if constexpr (factor == TriangularFactor::lower) {
-                    for (Idx const k : IdxRange{size}) {
-                        Scalar const x = rhs(k, c);
-                        for (Idx const r : IdxRange{k + 1, size}) {
-                            rhs(r, c) -= three_phase_tensor::multiply(lu_matrix(r, k), x);
-                        }
-                    }
+                    unrolled_for<size>([&lu_matrix, &x]<Idx k> {
+                        unrolled_for<k + 1, size>([&lu_matrix, &x]<Idx r> {
+                            std::get<r>(x) -= three_phase_tensor::multiply(lu_matrix(r, k), std::get<k>(x));
+                        });
+                    });
                 } else {
-                    for (Idx const step : IdxRange{size}) {
-                        Idx const k = size - 1 - step;
-                        Scalar const x = three_phase_tensor::divide(rhs(k, c), lu_matrix(k, k));
-                        rhs(k, c) = x;
-                        for (Idx const r : IdxRange{k}) {
-                            rhs(r, c) -= three_phase_tensor::multiply(lu_matrix(r, k), x);
-                        }
-                    }
+                    unrolled_for<size>([&lu_matrix, &x]<Idx step> {
+                        constexpr Idx k = size - 1 - step;
+                        std::get<k>(x) = three_phase_tensor::divide(std::get<k>(x), lu_matrix(k, k));
+                        unrolled_for<k>([&lu_matrix, &x]<Idx r> {
+                            std::get<r>(x) -= three_phase_tensor::multiply(lu_matrix(r, k), std::get<k>(x));
+                        });
+                    });
                 }
+                detail::store_column(rhs, c, x);
             }
         } else {
             static_assert(R::ColsAtCompileTime == size);
+            constexpr Idx rows = R::RowsAtCompileTime;
             static constexpr bool forward = factor == TriangularFactor::upper;
             for (Idx const step : IdxRange{size}) {
                 Idx const c = forward ? step : size - 1 - step;
+                auto x = detail::load_column(rhs, c);
                 for (Idx const previous_step : IdxRange{step}) {
                     Idx const k = forward ? previous_step : size - 1 - previous_step;
                     Scalar const factor_value = lu_matrix(k, c);
-                    for (Idx const r : IdxRange{R::RowsAtCompileTime}) {
-                        rhs(r, c) -= three_phase_tensor::multiply(rhs(r, k), factor_value);
-                    }
+                    unrolled_for<rows>([&rhs, &x, k, factor_value]<Idx r> {
+                        std::get<r>(x) -= three_phase_tensor::multiply(rhs(r, k), factor_value);
+                    });
                 }
                 if constexpr (factor == TriangularFactor::upper) {
                     // multiply by the reciprocal: no division (and its range check) per coefficient
                     Scalar const inverse_diagonal = three_phase_tensor::divide(Scalar{1.0}, lu_matrix(c, c));
-                    for (Idx const r : IdxRange{R::RowsAtCompileTime}) {
-                        rhs(r, c) = three_phase_tensor::multiply(rhs(r, c), inverse_diagonal);
-                    }
+                    unrolled_for<rows>([&x, inverse_diagonal]<Idx r> {
+                        std::get<r>(x) = three_phase_tensor::multiply(std::get<r>(x), inverse_diagonal);
+                    });
                 }
+                detail::store_column(rhs, c, x);
             }
         }
     }
@@ -267,22 +336,37 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     }
 
   private:
+    template <Idx rows> using Column = std::array<Scalar, static_cast<std::size_t>(rows)>;
+
     struct Biggest {
         Idx row;
         Idx col;
         double score;
     };
     // biggest |a|^2 in the bottom right corner from (pivot, pivot), column-major: the first one wins ties, as in Eigen
+    // A running maximum per row (fixed size, independent rows), then a reduction over the rows: the first column
+    // that has the maximum wins, then the first row.
     static Biggest find_biggest(Matrix const& matrix, Idx pivot) {
-        Biggest biggest{.row = pivot, .col = pivot, .score = abs2(matrix(pivot, pivot))};
-        for (Idx const c : IdxRange{pivot, size}) {
-            for (Idx const r : IdxRange{pivot, size}) {
+        constexpr double skip = std::numeric_limits<double>::infinity(); // rows above the pivot: never bigger
+        std::array<double, size> row_score; // NOLINT(cppcoreguidelines-pro-type-member-init)
+        std::array<Idx, size> row_col;      // NOLINT(cppcoreguidelines-pro-type-member-init)
+        unrolled_for<size>([&matrix, &row_score, &row_col, pivot]<Idx r> {
+            std::get<r>(row_score) = r >= pivot ? abs2(matrix(r, pivot)) : skip;
+            std::get<r>(row_col) = pivot;
+        });
+        for (Idx const c : IdxRange{pivot + 1, size}) {
+            unrolled_for<size>([&matrix, &row_score, &row_col, c]<Idx r> {
                 double const score = abs2(matrix(r, c));
-                bool const is_bigger = score > biggest.score;
-                biggest.row = is_bigger ? r : biggest.row;
-                biggest.col = is_bigger ? c : biggest.col;
-                biggest.score = is_bigger ? score : biggest.score;
-            }
+                bool const is_bigger = score > std::get<r>(row_score);
+                std::get<r>(row_score) = is_bigger ? score : std::get<r>(row_score);
+                std::get<r>(row_col) = is_bigger ? c : std::get<r>(row_col);
+            });
+        }
+        Biggest biggest{.row = pivot, .col = row_col[pivot], .score = row_score[pivot]};
+        for (Idx const r : IdxRange{pivot + 1, size}) {
+            bool const is_bigger =
+                row_score[r] > biggest.score || (row_score[r] == biggest.score && row_col[r] < biggest.col);
+            biggest = is_bigger ? Biggest{.row = r, .col = row_col[r], .score = row_score[r]} : biggest;
         }
         return biggest;
     }

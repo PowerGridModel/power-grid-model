@@ -209,14 +209,14 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 // since the matrix is symmetric
                 for (Idx l_idx = row_indptr_[pivot_row_col]; l_idx < pivot_idx; ++l_idx) {
                     // permute rows of L_k,pivot
-                    lu_matrix[l_idx] = block_perm.p * lu_matrix[l_idx];
+                    block_perm.p.permute_rows_in_place(lu_matrix[l_idx]);
                     // get row and idx of u
                     Idx const u_row = col_indices_[l_idx];
                     Idx const u_idx = col_position_idx[u_row];
                     // we should exactly find the current column
                     assert(col_indices_[u_idx] == pivot_row_col);
                     // permute columns of U_pivot,k
-                    lu_matrix[u_idx] = lu_matrix[u_idx] * block_perm.q;
+                    block_perm.q.permute_columns_in_place(lu_matrix[u_idx]);
                     // increment column position
                     ++col_position_idx[u_row];
                 }
@@ -229,7 +229,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 for (Idx u_idx = pivot_idx + 1; u_idx < row_indptr_[pivot_row_col + 1]; ++u_idx) {
                     Tensor& u = lu_matrix[u_idx];
                     // permutation
-                    u = block_perm.p * u;
+                    block_perm.p.permute_rows_in_place(u);
                     // forward substitution (left,lower solve), per row in u
                     LUFactor::template triangular_solve_inplace<TriangularSolveSide::left, TriangularFactor::lower>(
                         pivot, u);
@@ -255,7 +255,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                     // L_k,pivot * U_pivot = A_k_pivot * Q_pivot    k > pivot
                     Tensor& l = lu_matrix[l_idx];
                     // permutation
-                    l = l * block_perm.q;
+                    block_perm.q.permute_columns_in_place(l);
                     // forward substitution, per column in l
                     // l0 = [l00, l10]^T
                     // l1 = [l01, l11]^T

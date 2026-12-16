@@ -145,6 +145,25 @@ TEST_CASE("Permutation") {
     CHECK((permuted_cols * q.transpose() == matrix).all());
     Array<double, 3, 1> const vector{1.0, 2.0, 3.0};
     CHECK((p * vector)(0) == 3.0);
+
+    SUBCASE("In place, also with several cycles") {
+        // swaps give the cycles (0 3 1) and (2 5), with 4 fixed
+        Permutation<6>::Indices const swaps{3, 3, 5, 3, 4, 5};
+        auto const p6 = Permutation<6>::from_row_swaps(swaps);
+        auto const q6 = Permutation<6>::from_column_swaps(swaps);
+        Array<DoubleComplex, 6, 6> const block{
+            generate_tag, [](Idx r, Idx c) { return DoubleComplex{static_cast<double>(r), static_cast<double>(c)}; }};
+
+        auto rows_in_place = block;
+        p6.permute_rows_in_place(rows_in_place);
+        CHECK((rows_in_place == p6 * block).all());
+
+        auto cols_in_place = block;
+        q6.permute_columns_in_place(cols_in_place);
+        CHECK((cols_in_place == block * q6).all());
+        p6.permute_columns_in_place(cols_in_place);
+        CHECK((cols_in_place == block * q6 * p6).all());
+    }
 }
 
 TEST_CASE("Dense LU factor") {

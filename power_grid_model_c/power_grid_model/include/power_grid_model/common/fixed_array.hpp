@@ -549,6 +549,7 @@ constexpr void update_product(Result& result, LHS const& lhs, RHS const& rhs) {
     constexpr bool is_complex = std::same_as<T, DoubleComplex>;
     constexpr Idx width = is_complex ? 2 : 1;
 
+    // the rows are unrolled at compile time, so that the sums stay in registers also without loop unrolling (-O2)
     for (Idx const c : IdxRange{Result::ColsAtCompileTime}) {
         // set by the first product (k = 0), not zero-initialised
         std::array<double, static_cast<std::size_t>(width * rows)>
@@ -558,39 +559,39 @@ constexpr void update_product(Result& result, LHS const& lhs, RHS const& rhs) {
             if constexpr (is_complex) {
                 double const b_real = rhs(k, c).real();
                 double const b_imag = rhs(k, c).imag();
-                for (Idx const r : IdxRange{rows}) {
+                unrolled_for<rows>([&lhs, &sum, k, b_real, b_imag]<Idx r> {
                     double const a_real = lhs(r, k).real();
                     double const a_imag = lhs(r, k).imag();
                     double const real = (a_real * b_real) - (a_imag * b_imag);
                     double const imag = (a_real * b_imag) + (a_imag * b_real);
-                    sum[2 * r] = first ? real : sum[2 * r] + real;
-                    sum[(2 * r) + 1] = first ? imag : sum[(2 * r) + 1] + imag;
-                }
+                    std::get<2 * r>(sum) = first ? real : std::get<2 * r>(sum) + real;
+                    std::get<(2 * r) + 1>(sum) = first ? imag : std::get<(2 * r) + 1>(sum) + imag;
+                });
             } else {
                 double const b = rhs(k, c);
-                for (Idx const r : IdxRange{rows}) {
+                unrolled_for<rows>([&lhs, &sum, k, b]<Idx r> {
                     double const product = lhs(r, k) * b;
-                    sum[r] = first ? product : sum[r] + product;
-                }
+                    std::get<r>(sum) = first ? product : std::get<r>(sum) + product;
+                });
             }
         };
         accumulate.template operator()<true>(0);
         for (Idx const k : IdxRange{1, LHS::ColsAtCompileTime}) {
             accumulate.template operator()<false>(k);
         }
-        for (Idx const r : IdxRange{rows}) {
+        unrolled_for<rows>([&result, &sum, c]<Idx r> {
             T value{};
             if constexpr (is_complex) {
-                value = T{sum[2 * r], sum[(2 * r) + 1]};
+                value = T{std::get<2 * r>(sum), std::get<(2 * r) + 1>(sum)};
             } else {
-                value = sum[r];
+                value = std::get<r>(sum);
             }
             if constexpr (subtract) {
                 result(r, c) -= value;
             } else {
                 result(r, c) += value;
             }
-        }
+        });
     }
 }
 } // namespace detail
