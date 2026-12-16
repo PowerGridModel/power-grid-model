@@ -307,6 +307,42 @@ $$
 \end{aligned}
 $$
 
+For an asymmetrical calculation of a `YNyn` transformer, the zero-sequence
+circuit is modeled as a T network. The available series leakage impedance is
+assumed to be the same for the zero sequence and is split equally between the
+two winding legs:
+
+$$
+\begin{aligned}
+    Z_{\text{from},0} &= \tfrac{1}{2} Z_{\text{series},0}
+        + \frac{3 Z_{\text{grounding,from}}}{k^2}, \\
+    Z_{\text{to},0} &= \tfrac{1}{2} Z_{\text{series},0}
+        + 3 Z_{\text{grounding,to}}.
+\end{aligned}
+$$
+
+The zero-sequence magnetizing admittance $Y_{\text{shunt},0}$ is connected to
+ground at the T junction. Eliminating this internal node produces the terminal
+admittance matrix used by the solver. With $Y_{\text{from},0}=1/Z_{\text{from},0}$,
+$Y_{\text{to},0}=1/Z_{\text{to},0}$ and
+$D=Y_{\text{from},0}+Y_{\text{to},0}+Y_{\text{shunt},0}$, the reduced matrix
+before applying the ideal transformer tap is
+
+$$
+\begin{bmatrix}
+    Y_{\text{from},0}(Y_{\text{to},0}+Y_{\text{shunt},0})/D
+        & -Y_{\text{from},0}Y_{\text{to},0}/D \\
+    -Y_{\text{from},0}Y_{\text{to},0}/D
+        & Y_{\text{to},0}(Y_{\text{from},0}+Y_{\text{shunt},0})/D
+\end{bmatrix}.
+$$
+
+If one terminal is open, its winding leg is disconnected from the calculation.
+The admittance seen at the connected terminal is the series combination of that
+terminal's winding/grounding impedance and the zero-sequence magnetizing
+impedance. This prevents the magnetizing branch from bypassing the neutral
+grounding impedance.
+
 ### Generic Branch
 
 * type name: `generic_branch`

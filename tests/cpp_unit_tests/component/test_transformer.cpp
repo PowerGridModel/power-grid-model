@@ -39,6 +39,10 @@ ComplexTensor<asymmetric_t> get_a_inv() {
     A_inv = A_inv / 3.0;
     return A_inv;
 }
+
+DoubleComplex get_zero_sequence(ComplexTensor<asymmetric_t> const& value) {
+    return dot(get_a_inv(), value, get_a())(0, 0);
+}
 } // namespace
 
 TEST_CASE("Test transformer") {
@@ -373,13 +377,6 @@ TEST_CASE("Test Transfomer - Test 0 YNyn12") {
     DoubleComplex const z_grounding_to = (input.r_grounding_to + 1i * input.x_grounding_to) * base_y_to;
 
     DoubleComplex const z_1_series = (z_real + 1i * z_imag) * base_y_to;
-    DoubleComplex const z_2_series = z_1_series;
-    DoubleComplex const z_0_series = z_1_series + 3.0 * (z_grounding_to + z_grounding_from / k / k);
-
-    ComplexTensor<asymmetric_t> z_diagonal;
-    z_diagonal << z_0_series, 0.0, 0.0, 0.0, z_1_series, 0.0, 0.0, 0.0, z_2_series;
-
-    ComplexTensor<asymmetric_t> const z_series = dot(A, z_diagonal, A_inv);
 
     double const y_shunt_abs = input.i0 * input.sn / input.u2 / input.u2;
     double const y_shunt_real = input.p0 / input.u2 / input.u2;
@@ -390,14 +387,31 @@ TEST_CASE("Test Transfomer - Test 0 YNyn12") {
         y_shunt_imag = -std::sqrt(y_shunt_abs * y_shunt_abs - y_shunt_real * y_shunt_real);
     }
     DoubleComplex const y_1_shunt = (y_shunt_real + 1i * y_shunt_imag) / base_y_to;
-    ComplexTensor<asymmetric_t> y_shunt_diagonal;
-    y_shunt_diagonal << y_1_shunt, 0.0, 0.0, 0.0, y_1_shunt, 0.0, 0.0, 0.0, y_1_shunt;
-    ComplexTensor<asymmetric_t> const y_shunt = dot(A, y_shunt_diagonal, A_inv);
 
-    ComplexTensor<asymmetric_t> const y_ff = inv(z_series) + 0.5 * y_shunt;
-    ComplexTensor<asymmetric_t> const y_ft = -inv(z_series);
-    ComplexTensor<asymmetric_t> const y_tf = -inv(z_series);
-    ComplexTensor<asymmetric_t> const y_tt = inv(z_series) + 0.5 * y_shunt;
+    DoubleComplex const y_from = 1.0 / (0.5 * z_1_series + 3.0 * z_grounding_from / k / k);
+    DoubleComplex const y_to = 1.0 / (0.5 * z_1_series + 3.0 * z_grounding_to);
+    DoubleComplex const denominator = y_from + y_to + y_1_shunt;
+    DoubleComplex const y_0_ff = y_from * (y_to + y_1_shunt) / denominator / k / k;
+    DoubleComplex const y_0_ft = -y_from * y_to / denominator / k;
+    DoubleComplex const y_0_tf = y_0_ft;
+    DoubleComplex const y_0_tt = y_to * (y_from + y_1_shunt) / denominator;
+    DoubleComplex const y_1_series = 1.0 / z_1_series;
+    DoubleComplex const y_1_diag = y_1_series + 0.5 * y_1_shunt;
+    DoubleComplex const y_1_off_diag = -y_1_series;
+
+    ComplexTensor<asymmetric_t> y_ff_diagonal;
+    y_ff_diagonal << y_0_ff, 0.0, 0.0, 0.0, y_1_diag, 0.0, 0.0, 0.0, y_1_diag;
+    ComplexTensor<asymmetric_t> y_ft_diagonal;
+    y_ft_diagonal << y_0_ft, 0.0, 0.0, 0.0, y_1_off_diag, 0.0, 0.0, 0.0, y_1_off_diag;
+    ComplexTensor<asymmetric_t> y_tf_diagonal;
+    y_tf_diagonal << y_0_tf, 0.0, 0.0, 0.0, y_1_off_diag, 0.0, 0.0, 0.0, y_1_off_diag;
+    ComplexTensor<asymmetric_t> y_tt_diagonal;
+    y_tt_diagonal << y_0_tt, 0.0, 0.0, 0.0, y_1_diag, 0.0, 0.0, 0.0, y_1_diag;
+
+    ComplexTensor<asymmetric_t> const y_ff = dot(A, y_ff_diagonal, A_inv);
+    ComplexTensor<asymmetric_t> const y_ft = dot(A, y_ft_diagonal, A_inv);
+    ComplexTensor<asymmetric_t> const y_tf = dot(A, y_tf_diagonal, A_inv);
+    ComplexTensor<asymmetric_t> const y_tt = dot(A, y_tt_diagonal, A_inv);
 
     BranchCalcParam<asymmetric_t> const param = YNyn12.calc_param<asymmetric_t>();
 
@@ -413,6 +427,133 @@ TEST_CASE("Test Transfomer - Test 0 YNyn12") {
     SUBCASE("Test transformer set_limit - false") {
         CHECK(YNyn12.set_tap(na_IntS) == false);
         CHECK(YNyn12.set_tap(input.tap_pos) == false);
+    }
+}
+
+TEST_CASE("Test Transformer - YNyn zero-sequence T model") {
+    TransformerInput input{.id = 1,
+                           .from_node = 2,
+                           .to_node = 3,
+                           .from_status = 1,
+                           .to_status = 1,
+                           .u1 = 150e3,
+                           .u2 = 10e3,
+                           .sn = 30e6,
+                           .uk = 0.2,
+                           .pk = 100e3,
+                           .i0 = 0.015,
+                           .p0 = 300e3,
+                           .i0_zero_sequence = 0.8,
+                           .winding_from = WindingType::wye_n,
+                           .winding_to = WindingType::wye_n,
+                           .clock = 2,
+                           .tap_side = BranchSide::from,
+                           .tap_pos = 1,
+                           .tap_min = -2,
+                           .tap_max = 2,
+                           .tap_nom = 0,
+                           .tap_size = 15e3,
+                           .uk_min = nan,
+                           .uk_max = nan,
+                           .pk_min = nan,
+                           .pk_max = nan,
+                           .r_grounding_from = 100.0,
+                           .x_grounding_from = 300.0,
+                           .r_grounding_to = 1.0,
+                           .x_grounding_to = 4.0};
+
+    double constexpr u1_rated = 150e3;
+    double constexpr u2_rated = 10e3;
+    double const base_y_from = base_i_from / (u1_rated / sqrt3);
+    double const base_y_to = base_i_to / (u2_rated / sqrt3);
+    double const u1 = input.u1 + input.tap_pos * input.tap_size;
+    double const k = (u1 / input.u2) / (u1_rated / u2_rated);
+    double const z_series_abs = input.uk * input.u2 * input.u2 / input.sn;
+    double const z_series_real = input.pk * input.u2 * input.u2 / input.sn / input.sn;
+    DoubleComplex const z_series =
+        (z_series_real + 1.0i * std::sqrt(z_series_abs * z_series_abs - z_series_real * z_series_real)) * base_y_to;
+    DoubleComplex const z_grounding_from = (input.r_grounding_from + 1.0i * input.x_grounding_from) * base_y_from;
+    DoubleComplex const z_grounding_to = (input.r_grounding_to + 1.0i * input.x_grounding_to) * base_y_to;
+    DoubleComplex const y_from = 1.0 / (0.5 * z_series + 3.0 * z_grounding_from / k / k);
+    DoubleComplex const y_to = 1.0 / (0.5 * z_series + 3.0 * z_grounding_to);
+    double const p0_zero_sequence =
+        input.p0 + input.pk * (input.i0_zero_sequence * input.i0_zero_sequence - input.i0 * input.i0);
+    double const y0_shunt_abs = input.i0_zero_sequence * input.sn / input.u2 / input.u2;
+    double const y0_shunt_real = p0_zero_sequence / input.u2 / input.u2;
+    DoubleComplex const y0_shunt =
+        (y0_shunt_real - 1.0i * std::sqrt(y0_shunt_abs * y0_shunt_abs - y0_shunt_real * y0_shunt_real)) / base_y_to;
+
+    SUBCASE("Both sides connected") {
+        Transformer const transformer{input, u1_rated, u2_rated};
+        BranchCalcParam<asymmetric_t> const param = transformer.calc_param<asymmetric_t>();
+        DoubleComplex const denominator = y_from + y_to + y0_shunt;
+        DoubleComplex const internal_off_diagonal = -y_from * y_to / denominator;
+        DoubleComplex const expected_yff = y_from * (y_to + y0_shunt) / denominator / k / k;
+        // Clock 2 reverses the zero-sequence polarity.
+        DoubleComplex const expected_yft = -internal_off_diagonal / k;
+        DoubleComplex const expected_ytt = y_to * (y_from + y0_shunt) / denominator;
+
+        CHECK(cabs(get_zero_sequence(param.yff()) - expected_yff) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.yft()) - expected_yft) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytf()) - expected_yft) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytt()) - expected_ytt) < numerical_tolerance);
+    }
+
+    SUBCASE("Only from side connected") {
+        input.to_status = 0;
+        Transformer const transformer{input, u1_rated, u2_rated};
+        BranchCalcParam<asymmetric_t> const param = transformer.calc_param<asymmetric_t>();
+        DoubleComplex const expected_yff = y_from * y0_shunt / (y_from + y0_shunt) / k / k;
+
+        CHECK(cabs(get_zero_sequence(param.yff()) - expected_yff) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.yft())) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytf())) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytt())) < numerical_tolerance);
+    }
+
+    SUBCASE("Only to side connected") {
+        input.from_status = 0;
+        Transformer const transformer{input, u1_rated, u2_rated};
+        BranchCalcParam<asymmetric_t> const param = transformer.calc_param<asymmetric_t>();
+        DoubleComplex const expected_ytt = y_to * y0_shunt / (y_to + y0_shunt);
+
+        CHECK(cabs(get_zero_sequence(param.yff())) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.yft())) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytf())) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytt()) - expected_ytt) < numerical_tolerance);
+    }
+
+    SUBCASE("Solidly grounded neutrals") {
+        input.r_grounding_from = 0.0;
+        input.x_grounding_from = 0.0;
+        input.r_grounding_to = 0.0;
+        input.x_grounding_to = 0.0;
+        Transformer const transformer{input, u1_rated, u2_rated};
+        BranchCalcParam<asymmetric_t> const param = transformer.calc_param<asymmetric_t>();
+        DoubleComplex const y_winding = 1.0 / (0.5 * z_series);
+        DoubleComplex const denominator = 2.0 * y_winding + y0_shunt;
+        DoubleComplex const internal_diagonal = y_winding * (y_winding + y0_shunt) / denominator;
+        DoubleComplex const internal_off_diagonal = -y_winding * y_winding / denominator;
+
+        CHECK(cabs(get_zero_sequence(param.yff()) - internal_diagonal / k / k) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.yft()) + internal_off_diagonal / k) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytf()) + internal_off_diagonal / k) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytt()) - internal_diagonal) < numerical_tolerance);
+    }
+
+    SUBCASE("Zero magnetizing admittance") {
+        input.i0_zero_sequence = 0.0;
+        input.p0_zero_sequence = 0.0;
+        Transformer const transformer{input, u1_rated, u2_rated};
+        BranchCalcParam<asymmetric_t> const param = transformer.calc_param<asymmetric_t>();
+        DoubleComplex const expected_off_diagonal = -1.0 / (1.0 / y_from + 1.0 / y_to);
+        // Clock 2 changes the sign after applying the ideal transformer.
+        DoubleComplex const expected_yft = -expected_off_diagonal / k;
+
+        CHECK(cabs(get_zero_sequence(param.yff()) - 1.0 / (1.0 / y_from + 1.0 / y_to) / k / k) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.yft()) - expected_yft) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytf()) - expected_yft) < numerical_tolerance);
+        CHECK(cabs(get_zero_sequence(param.ytt()) - 1.0 / (1.0 / y_from + 1.0 / y_to)) < numerical_tolerance);
     }
 }
 

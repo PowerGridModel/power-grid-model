@@ -170,6 +170,34 @@ class Transformer : public Branch {
         return {r / base_z, x / base_z};
     }
 
+    BranchCalcParam<symmetric_t> calc_param_y_sym_t(DoubleComplex const& y_series, DoubleComplex const& y_shunt,
+                                                    DoubleComplex const& z_grounding_from,
+                                                    DoubleComplex const& z_grounding_to,
+                                                    DoubleComplex const& tap_ratio) const {
+        double const tap = cabs(tap_ratio);
+        DoubleComplex const z_series = 1.0 / y_series;
+        // The available leakage impedance is split equally between the two winding legs.
+        DoubleComplex const y_from = 1.0 / (0.5 * z_series + 3.0 * z_grounding_from / tap / tap);
+        DoubleComplex const y_to = 1.0 / (0.5 * z_series + 3.0 * z_grounding_to);
+
+        BranchCalcParam<symmetric_t> param{};
+        if (!edge_status()) {
+            if (from_status()) {
+                param.yff() = (y_from * y_shunt / (y_from + y_shunt)) / tap / tap;
+            } else if (to_status()) {
+                param.ytt() = y_to * y_shunt / (y_to + y_shunt);
+            }
+            return param;
+        }
+
+        DoubleComplex const denominator = y_from + y_to + y_shunt;
+        param.yff() = (y_from * (y_to + y_shunt) / denominator) / tap / tap;
+        param.yft() = (-y_from * y_to / denominator) / conj(tap_ratio);
+        param.ytf() = (-y_from * y_to / denominator) / tap_ratio;
+        param.ytt() = y_to * (y_from + y_shunt) / denominator;
+        return param;
+    }
+
     constexpr IntS tap_limit(IntS new_tap) const {
         new_tap = std::min(new_tap, std::max(tap_max_, tap_min_));
         new_tap = std::max(new_tap, std::min(tap_max_, tap_min_));
@@ -259,9 +287,8 @@ class Transformer : public Branch {
             if (clock_ == 2 || clock_ == 6 || clock_ == 10) {
                 phase_shift_0 = 6.0 * deg_30;
             }
-            DoubleComplex const z0_series = 1.0 / y_series + 3.0 * (z_grounding_to_ + z_grounding_from_ / k / k);
-            DoubleComplex const y0_series = 1.0 / z0_series;
-            param0 = calc_param_y_sym(y0_series, y0_shunt, k * std::exp(1.0i * phase_shift_0));
+            param0 = calc_param_y_sym_t(y_series, y0_shunt, z_grounding_from_, z_grounding_to_,
+                                        k * std::exp(1.0i * phase_shift_0));
         }
         // YN*
         else if (winding_from_ == WindingType::wye_n && from_status()) {
