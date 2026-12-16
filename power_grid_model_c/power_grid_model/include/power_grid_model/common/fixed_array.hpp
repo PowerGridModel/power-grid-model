@@ -267,7 +267,7 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
         requires(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>)
         : values_{value, value * a2, value * a} {}
     explicit constexpr Array(T const& value)
-        requires(Rows != 3 || Cols != 1 || !std::same_as<T, DoubleComplex>)
+        requires((Rows != 3 || Cols != 1 || !std::same_as<T, DoubleComplex>) && (Cols == 1 || Rows == Cols))
     {
         if constexpr (Cols == 1) {
             this->setConstant(value);

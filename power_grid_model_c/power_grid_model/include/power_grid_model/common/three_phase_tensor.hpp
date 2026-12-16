@@ -273,13 +273,15 @@ template <std::floating_point Float> constexpr auto diag_mult(Float x, Float y, 
 // calculate positive sequence
 constexpr auto pos_seq(DoubleComplex const& val) { return val; }
 template <three_phase_tensor::custom_array A> constexpr DoubleComplex pos_seq(A const& val) {
-    return (val(0) + a * val(1) + a2 * val(2)) / 3.0;
+    using three_phase_tensor::multiply;
+    return (val(0) + multiply(a, val(1)) + multiply(a2, val(2))) / 3.0;
 }
 
 // inverse of tensor
 template <std::floating_point Float> constexpr auto inv(Float val) { return Float{1.0} / val; }
 template <std::floating_point Float> constexpr auto inv(std::complex<Float> const& val) { return Float{1.0} / val; }
 constexpr auto inv(ComplexTensor<asymmetric_t> const& val) {
+    using three_phase_tensor::divide;
     using three_phase_tensor::multiply;
     ComplexTensor<asymmetric_t> result;
     for (int c = 0; c != 3; ++c) {
@@ -290,7 +292,7 @@ constexpr auto inv(ComplexTensor<asymmetric_t> const& val) {
     }
     auto const determinant =
         multiply(val(0, 0), result(0, 0)) + multiply(val(0, 1), result(1, 0)) + multiply(val(0, 2), result(2, 0));
-    return result * (1.0 / determinant);
+    return result * divide(DoubleComplex{1.0}, determinant);
 }
 
 // add_diag
