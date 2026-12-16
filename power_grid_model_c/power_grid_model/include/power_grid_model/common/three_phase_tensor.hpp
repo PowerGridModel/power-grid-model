@@ -5,6 +5,7 @@
 #pragma once
 
 #include "common.hpp"
+#include "counting_iterator.hpp"
 #include "fixed_array.hpp" // IWYU pragma: export
 
 #include <cassert>
@@ -155,8 +156,8 @@ template <column_vector A, column_vector B>
 constexpr auto vector_outer_product(A const& x, B const& y) {
     using T = std::remove_cvref_t<decltype(x(0) * y(0))>;
     three_phase_tensor::Array<T, A::RowsAtCompileTime, B::RowsAtCompileTime> result;
-    for (int c = 0; c != B::RowsAtCompileTime; ++c) {
-        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+    for (Idx const c : IdxRange{B::RowsAtCompileTime}) {
+        for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
             result(r, c) = three_phase_tensor::multiply(x(r), y(c));
         }
     }
@@ -178,15 +179,15 @@ constexpr auto dot(A const& x, B const& y) {
     static_assert(A::ColsAtCompileTime == B::RowsAtCompileTime);
     using T = std::remove_cvref_t<decltype(x(0, 0) * y(0, 0))>;
     three_phase_tensor::Array<T, A::RowsAtCompileTime, B::ColsAtCompileTime> result;
-    for (int c = 0; c != B::ColsAtCompileTime; ++c) {
-        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+    for (Idx const c : IdxRange{B::ColsAtCompileTime}) {
+        for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
             if constexpr (requires { typename A::diagonal_tag; }) {
                 result(r, c) = three_phase_tensor::multiply(x(r, r), y(r, c));
             } else if constexpr (requires { typename B::diagonal_tag; }) {
                 result(r, c) = three_phase_tensor::multiply(x(r, c), y(c, c));
             } else {
                 auto value = three_phase_tensor::multiply(x(r, 0), y(0, c));
-                for (int k = 1; k != A::ColsAtCompileTime; ++k) {
+                for (Idx const k : IdxRange{1, A::ColsAtCompileTime}) {
                     value += three_phase_tensor::multiply(x(r, k), y(k, c));
                 }
                 result(r, c) = value;
@@ -212,9 +213,9 @@ template <three_phase_tensor::custom_array A>
     requires rk2_tensor<A>
 constexpr auto sum_row(A const& value) {
     three_phase_tensor::Array<typename A::Scalar, A::RowsAtCompileTime, 1> result;
-    for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+    for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
         result(r) = value(r, 0);
-        for (int c = 1; c != A::ColsAtCompileTime; ++c) {
+        for (Idx const c : IdxRange{1, A::ColsAtCompileTime}) {
             result(r) += value(r, c);
         }
     }
@@ -260,8 +261,8 @@ constexpr auto diag_mult(A const& x, B const& y, C const& z) {
     static_assert(A::RowsAtCompileTime == B::RowsAtCompileTime && C::RowsAtCompileTime == B::ColsAtCompileTime);
     using T = std::remove_cvref_t<decltype(x(0) * y(0, 0) * z(0))>;
     three_phase_tensor::Array<T, B::RowsAtCompileTime, B::ColsAtCompileTime> result;
-    for (int c = 0; c != B::ColsAtCompileTime; ++c) {
-        for (int r = 0; r != B::RowsAtCompileTime; ++r) {
+    for (Idx const c : IdxRange{B::ColsAtCompileTime}) {
+        for (Idx const r : IdxRange{B::RowsAtCompileTime}) {
             result(r, c) = three_phase_tensor::multiply(three_phase_tensor::multiply(x(r), y(r, c)), z(c));
         }
     }
@@ -284,8 +285,8 @@ constexpr auto inv(ComplexTensor<asymmetric_t> const& val) {
     using three_phase_tensor::divide;
     using three_phase_tensor::multiply;
     ComplexTensor<asymmetric_t> result;
-    for (int c = 0; c != 3; ++c) {
-        for (int r = 0; r != 3; ++r) {
+    for (Idx const c : IdxRange{3}) {
+        for (Idx const r : IdxRange{3}) {
             result(r, c) = multiply(val((c + 1) % 3, (r + 1) % 3), val((c + 2) % 3, (r + 2) % 3)) -
                            multiply(val((c + 1) % 3, (r + 2) % 3), val((c + 2) % 3, (r + 1) % 3));
         }
@@ -305,7 +306,7 @@ template <class A, column_vector B>
     requires three_phase_tensor::custom_array<std::remove_cvref_t<A>>
 // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
 constexpr void add_diag(A&& x, B const& y) {
-    for (int i = 0; i != std::remove_cvref_t<A>::RowsAtCompileTime; ++i) {
+    for (Idx const i : IdxRange{std::remove_cvref_t<A>::RowsAtCompileTime}) {
         x(i, i) += y(i);
     }
 }
@@ -450,8 +451,8 @@ template <three_phase_tensor::custom_array A>
     requires rk2_tensor<A>
 constexpr auto hermitian_transpose(A const& x) {
     three_phase_tensor::Array<typename A::Scalar, A::ColsAtCompileTime, A::RowsAtCompileTime> result;
-    for (int c = 0; c != A::ColsAtCompileTime; ++c) {
-        for (int r = 0; r != A::RowsAtCompileTime; ++r) {
+    for (Idx const c : IdxRange{A::ColsAtCompileTime}) {
+        for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
             result(c, r) = hermitian_transpose(x(r, c));
         }
     }

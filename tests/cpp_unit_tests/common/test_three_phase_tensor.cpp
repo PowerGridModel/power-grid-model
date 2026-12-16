@@ -6,11 +6,15 @@
 
 #include <power_grid_model/auxiliary/output.hpp>
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/counting_iterator.hpp>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
+#include <functional>
 #include <limits>
 #include <type_traits>
 
@@ -34,14 +38,31 @@ constexpr bool real_tensor_case(double scale) {
     copy = hermitian_transpose(copy);
     copy.col(0) += copy.col(1);
     add_diag(copy, -x);
-    return (RealValue<asymmetric_t>{} == 0.0).all() && (repeated == scale).all() && product(0) == 14.0 * scale &&
-           product(1) == 32.0 * scale && product(2) == 50.0 * scale && outer(2, 1) == 3.0 * scale * scale &&
-           (diagonal == scaled).all() && copy(0, 0) == 5.0 - scale && copy(2, 0) == 9.0 &&
-           copy(1, 1) == 5.0 - 2.0 * scale && m.data()[1] == 4.0 && m.data()[3] == 2.0 && sum_val(x) == 6.0 * scale &&
-           mean_val(x) == 2.0 * scale && max_val(x) == 3.0 * scale &&
-           (RealTensor<asymmetric_t>{x}(1, 1) == 2.0 * scale) &&
-           (sum_row(m) == RealValue<asymmetric_t>{6.0, 15.0, 24.0}).all() && (x * repeated / scale == x).all() &&
-           any_zero(RealValue<asymmetric_t>{0.0, scale, scale}) && !all_zero(x);
+    std::array const checks{
+        // construction and storage order
+        (RealValue<asymmetric_t>{} == 0.0).all(),
+        (repeated == scale).all(),
+        RealTensor<asymmetric_t>{x}(1, 1) == 2.0 * scale,
+        m.data()[1] == 4.0,
+        m.data()[3] == 2.0,
+        // products
+        (product == RealValue<asymmetric_t>{14.0 * scale, 32.0 * scale, 50.0 * scale}).all(),
+        outer(2, 1) == 3.0 * scale * scale,
+        (diagonal == scaled).all(),
+        (x * repeated / scale == x).all(),
+        // transpose, column view and add_diag
+        copy(0, 0) == 5.0 - scale,
+        copy(2, 0) == 9.0,
+        copy(1, 1) == 5.0 - 2.0 * scale,
+        // reductions
+        sum_val(x) == 6.0 * scale,
+        mean_val(x) == 2.0 * scale,
+        max_val(x) == 3.0 * scale,
+        (sum_row(m) == RealValue<asymmetric_t>{6.0, 15.0, 24.0}).all(),
+        any_zero(RealValue<asymmetric_t>{0.0, scale, scale}),
+        !all_zero(x),
+    };
+    return std::ranges::all_of(checks, std::identity{});
 }
 
 constexpr bool complex_tensor_case(double scale) {
@@ -52,20 +73,27 @@ constexpr bool complex_tensor_case(double scale) {
     m << 4.0 + 1.0i, 1.0 - 2.0i, 2.0, 0.5i, 5.0 - 1.0i, 0.5, 1.0, 0.25i, 6.0 + 2.0i;
     auto const identity = dot(m, inv(m));
     auto const adjoint = hermitian_transpose(m);
-    for (Idx r = 0; r != 3; ++r) {
-        for (Idx c = 0; c != 3; ++c) {
-            if (!close(identity(r, c), DoubleComplex{r == c ? 1.0 : 0.0}) || adjoint(r, c) != conj(m(c, r))) {
-                return false;
-            }
-        }
-    }
     auto const sequences = dot(get_sym_matrix_inv(), rotated);
-    return close(rotated(1), scale * a2) && close(rotated(2), scale * a) && (combined == repeated).all() &&
-           (real(repeated) == scale).all() && close(sequences(0), DoubleComplex{}) &&
-           close(sequences(1), DoubleComplex{scale}) && close(sequences(2), DoubleComplex{}) &&
-           close(pos_seq(rotated), DoubleComplex{scale}) &&
-           (abs2(RealValue<asymmetric_t>{scale}) == scale * scale).all() &&
-           (conj(RealValue<asymmetric_t>{scale}) == scale).all();
+    std::array const checks{
+        // inverse and hermitian transpose
+        std::ranges::all_of(IdxRange{9},
+                            [&](Idx i) { return close(identity(i), DoubleComplex{i % 4 == 0 ? 1.0 : 0.0}); }),
+        std::ranges::all_of(IdxRange{9}, [&](Idx i) { return adjoint(i % 3, i / 3) == conj(m(i / 3, i % 3)); }),
+        // symmetric phasor and sequence components
+        close(rotated(1), scale * a2),
+        close(rotated(2), scale * a),
+        close(sequences(0), DoubleComplex{}),
+        close(sequences(1), DoubleComplex{scale}),
+        close(sequences(2), DoubleComplex{}),
+        close(pos_seq(rotated), DoubleComplex{scale}),
+        // real and imaginary parts
+        (combined == repeated).all(),
+        (real(repeated) == scale).all(),
+        // real-valued abs2 and conj
+        (abs2(RealValue<asymmetric_t>{scale}) == scale * scale).all(),
+        (conj(RealValue<asymmetric_t>{scale}) == scale).all(),
+    };
+    return std::ranges::all_of(checks, std::identity{});
 }
 
 constexpr bool tensor4_case(double scale) {
@@ -73,8 +101,11 @@ constexpr bool tensor4_case(double scale) {
                            6.0 * scale, 7.0 * scale, 8.0 * scale, 9.0 * scale, 10.0 * scale};
     auto const product = dot(m, ComplexTensor4{DoubleComplex{2.0}});
     auto const adjoint = hermitian_transpose(m);
-    return (product == 2.0 * m).all() && (adjoint == m).all() && m(0, 3) == 7.0 * scale && m(2, 3) == 10.0 * scale &&
-           m.data()[4] == 5.0 * scale && (ComplexTensor4{} == 0.0).all();
+    std::array const checks{
+        (product == 2.0 * m).all(), (adjoint == m).all(),       m(0, 3) == 7.0 * scale,
+        m(2, 3) == 10.0 * scale,    m.data()[4] == 5.0 * scale, (ComplexTensor4{} == 0.0).all(),
+    };
+    return std::ranges::all_of(checks, std::identity{});
 }
 
 constexpr bool sqrt_tensor_case(double scale) {
@@ -95,13 +126,10 @@ constexpr bool complex_math_tensor_case(double scale) {
     auto const magnitudes = cabs(phasors);
     auto const cosines = cos(angles);
     auto const sines = sin(angles);
-    for (Idx i = 0; i != 3; ++i) {
-        if (!close(magnitudes(i), 1.0) || !close(real(phasors)(i), cosines(i)) || !close(imag(phasors)(i), sines(i)) ||
-            !close(arg(phasors)(i), angles(i))) {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::all_of(IdxRange{3}, [&](Idx i) {
+        return close(magnitudes(i), 1.0) && close(real(phasors)(i), cosines(i)) && close(imag(phasors)(i), sines(i)) &&
+               close(arg(phasors)(i), angles(i));
+    });
 }
 
 constexpr bool nan_tensor_case(double scale) {
@@ -148,7 +176,7 @@ TEST_CASE("Three phase tensor") {
         CHECK(std::signbit(sum_val(vector)));
         CHECK(std::signbit(mean_val(vector)));
         auto const rows = sum_row(matrix);
-        for (Idx r = 0; r != 3; ++r) {
+        for (Idx const r : IdxRange{3}) {
             CHECK(std::signbit(rows(r)));
         }
     }
@@ -442,8 +470,8 @@ TEST_CASE("Three phase tensor") {
 TEST_CASE("Three phase tensor - braced vector is a diagonal tensor") {
     // RealTensor{{x, y, z}} builds a vector and then the diagonal tensor (used by the PV-node Jacobian)
     RealTensor<asymmetric_t> const tensor{{1.0, 2.0, 3.0}};
-    for (Idx r = 0; r != 3; ++r) {
-        for (Idx c = 0; c != 3; ++c) {
+    for (Idx const r : IdxRange{3}) {
+        for (Idx const c : IdxRange{3}) {
             CHECK(tensor(r, c) == (r == c ? static_cast<double>(r + 1) : 0.0));
         }
     }
@@ -471,6 +499,16 @@ TEST_CASE("Three phase tensor - compound assignment with own coefficient, shape-
     static_assert(!std::is_assignable_v<ComplexTensor<asymmetric_t>&, ComplexValue<asymmetric_t> const&>);
     static_assert(std::is_assignable_v<RealTensor<asymmetric_t>&, RealTensor<asymmetric_t> const&>);
     static_assert(std::is_assignable_v<RealValue<asymmetric_t>&, RealValue<asymmetric_t> const&>);
+}
+
+TEST_CASE("Three phase tensor - complex division at the range limits") {
+    using three_phase_tensor::divide;
+    for (double const value : {1e-309, 1e-200, 1.0, 1e200, 1e308}) {
+        CAPTURE(value);
+        DoubleComplex const z{value, value};
+        CHECK(std::abs(divide(z, z) - 1.0) < 1e-15);
+        CHECK(std::abs(divide(DoubleComplex{value, -value}, z) + 1.0i) < 1e-15);
+    }
 }
 
 } // namespace power_grid_model

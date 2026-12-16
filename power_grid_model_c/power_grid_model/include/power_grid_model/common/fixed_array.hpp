@@ -5,6 +5,7 @@
 #pragma once
 
 #include "common.hpp"
+#include "counting_iterator.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,8 @@
 #include <concepts>
 #include <cstddef>
 #include <functional>
+#include <limits>
+#include <ranges>
 #include <type_traits>
 #include <utility>
 
@@ -40,14 +43,20 @@ struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
 
-// Complex quotient scaled by s = max(|re|, |im|) of the divisor. NaN for a zero divisor or s < ~5.6e-308 (1/s
-// overflows).
+// Complex quotient scaled by s = max(|re|, |im|) of the divisor. Falls back to std::complex division if that
+// overflows (s < ~5.6e-308, huge operands) or the inputs are not finite.
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
     double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
     double const c = y.real() * inv_scale;
     double const d = y.imag() * inv_scale;
     double const factor = inv_scale / ((c * c) + (d * d));
-    return {((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
+    DoubleComplex const result{((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
+    // false for inf and NaN
+    constexpr double max = std::numeric_limits<double>::max();
+    if (std::abs(result.real()) <= max && std::abs(result.imag()) <= max) [[likely]] {
+        return result;
+    }
+    return x / y;
 }
 template <class A, class B> constexpr auto divide(A const& a, B const& b) { return a / b; }
 struct divides {
@@ -72,7 +81,7 @@ template <array_like A, class F> constexpr auto transform(A const& a, F f) {
     return Array<T, A::RowsAtCompileTime, A::ColsAtCompileTime>{transform_tag, a, f};
 }
 
-template <class A> constexpr decltype(auto) coefficient(A const& a, int r, int c) {
+template <class A> constexpr decltype(auto) coefficient(A const& a, Idx r, Idx c) {
     if constexpr (array_like<A>) {
         return a(r, c);
     } else {
@@ -94,15 +103,15 @@ constexpr auto transform(A const& a, B const& b, F f) {
     }
     using T = std::remove_cvref_t<decltype(f(coefficient(a, 0, 0), coefficient(b, 0, 0)))>;
     Array<T, Shape::RowsAtCompileTime, Shape::ColsAtCompileTime> result;
-    for (int c = 0; c != Shape::ColsAtCompileTime; ++c) {
-        for (int r = 0; r != Shape::RowsAtCompileTime; ++r) {
+    for (Idx const c : IdxRange{Shape::ColsAtCompileTime}) {
+        for (Idx const r : IdxRange{Shape::RowsAtCompileTime}) {
             result(r, c) = f(coefficient(a, r, c), coefficient(b, r, c));
         }
     }
     return result;
 }
 
-template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
+template <class T, int Rows, int Cols> class ArrayOperations {
   public:
     using Scalar = T;
     using custom_array_tag = void;
@@ -110,120 +119,114 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
     static constexpr int ColsAtCompileTime = Cols;
     static constexpr int Options = 0; // Column-major Eigen interoperability.
 
-    static constexpr int size() { return Rows * Cols; }
-    constexpr T& operator()(Idx r, Idx c) {
+    static constexpr Idx size() { return Idx{Rows} * Cols; }
+    // self is a forwarding reference: views are often temporaries that are written through
+    constexpr auto& operator()(this auto&& self, Idx r, Idx c) {
         assert(r >= 0 && r < Rows && c >= 0 && c < Cols);
-        return derived().coefficient(r, c);
+        return self.coefficient(r, c);
     }
-    constexpr T const& operator()(Idx r, Idx c) const {
-        assert(r >= 0 && r < Rows && c >= 0 && c < Cols);
-        return derived().coefficient(r, c);
-    }
-    constexpr T& operator()(Idx i) { return (*this)(i % Rows, i / Rows); }
-    constexpr T const& operator()(Idx i) const { return (*this)(i % Rows, i / Rows); }
-    constexpr T& operator[](Idx i) { return (*this)(i); }
-    constexpr T const& operator[](Idx i) const { return (*this)(i); }
+    constexpr auto& operator()(this auto&& self, Idx i) { return self(i % Rows, i / Rows); }
+    constexpr auto& operator[](this auto&& self, Idx i) { return self(i); }
 
-    template <class A> constexpr Derived& assign(A const& value) {
+    template <class A> constexpr auto& assign(this auto&& self, A const& value) {
         // Same shape only: Array{value} would otherwise turn a vector into a diagonal tensor (Eigen rejects it too).
         static_assert(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols, "assignment of a different shape");
         // Evaluate before writing, including overlapping strided views.
         Array<T, Rows, Cols> const copy{value};
-        for (int i = 0; i != size(); ++i) {
-            (*this)(i) = copy(i);
+        for (Idx const i : IdxRange{size()}) {
+            self(i) = copy(i);
         }
-        return derived();
+        return self;
     }
-    // Scalars (copied) and owning arrays cannot partially overlap *this: update in place. Views take the safe path.
-    template <class A, class F> constexpr Derived& update(A const& value, F f) {
+    // Scalars (copied) and owning arrays cannot partially overlap self: update in place. Views take the safe path.
+    template <class A, class F> constexpr auto& update(this auto&& self, A const& value, F f) {
         if constexpr (!array_like<A>) {
             A const scalar = value; // a copy: the scalar may be a coefficient of this array, as in v /= v(0)
-            for (int c = 0; c != Cols; ++c) {
-                for (int r = 0; r != Rows; ++r) {
-                    (*this)(r, c) = f((*this)(r, c), scalar);
+            for (Idx const c : IdxRange{Cols}) {
+                for (Idx const r : IdxRange{Rows}) {
+                    self(r, c) = f(self(r, c), scalar);
                 }
             }
-            return derived();
+            return self;
         } else if constexpr (is_owning_array_v<A>) {
-            for (int c = 0; c != Cols; ++c) {
-                for (int r = 0; r != Rows; ++r) {
-                    (*this)(r, c) = f((*this)(r, c), value(r, c));
+            static_assert(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols, "update of a different shape");
+            for (Idx const c : IdxRange{Cols}) {
+                for (Idx const r : IdxRange{Rows}) {
+                    self(r, c) = f(self(r, c), value(r, c));
                 }
             }
-            return derived();
+            return self;
         } else {
-            return assign(transform(derived(), value, f));
+            return self.assign(transform(self, value, f));
         }
     }
-    template <class A> constexpr Derived& operator+=(A const& value) { return update(value, std::plus{}); }
-    template <class A> constexpr Derived& operator-=(A const& value) { return update(value, std::minus{}); }
-    template <class A> constexpr Derived& operator*=(A const& value) { return update(value, multiplies{}); }
-    template <class A> constexpr Derived& operator/=(A const& value) { return update(value, divides{}); }
+    template <class A> constexpr auto& operator+=(this auto&& self, A const& value) {
+        return self.update(value, std::plus{});
+    }
+    template <class A> constexpr auto& operator-=(this auto&& self, A const& value) {
+        return self.update(value, std::minus{});
+    }
+    template <class A> constexpr auto& operator*=(this auto&& self, A const& value) {
+        return self.update(value, multiplies{});
+    }
+    template <class A> constexpr auto& operator/=(this auto&& self, A const& value) {
+        return self.update(value, divides{});
+    }
 
-    constexpr void setConstant(T const& value) {
-        for (int i = 0; i != size(); ++i) {
-            (*this)(i) = value;
+    constexpr void setConstant(this auto&& self, T const& value) {
+        for (Idx const i : IdxRange{size()}) {
+            self(i) = value;
         }
     }
-    constexpr void setZero() { setConstant(T{}); }
-    constexpr auto real() const {
-        return transform(derived(), [](auto const& x) { return std::real(x); });
+    constexpr void setZero(this auto&& self) { self.setConstant(T{}); }
+    constexpr auto real(this auto const& self) {
+        return transform(self, [](auto const& x) { return std::real(x); });
     }
-    constexpr auto imag() const {
-        return transform(derived(), [](auto const& x) { return std::imag(x); });
+    constexpr auto imag(this auto const& self) {
+        return transform(self, [](auto const& x) { return std::imag(x); });
     }
-    constexpr auto isNaN() const {
-        return transform(derived(), [](auto const& x) { return std::isnan(std::real(x)) || std::isnan(std::imag(x)); });
+    constexpr auto isNaN(this auto const& self) {
+        return transform(self, [](auto const& x) { return std::isnan(std::real(x)) || std::isnan(std::imag(x)); });
     }
-    constexpr bool all() const {
-        for (int i = 0; i != size(); ++i) {
-            if (!static_cast<bool>((*this)(i))) {
-                return false;
-            }
-        }
-        return true;
+    constexpr bool all(this auto const& self) {
+        return std::ranges::all_of(IdxRange{size()}, [&self](Idx i) { return static_cast<bool>(self(i)); });
     }
-    constexpr bool any() const {
-        for (int i = 0; i != size(); ++i) {
-            if (static_cast<bool>((*this)(i))) {
-                return true;
-            }
-        }
-        return false;
+    constexpr bool any(this auto const& self) {
+        return std::ranges::any_of(IdxRange{size()}, [&self](Idx i) { return static_cast<bool>(self(i)); });
     }
-    constexpr T sum() const {
-        T result = (*this)(0);
-        for (int i = 1; i != size(); ++i) {
-            result += (*this)(i);
+    constexpr T sum(this auto const& self) {
+        T result = self(0);
+        for (Idx const i : IdxRange{1, size()}) {
+            result += self(i);
         }
         return result;
     }
-    constexpr T mean() const { return sum() / T{static_cast<double>(size())}; }
-    constexpr T maxCoeff() const {
-        T result = (*this)(0);
-        for (int i = 1; i != size(); ++i) {
-            result = std::max(result, (*this)(i));
+    constexpr T mean(this auto const& self) { return self.sum() / T{static_cast<double>(size())}; }
+    constexpr T maxCoeff(this auto const& self) {
+        T result = self(0);
+        for (Idx const i : IdxRange{1, size()}) {
+            result = std::max(result, self(i));
         }
         return result;
     }
-    template <array_like A> constexpr bool isApprox(A const& other, double precision = 1e-12) const {
+    template <array_like A> constexpr bool isApprox(this auto const& self, A const& other, double precision = 1e-12) {
         static_assert(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols);
         double difference{};
         double left_norm{};
         double right_norm{};
-        for (int c = 0; c != Cols; ++c) {
-            for (int r = 0; r != Rows; ++r) {
-                difference += std::norm((*this)(r, c) - other(r, c));
-                left_norm += std::norm((*this)(r, c));
+        for (Idx const c : IdxRange{Cols}) {
+            for (Idx const r : IdxRange{Rows}) {
+                difference += std::norm(self(r, c) - other(r, c));
+                left_norm += std::norm(self(r, c));
                 right_norm += std::norm(other(r, c));
             }
         }
         return difference <= precision * precision * std::min(left_norm, right_norm);
     }
 
-    class CommaInitializer {
+    template <class Derived> class CommaInitializer {
       public:
-        constexpr CommaInitializer(ArrayOperations& target, T const& first) : target_{&target} { put(first); }
+        constexpr CommaInitializer(Derived& target, T const& first) : target_{&target} { put(first); }
         CommaInitializer(CommaInitializer const&) = delete;
         CommaInitializer& operator=(CommaInitializer const&) = delete;
         CommaInitializer(CommaInitializer&&) = delete;
@@ -240,20 +243,18 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
             (*target_)(next_ / Cols, next_ % Cols) = value;
             ++next_;
         }
-        ArrayOperations* target_;
-        int next_{};
+        Derived* target_;
+        Idx next_{};
     };
-    constexpr auto operator<<(T const& first) { return CommaInitializer{*this, first}; }
+    constexpr auto operator<<(this auto&& self, T const& first) {
+        return CommaInitializer<std::remove_reference_t<decltype(self)>>{self, first};
+    }
 
-  private:
-    friend Derived;
+  protected:
     constexpr ArrayOperations() = default;
-
-    constexpr Derived& derived() { return static_cast<Derived&>(*this); }
-    constexpr Derived const& derived() const { return static_cast<Derived const&>(*this); }
 };
 
-template <class T, int Rows, int Cols> class Array : public ArrayOperations<Array<T, Rows, Cols>, T, Rows, Cols> {
+template <class T, int Rows, int Cols> class Array : public ArrayOperations<T, Rows, Cols> {
   public:
     constexpr Array() = default;
     static constexpr Array Zero() { return {}; }
@@ -272,7 +273,7 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
         if constexpr (Cols == 1) {
             this->setConstant(value);
         } else {
-            for (int i = 0; i != Rows; ++i) {
+            for (Idx const i : IdxRange{Rows}) {
                 (*this)(i, i) = value;
             }
         }
@@ -285,14 +286,14 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
         requires(Rows == Cols)
     {
         this->setConstant(mutual);
-        for (int i = 0; i != Rows; ++i) {
+        for (Idx const i : IdxRange{Rows}) {
             (*this)(i, i) = self;
         }
     }
     template <int C = Cols>
         requires(Rows == C && C > 1)
     explicit constexpr Array(Array<T, Rows, 1> const& diagonal) {
-        for (int i = 0; i != Rows; ++i) {
+        for (Idx const i : IdxRange{Rows}) {
             (*this)(i, i) = diagonal(i);
         }
     }
@@ -310,8 +311,8 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
     template <array_like A>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr Array(A const& other) {
-        for (int c = 0; c != Cols; ++c) {
-            for (int r = 0; r != Rows; ++r) {
+        for (Idx const c : IdxRange{Cols}) {
+            for (Idx const r : IdxRange{Rows}) {
                 (*this)(r, c) = other(r, c);
             }
         }
@@ -334,13 +335,12 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
   private:
     template <array_like A, class F, std::size_t... i>
     constexpr Array(transform_t /* tag */, A const& a, F const& f, std::index_sequence<i...> /* indices */)
-        : values_{f(a(static_cast<int>(i % Rows), static_cast<int>(i / Rows)))...} {}
+        : values_{f(a(static_cast<Idx>(i % Rows), static_cast<Idx>(i / Rows)))...} {}
 
     std::array<T, static_cast<std::size_t>(Rows) * Cols> values_{};
 };
 
-template <class T, int Rows, int Cols, int Stride>
-class ArrayView : public ArrayOperations<ArrayView<T, Rows, Cols, Stride>, T, Rows, Cols> {
+template <class T, int Rows, int Cols, int Stride> class ArrayView : public ArrayOperations<T, Rows, Cols> {
   public:
     explicit constexpr ArrayView(T* data) : data_{data} {}
     constexpr ArrayView(ArrayView const&) = default;
