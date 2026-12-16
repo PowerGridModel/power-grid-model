@@ -8,7 +8,6 @@
 // the name of block matrix getter can be overwritten by sub matrix
 
 #include "../common/common.hpp"
-#include "../common/eigen_adapters.hpp"
 #include "../common/three_phase_tensor.hpp"
 
 #include <Eigen/Core>
