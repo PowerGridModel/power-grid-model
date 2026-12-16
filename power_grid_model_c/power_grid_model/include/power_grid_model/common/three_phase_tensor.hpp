@@ -298,8 +298,10 @@ template <std::floating_point Float> constexpr void add_diag(Float& x, Float y) 
 template <std::floating_point Float> constexpr void add_diag(std::complex<Float>& x, std::complex<Float> const& y) {
     x += y;
 }
+// x is an array or a view temporary: written through, not forwarded
 template <class A, column_vector B>
     requires three_phase_tensor::custom_array<std::remove_cvref_t<A>>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
 constexpr void add_diag(A&& x, B const& y) {
     for (int i = 0; i != std::remove_cvref_t<A>::RowsAtCompileTime; ++i) {
         x(i, i) += y(i);

@@ -69,12 +69,9 @@ decltype(auto) eigen_matrix(A& value) {
 
 template <class A, class Derived> void assign_eigen(A& target, Eigen::ArrayBase<Derived> const& expression) {
     if constexpr (three_phase_tensor::custom_array<A>) {
-        // Evaluate once: coefficient-wise access can repeatedly evaluate an Eigen product.
-        eigen_matrix(target) = expression.matrix().eval();
+        eigen_matrix(target) = expression.matrix().eval(); // evaluate once
     } else {
-        // An Eigen target (e.g. the symmetric blocks of the iterative linear SE) handles aliasing itself, also
-        // in place for permutation products: no temporary.
-        target = expression;
+        target = expression; // Eigen handles aliasing (also in-place permutations)
     }
 }
 

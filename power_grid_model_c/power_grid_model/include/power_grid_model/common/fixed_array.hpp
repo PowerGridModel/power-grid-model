@@ -29,15 +29,8 @@ concept array_like = requires(A const& a) {
 template <class A>
 concept custom_array = array_like<A> && requires { typename A::custom_array_tag; };
 
-// Coefficient product used by the tensor kernels (element-wise *, dot, diag_mult, outer product, inverse).
-//
-// For two complex numbers: the textbook (a + bi)(c + di) = (ac - bd) + (ad + bc)i, as in Eigen's vectorized kernels
-// (used for these tensors before) and MSVC's std::complex. With GCC and Clang, std::complex operator* (libstdc++ and
-// libc++) copies the left operand and applies *= to the underlying _Complex value, which is a C99 Annex G product:
-// the textbook formula plus a NaN check and a __muldc3 call that recovers infinities. Clang expands all of this before
-// inlining, so a 3x3 tensor-vector dot was "too costly to inline" and every tensor kernel in the sparse LU loops became
-// an out-of-line call. Infinity recovery is not needed here.
-// Where FMA is available (e.g. arm64), the compiler may contract ac - bd into a fused multiply-add (< 1 ulp change).
+// Textbook complex product: std::complex operator* (GCC/Clang) adds an Annex G NaN check and __muldc3 call that
+// blocks inlining.
 constexpr DoubleComplex multiply(DoubleComplex const& x, DoubleComplex const& y) {
     return {(x.real() * y.real()) - (x.imag() * y.imag()), (x.real() * y.imag()) + (x.imag() * y.real())};
 }
@@ -46,17 +39,8 @@ struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
 
-// Coefficient quotient used by element-wise / on tensors.
-//
-// For two complex numbers, std::complex operator/ is an out-of-line __divdc3 call with GCC and Clang (C99 Annex G).
-// Like Eigen's vectorized kernels (used for these tensors before), scale the divisor by s = max(|c|, |d|) so that
-// |c + di|^2 can neither overflow nor underflow. Two reciprocals (of s and of the scaled denominator) replace the six
-// divisions of Eigen's formula; the result can differ from Eigen's and from std::complex in the last bits.
-//
-// Range: 1 / s overflows for s below about 5.6e-308 (1 / DBL_MAX), giving NaN where std::complex is finite, and
-// loses a few bits for s above about 4.5e307. That is far outside any physical value (Eigen's vectorized kernel
-// already underflowed below about 1e-154), so the reciprocals are kept: dividing by s instead is ~40-60% slower.
-// A zero divisor gives NaN, like Eigen's vectorized kernel (std::complex gives inf).
+// Complex quotient scaled by s = max(|re|, |im|) of the divisor. NaN for a zero divisor or s < ~5.6e-308 (1/s
+// overflows).
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
     double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
     double const c = y.real() * inv_scale;
@@ -81,10 +65,7 @@ template <class T, int Rows, int Cols, int Stride> class ArrayView;
 template <class A> constexpr bool is_owning_array_v = false;
 template <class T, int Rows, int Cols> constexpr bool is_owning_array_v<Array<T, Rows, Cols>> = true;
 
-// The result is initialised in one go from the unrolled coefficients, so the compiler can keep them in registers
-// instead of storing them one by one into a temporary and copying that. They are computed directly in the member
-// initialiser of the result: building them in a lambda into a std::array first made MSVC stop inlining small kernels
-// such as cabs() into their callers.
+// Result built in the member initialiser: keeps coefficients in registers and lets MSVC inline the kernel.
 template <array_like A, class F> constexpr auto transform(A const& a, F f) {
     using T = std::remove_cvref_t<decltype(f(a(0, 0)))>;
     return Array<T, A::RowsAtCompileTime, A::ColsAtCompileTime>{transform_tag, a, f};
@@ -152,9 +133,7 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
         }
         return derived();
     }
-    // Compound assignment. A scalar (copied first) or an owning array cannot partially overlap this array, so it is
-    // applied in place, element by element, without the temporaries of assign(). Views may overlap and take the safe
-    // path.
+    // Scalars (copied) and owning arrays cannot partially overlap *this: update in place. Views take the safe path.
     template <class A, class F> constexpr Derived& update(A const& value, F f) {
         if constexpr (!array_like<A>) {
             A const scalar = value; // a copy: the scalar may be a coefficient of this array, as in v /= v(0)
@@ -243,7 +222,11 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
 
     class CommaInitializer {
       public:
-        constexpr CommaInitializer(ArrayOperations& target, T const& first) : target_{target} { put(first); }
+        constexpr CommaInitializer(ArrayOperations& target, T const& first) : target_{&target} { put(first); }
+        CommaInitializer(CommaInitializer const&) = delete;
+        CommaInitializer& operator=(CommaInitializer const&) = delete;
+        CommaInitializer(CommaInitializer&&) = delete;
+        CommaInitializer& operator=(CommaInitializer&&) = delete;
         constexpr ~CommaInitializer() { assert(next_ == size()); }
         constexpr CommaInitializer& operator,(T const& value) {
             put(value);
@@ -253,15 +236,18 @@ template <class Derived, class T, int Rows, int Cols> class ArrayOperations {
       private:
         constexpr void put(T const& value) {
             assert(next_ < size());
-            target_(next_ / Cols, next_ % Cols) = value;
+            (*target_)(next_ / Cols, next_ % Cols) = value;
             ++next_;
         }
-        ArrayOperations& target_;
+        ArrayOperations* target_;
         int next_{};
     };
     constexpr auto operator<<(T const& first) { return CommaInitializer{*this, first}; }
 
   private:
+    friend Derived;
+    constexpr ArrayOperations() = default;
+
     constexpr Derived& derived() { return static_cast<Derived&>(*this); }
     constexpr Derived const& derived() const { return static_cast<Derived const&>(*this); }
 };
@@ -356,7 +342,12 @@ class ArrayView : public ArrayOperations<ArrayView<T, Rows, Cols, Stride>, T, Ro
   public:
     explicit constexpr ArrayView(T* data) : data_{data} {}
     constexpr ArrayView(ArrayView const&) = default;
+    constexpr ArrayView(ArrayView&&) noexcept = default;
+    // Assigns coefficients, not the pointer. Self-assignment is safe: assign() copies first.
+    // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp)
     constexpr ArrayView& operator=(ArrayView const& other) { return this->assign(other); }
+    constexpr ArrayView& operator=(ArrayView&& other) noexcept { return *this = other; }
+    constexpr ~ArrayView() = default;
     template <array_like A>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr ArrayView& operator=(A const& other) {
