@@ -47,6 +47,42 @@ inline void perturb_pivot_if_needed(double perturb_threshold, Scalar& value, dou
     }
 }
 
+// result -= dot(lhs, rhs). Avoids Eigen's generic pmadd, which MSVC does not inline, in block products.
+template <class Result, class LHS, class RHS> inline void subtract_dot(Result& result, LHS const& lhs, RHS const& rhs) {
+    if constexpr (scalar_value<Result>) {
+        result -= dot(lhs, rhs);
+    } else {
+        using Scalar = typename Result::Scalar;
+        constexpr Idx rows = Result::RowsAtCompileTime;
+        constexpr Idx cols = Result::ColsAtCompileTime;
+        constexpr Idx inner = LHS::ColsAtCompileTime;
+        static_assert(inner == static_cast<Idx>(RHS::RowsAtCompileTime));
+        for (Idx const col : IdxRange{cols}) {
+            if constexpr (std::floating_point<Scalar>) {
+                // sum per column
+                auto product_col = (lhs.col(0) * rhs(0, col)).eval();
+                for (Idx const k : IdxRange{1, inner}) {
+                    product_col += lhs.col(k) * rhs(k, col);
+                }
+                result.col(col) -= product_col;
+            } else {
+                // sum per coefficient in real arithmetic: GCC stalls on reloading complex scalars it stored in halves
+                for (Idx const row : IdxRange{rows}) {
+                    double real{};
+                    double imag{};
+                    for (Idx const k : IdxRange{inner}) {
+                        Scalar const& a = lhs(row, k);
+                        Scalar const& b = rhs(k, col);
+                        real += a.real() * b.real() - a.imag() * b.imag();
+                        imag += a.real() * b.imag() + a.imag() * b.real();
+                    }
+                    result(row, col) -= Scalar{real, imag};
+                }
+            }
+        }
+    }
+}
+
 // Triangular solve variants:
 // | Side  | Factor | Traversal | Updated RHS view | Operation  | Divide by diagonal?      |
 // |-------|--------|-----------|------------------|------------|--------------------------|
@@ -480,7 +516,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                     // u_col is strictly increasing, so continue after the previous match.
                     a_idx = find_entry(l_row, u_col, a_idx + 1, row_indptr_[l_row + 1]);
                     // subtract
-                    lu_matrix[a_idx] -= dot(l, lu_matrix[u_idx]);
+                    subtract_dot(lu_matrix[a_idx], l, lu_matrix[u_idx]);
                 }
                 // iterate column position
                 ++col_position_idx[l_row];
@@ -572,7 +608,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
             // loop all columns
             for (Idx idx = row_indptr_[row]; idx != row_indptr_[row + 1]; ++idx) {
                 // subtract
-                residual[row] -= dot(original_matrix[idx], x[col_indices_[idx]]);
+                subtract_dot(residual[row], original_matrix[idx], x[col_indices_[idx]]);
             }
         }
     }
@@ -788,7 +824,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 // never overshoot
                 assert(col < row);
                 // forward subtract
-                x[row] -= dot(lu_matrix[l_idx], x[col]);
+                subtract_dot(x[row], lu_matrix[l_idx], x[col]);
             }
             // forward substitution inside block, for block matrix
             if constexpr (is_block) {
@@ -806,7 +842,7 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
                 // always in upper diagonal
                 assert(col > row);
                 // backward subtract
-                x[row] -= dot(lu_matrix[u_idx], x[col]);
+                subtract_dot(x[row], lu_matrix[u_idx], x[col]);
             }
             // solve the diagonal pivot
             if constexpr (is_block) {
