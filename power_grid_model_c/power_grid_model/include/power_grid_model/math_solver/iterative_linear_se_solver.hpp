@@ -39,7 +39,6 @@ namespace iterative_linear_se {
 template <symmetry_tag sym> struct ILSEUnknown : public Block<DoubleComplex, sym, false, 2> {
     template <int r, int c> using GetterType = Block<DoubleComplex, sym, false, 2>::template GetterType<r, c>;
 
-    // eigen expression
     using Block<DoubleComplex, sym, false, 2>::Block;
     using Block<DoubleComplex, sym, false, 2>::operator=;
 
@@ -62,7 +61,6 @@ template <symmetry_tag sym> class ILSEGainBlock : public Block<DoubleComplex, sy
   public:
     template <int r, int c> using GetterType = Block<DoubleComplex, sym, true, 2>::template GetterType<r, c>;
 
-    // eigen expression
     using Block<DoubleComplex, sym, true, 2>::Block;
     using Block<DoubleComplex, sym, true, 2>::operator=;
 

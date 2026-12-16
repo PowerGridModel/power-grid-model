@@ -39,7 +39,6 @@ namespace newton_raphson_se {
 template <symmetry_tag sym> struct NRSEUnknown : public Block<double, sym, false, 4> {
     template <int r, int c> using GetterType = Block<double, sym, false, 4>::template GetterType<r, c>;
 
-    // eigen expression
     using Block<double, sym, false, 4>::Block;
     using Block<double, sym, false, 4>::operator=;
 
@@ -68,7 +67,6 @@ template <symmetry_tag sym> class NRSEGainBlock : public Block<double, sym, true
     template <int r, int c, int r_size, int c_size>
     using BlockGetterType = Block<double, sym, true, 4>::template BlockGetterType<r, c, r_size, c_size>;
 
-    // eigen expression
     using Block<double, sym, true, 4>::Block;
     using Block<double, sym, true, 4>::operator=;
 

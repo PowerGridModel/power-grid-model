@@ -16,8 +16,6 @@
 #include "../common/three_phase_tensor.hpp"
 #include "component.hpp"
 
-#include <Eigen/Core>
-
 #include <cassert>
 #include <complex>
 #include <concepts>

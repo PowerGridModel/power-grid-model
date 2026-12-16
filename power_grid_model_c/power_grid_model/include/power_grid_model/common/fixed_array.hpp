@@ -149,7 +149,6 @@ template <class T, int Rows, int Cols> class ArrayOperations {
     using custom_array_tag = void;
     static constexpr int RowsAtCompileTime = Rows;
     static constexpr int ColsAtCompileTime = Cols;
-    static constexpr int Options = 0; // Column-major Eigen interoperability.
 
     static constexpr Idx size() { return Idx{Rows} * Cols; }
     // self is a forwarding reference: views are often temporaries that are written through

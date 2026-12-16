@@ -10,5 +10,4 @@ Diagnostics:
   MissingIncludes: Strict
   Includes:
     IgnoreHeader:
-      - Eigen/.*
       - msgpack/.*

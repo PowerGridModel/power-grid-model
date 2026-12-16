@@ -24,7 +24,6 @@ cal = calculated
 PQ_sp = [P_sp_0, Q_sp_0, P_sp_1, Q_sp_1, ...]^T
 PQ_cal = [P_cal_0, Q_cal_0, P_cal_1, Q_cal_1, ...]^T
 
-
 ****** Solution: use Newton-Raphson iteration
 The modified Jacobian derivative
 Jf = [
@@ -47,11 +46,9 @@ del_x = [del_theta_0, del_V_0/V_0, del_theta_1, del_V_1/V_1, ...]^T = - (Jf)^-1 
 theta_i_(k+1) = theta_i_(k) + del_theta_i
 V_i_(k+1) = V_i_k + (del_V_i/V_i) * V_i
 
-
 ****** Calculation process
 set J[...] = 0
 set del_pq[...] = 0
-
 
 *** intermediate variable H, N, M, L into J, as incomplete J
 
@@ -176,7 +173,6 @@ constexpr Idx limit_check_at_iteration = 2; // TODO(frie-soptim): maybe consider
 template <symmetry_tag sym> struct PolarPhasor : public Block<double, sym, false, 2> {
     template <int r, int c> using GetterType = Block<double, sym, false, 2>::template GetterType<r, c>;
 
-    // eigen expression
     using Block<double, sym, false, 2>::Block;
     using Block<double, sym, false, 2>::operator=;
 
@@ -207,7 +203,6 @@ template <symmetry_tag sym> class PFJacBlock : public Block<double, sym, true, 2
   public:
     template <int r, int c> using GetterType = Block<double, sym, true, 2>::template GetterType<r, c>;
 
-    // eigen expression
     using Block<double, sym, true, 2>::Block;
     using Block<double, sym, true, 2>::operator=;
 

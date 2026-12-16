@@ -4,17 +4,12 @@
 
 #include <power_grid_model/math_solver/dense_lu_factor.hpp>
 
-#include <power_grid_model/common/eigen_adapters.hpp>        // cross-check, removed with Eigen
-#include <power_grid_model/math_solver/sparse_lu_solver.hpp> // EigenDenseLUFactor, removed with Eigen
-
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/counting_iterator.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/common/three_phase_tensor.hpp>
 
 #include <doctest/doctest.h>
-
-#include <Eigen/Core>
 
 #include <array>
 #include <concepts>
@@ -249,99 +244,6 @@ TEST_CASE("Dense LU factor - ill-conditioned block") {
     LUFactor::factorize_block_in_place(lu_matrix, block_perm, 1e-13, true, has_pivot_perturbation);
     CHECK(has_pivot_perturbation);
     CHECK(lu_matrix(1, 1) == 1e-13);
-}
-
-// Cross-check against the Eigen-based factorization that this one replaces: same pivots, same perturbation and
-// singularity outcome, and the same factors up to rounding.
-namespace {
-template <class T, int n>
-void check_same_as_eigen(Array<T, n, n> const& matrix, double threshold, bool use_perturbation) {
-    using NewFactor = DenseLUFactor<Array<T, n, n>>;
-    using EigenMatrix = Eigen::Matrix<T, n, n, Eigen::ColMajor>;
-    using EigenFactor = EigenDenseLUFactor<EigenMatrix>;
-
-    auto new_lu = matrix;
-    typename NewFactor::BlockPerm new_perm{};
-    bool new_perturbed{false};
-    bool new_throws{false};
-    try {
-        NewFactor::factorize_block_in_place(new_lu, new_perm, threshold, use_perturbation, new_perturbed);
-    } catch (SparseMatrixError const&) {
-        new_throws = true;
-    }
-
-    EigenMatrix const eigen_original = eigen_matrix(matrix);
-    EigenMatrix eigen_lu = eigen_original;
-    typename EigenFactor::BlockPerm eigen_perm{};
-    bool eigen_perturbed{false};
-    bool eigen_throws{false};
-    try {
-        EigenFactor::factorize_block_in_place(eigen_lu, eigen_perm, threshold, use_perturbation, eigen_perturbed);
-    } catch (SparseMatrixError const&) {
-        eigen_throws = true;
-    }
-
-    REQUIRE(new_throws == eigen_throws);
-    CHECK(new_perturbed == eigen_perturbed);
-    if (new_throws) {
-        return;
-    }
-    // same pivots: P * A * Q is the same matrix
-    EigenMatrix const eigen_permuted = eigen_perm.p * eigen_original * eigen_perm.q;
-    Array<T, n, n> const new_permuted = new_perm.p * matrix * new_perm.q;
-    for (Idx const c : IdxRange{n}) {
-        for (Idx const r : IdxRange{n}) {
-            CHECK(new_permuted(r, c) == eigen_permuted(r, c));
-            CHECK(cabs(new_lu(r, c) - eigen_lu(r, c)) <= 1e-12 * (1.0 + cabs(eigen_lu(r, c))));
-        }
-    }
-    if (!new_perturbed) {
-        EigenMatrix const eigen_inverse = EigenFactor::dense_inverse(eigen_lu, eigen_perm);
-        auto const new_inverse = NewFactor::dense_inverse(new_lu, new_perm);
-        for (Idx const c : IdxRange{n}) {
-            for (Idx const r : IdxRange{n}) {
-                CHECK(cabs(new_inverse(r, c) - eigen_inverse(r, c)) <= 1e-10 * (1.0 + cabs(eigen_inverse(r, c))));
-            }
-        }
-    }
-}
-
-template <class T, int n> void check_against_eigen() {
-    std::mt19937_64 generator{n + 200};
-    std::uniform_int_distribution<int> small_integer{-2, 2};
-    for (Idx const i : IdxRange{20}) {
-        CAPTURE(i);
-        auto const matrix = random_matrix<T, n>(generator);
-        check_same_as_eigen<T, n>(matrix, 0.0, false);
-        check_same_as_eigen<T, n>(matrix, 1e-13, true);
-        // a zero row: singular, or perturbed
-        auto singular = matrix;
-        singular.row(i % n) = T{};
-        check_same_as_eigen<T, n>(singular, 0.0, false);
-        check_same_as_eigen<T, n>(singular, 1e-13, true);
-        // badly scaled row: perturbed with a large threshold
-        auto badly_scaled = matrix;
-        badly_scaled.row(i % n) *= 1e-15;
-        check_same_as_eigen<T, n>(badly_scaled, 1e-13, true);
-        if constexpr (std::same_as<T, double>) {
-            // many ties: the same pivot order, as long as the arithmetic is exact
-            Array<T, n, n> const ties{generate_tag,
-                                      [&](Idx /* r */, Idx /* c */) { return double(small_integer(generator)); }};
-            check_same_as_eigen<T, n>(ties, 0.0, false);
-            check_same_as_eigen<T, n>(ties, 1e-13, true);
-        }
-    }
-    check_same_as_eigen<T, n>(Array<T, n, n>{}, 0.0, false);
-    check_same_as_eigen<T, n>(Array<T, n, n>{}, 1e-13, true);
-}
-} // namespace
-
-TEST_CASE_TEMPLATE("Dense LU factor - same as the Eigen-based factorization", T, double, DoubleComplex) {
-    check_against_eigen<T, 2>();
-    check_against_eigen<T, 3>();
-    check_against_eigen<T, 4>();
-    check_against_eigen<T, 6>();
-    check_against_eigen<T, 12>();
 }
 
 } // namespace power_grid_model::math_solver

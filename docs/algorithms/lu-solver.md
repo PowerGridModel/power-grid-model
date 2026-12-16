@@ -141,7 +141,7 @@ The LU solver implemented in the power grid model consists of 3 components:
 
 ### Dense LU factorization
 
-The power grid model uses a modified version of the
+The power grid model uses its own implementation, on fixed-size blocks, of a modified version of the
 [`LUFullPiv` defined in Eigen](https://gitlab.com/libeigen/eigen/-/blob/3.4/Eigen/src/LU/FullPivLU.h)
 (credits go to the original author).
 The modification adds opt-in support for [pivot perturbation](#pivot-perturbation).
