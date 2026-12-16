@@ -351,7 +351,11 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
             // a bus switches between PV and PQ close to a Q limit.
             limit_check_countdown_ = limit_check_at_iteration;
             // rebuild the Jacobian and mismatch after a PV/PQ switch
-            build_jacobian_and_rhs(y_bus, input, u, true);
+            // Restoring a voltage also changes neighbouring rows and their mismatches.
+            build_jacobian_and_rhs(y_bus, input, u, false);
+            for (auto& control : bus_control_) {
+                control.q_limit.recalc_after_limit_violation = false;
+            }
         }
         apply_pv_constraints(y_bus);
     }
