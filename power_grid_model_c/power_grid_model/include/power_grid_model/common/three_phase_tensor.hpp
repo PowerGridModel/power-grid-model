@@ -5,7 +5,7 @@
 #pragma once
 
 #include "common.hpp"
-#include "fixed_array.hpp"
+#include "fixed_array.hpp" // IWYU pragma: export
 
 #include <cassert>
 #include <cmath>

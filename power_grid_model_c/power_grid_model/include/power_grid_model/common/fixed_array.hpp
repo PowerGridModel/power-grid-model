@@ -12,6 +12,7 @@
 #include <cmath>
 #include <complex>
 #include <concepts>
+#include <cstddef>
 #include <functional>
 #include <type_traits>
 #include <utility>
@@ -260,13 +261,13 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
     template <array_like A, class F>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr Array(transform_t /* tag */, A const& a, F const& f)
-        : Array{transform_tag, a, f, std::make_index_sequence<Rows * Cols>{}} {}
+        : Array{transform_tag, a, f, std::make_index_sequence<static_cast<std::size_t>(Rows) * Cols>{}} {}
     // a complex 3-phase vector from one value: the symmetric phasor (value, value * a^2, value * a)
     explicit constexpr Array(T const& value)
         requires(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>)
         : values_{value, value * a2, value * a} {}
     explicit constexpr Array(T const& value)
-        requires(!(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>))
+        requires(Rows != 3 || Cols != 1 || !std::same_as<T, DoubleComplex>)
     {
         if constexpr (Cols == 1) {
             this->setConstant(value);
@@ -276,7 +277,7 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
             }
         }
     }
-    explicit constexpr Array(std::piecewise_construct_t, T const& value) { this->setConstant(value); }
+    explicit constexpr Array(std::piecewise_construct_t /* tag */, T const& value) { this->setConstant(value); }
     constexpr Array(T const& x, T const& y, T const& z)
         requires(Rows == 3 && Cols == 1)
         : values_{x, y, z} {}
@@ -318,7 +319,8 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
     template <array_like A>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr Array& operator=(A const& other) {
-        return this->assign(other);
+        this->assign(other);
+        return *this;
     }
     constexpr T& coefficient(Idx r, Idx c) { return values_[c * Rows + r]; }
     constexpr T const& coefficient(Idx r, Idx c) const { return values_[c * Rows + r]; }
@@ -332,9 +334,9 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<Arra
   private:
     template <array_like A, class F, std::size_t... i>
     constexpr Array(transform_t /* tag */, A const& a, F const& f, std::index_sequence<i...> /* indices */)
-        : values_{f(a(int(i % Rows), int(i / Rows)))...} {}
+        : values_{f(a(static_cast<int>(i % Rows), static_cast<int>(i / Rows)))...} {}
 
-    std::array<T, Rows * Cols> values_{};
+    std::array<T, static_cast<std::size_t>(Rows) * Cols> values_{};
 };
 
 template <class T, int Rows, int Cols, int Stride>
@@ -345,13 +347,17 @@ class ArrayView : public ArrayOperations<ArrayView<T, Rows, Cols, Stride>, T, Ro
     constexpr ArrayView(ArrayView&&) noexcept = default;
     // Assigns coefficients, not the pointer. Self-assignment is safe: assign() copies first.
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp)
-    constexpr ArrayView& operator=(ArrayView const& other) { return this->assign(other); }
+    constexpr ArrayView& operator=(ArrayView const& other) {
+        this->assign(other);
+        return *this;
+    }
     constexpr ArrayView& operator=(ArrayView&& other) noexcept { return *this = other; }
     constexpr ~ArrayView() = default;
     template <array_like A>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr ArrayView& operator=(A const& other) {
-        return this->assign(other);
+        this->assign(other);
+        return *this;
     }
     constexpr ArrayView& operator=(T const& value) {
         this->setConstant(value);
