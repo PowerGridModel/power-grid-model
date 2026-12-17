@@ -284,7 +284,7 @@ template <rk2_tensor Matrix> class DenseLUFactor {
                     });
                 } else {
                     unrolled_for<size>([&lu_matrix, &x]<Idx step> {
-                        constexpr Idx k = size - 1 - step;
+                        static constexpr Idx k = size - 1 - step; // static: MSVC needs no capture in the inner lambda
                         std::get<k>(x) = three_phase_tensor::divide(std::get<k>(x), lu_matrix(k, k));
                         unrolled_for<k>([&lu_matrix, &x]<Idx r> {
                             std::get<r>(x) -= three_phase_tensor::multiply(lu_matrix(r, k), std::get<k>(x));
