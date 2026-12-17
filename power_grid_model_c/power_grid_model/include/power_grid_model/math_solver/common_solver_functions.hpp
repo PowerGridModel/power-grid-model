@@ -286,7 +286,7 @@ inline void calculate_voltage_regulator_result(Idx const& bus_number, PowerFlowI
                                                            {p_load_gen[1], reg_state.q_allocated[1]},
                                                            {p_load_gen[2], reg_state.q_allocated[2]}};
         }
-        output_load_gen.i = conj(divide_unchecked(output_load_gen.s, output.u[bus_number]));
+        output_load_gen.i = conj(output_load_gen.s / output.u[bus_number]);
     }
 }
 
@@ -406,7 +406,7 @@ inline void calculate_load_gen_result(IdxRange const& load_gens, Idx bus_number,
         default:
             throw BadInternalEnumValueError{"Power injection", type};
         }
-        output.load_gen[load_gen].i = conj(divide_unchecked(output.load_gen[load_gen].s, output.u[bus_number]));
+        output.load_gen[load_gen].i = conj(output.load_gen[load_gen].s / output.u[bus_number]);
     }
 }
 

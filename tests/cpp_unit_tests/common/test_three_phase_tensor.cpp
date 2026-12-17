@@ -509,24 +509,53 @@ TEST_CASE("Three phase tensor - complex division at the range limits") {
         CHECK(std::abs(divide(z, z) - 1.0) < 1e-15);
         CHECK(std::abs(divide(DoubleComplex{value, -value}, z) + 1.0i) < 1e-15);
     }
-    // element-wise: 1e-309 sends the whole array to the safe path, which must keep the other coefficients exact
-    ComplexValue<asymmetric_t> const z{DoubleComplex{1e-309, 1e-309}, DoubleComplex{1.0, 1.0},
-                                       DoubleComplex{1e308, 1e308}};
-    CHECK(std::abs((z / z(0))(0) - 1.0) < 1e-15);
-    ComplexValue<asymmetric_t> const unit = z / z;
+    // element-wise, against std::complex division
+    using Vector = ComplexValue<asymmetric_t>;
+    auto const close = [](DoubleComplex q, DoubleComplex ref) { return std::abs(q - ref) <= 1e-15 * std::abs(ref); };
+    auto const finite = [](DoubleComplex q) { return std::isfinite(q.real()) && std::isfinite(q.imag()); };
+
+    // fast path: large, small and ordinary magnitudes; / and divide_unchecked agree, so / took the fast path
+    Vector const x{DoubleComplex{3e300, 4e300}, DoubleComplex{1e-300, -1e-300}, DoubleComplex{2.0, 0.0}};
+    Vector const y{DoubleComplex{1e300, 2e300}, DoubleComplex{2e-300, 1e-300}, DoubleComplex{0.0, 0.5}};
+    CHECK((x / y == divide_unchecked(x, y)).all());
+    CHECK((x / y(2) == divide_unchecked(x, y(2))).all());
     for (Idx const i : IdxRange{3}) {
         CAPTURE(i);
-        CHECK(std::abs(unit(i) - 1.0) < 1e-15);
+        CHECK(close((x / y)(i), x(i) / y(i)));
+        CHECK(close((x / y(2))(i), x(i) / y(2)));
     }
-    ComplexValue<asymmetric_t> w{z};
-    w /= z;
+
+    // 1e-309 (1/s overflows) and 1e308 (numerator overflows) send the whole array to the safe path
+    Vector const z{DoubleComplex{1e-309, 1e-309}, DoubleComplex{1.0, 1.0}, DoubleComplex{1e308, 1e308}};
+    Vector const divisor{z};
+    Vector const unit = z / divisor;
+    Vector const by_tiny = z / z(0);
+    CHECK(close(by_tiny(0), 1.0));
+    for (Idx const i : IdxRange{3}) {
+        CAPTURE(i);
+        CHECK(close(unit(i), 1.0));
+    }
+    CHECK(!finite(by_tiny(1))); // overflow: 1e309
+    CHECK(!finite(by_tiny(2)));
+    Vector w{z};
+    w /= divisor;
     CHECK((w == unit).all());
-    // opt-in fast path: same as / for divisors of normal size
-    ComplexValue<asymmetric_t> const y{DoubleComplex{1.0, -2.0}, DoubleComplex{0.5, 0.25}, DoubleComplex{-3.0, 1.0}};
-    CHECK((divide_unchecked(y, y(1)) == y / y(1)).all());
-    CHECK((divide_unchecked(y, y) == y / y).all());
-    // non-finite results as std::complex division (Annex G): nonzero / 0 is infinite
-    CHECK(std::isinf(std::abs((z / ComplexValue<asymmetric_t>{0.0, 1.0, 1.0})(0))));
+
+    // mixed: bad coefficients next to a normal one, which must stay exact. Only what IEEE and both Annex G and Smith's
+    // algorithm (MSVC STL) give is checked: non-finite for x / 0, NaN and inf inputs and 0 / 0; 0 for finite / inf.
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    Vector const n{DoubleComplex{1.0, 1.0}, DoubleComplex{2.0, -1.0}, DoubleComplex{1.0, 1.0}};
+    Vector const by_bad = n / Vector{DoubleComplex{}, DoubleComplex{1.0, 1.0}, DoubleComplex{inf, 0.0}};
+    CHECK(!finite(by_bad(0)));
+    CHECK(close(by_bad(1), n(1) / DoubleComplex{1.0, 1.0}));
+    CHECK(by_bad(2) == DoubleComplex{});
+    Vector const bad = Vector{DoubleComplex{nan, 0.0}, DoubleComplex{inf, 0.0}, DoubleComplex{}} /
+                       Vector{DoubleComplex{1.0, 1.0}, DoubleComplex{1.0, 1.0}, DoubleComplex{}};
+    for (Idx const i : IdxRange{3}) {
+        CAPTURE(i);
+        CHECK(!finite(bad(i)));
+    }
 }
 
 } // namespace power_grid_model

@@ -65,6 +65,7 @@ Nomenclature:
 #include "../common/three_phase_tensor.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -171,6 +172,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
 
     void add_loads(IdxRange const& load_gens, Idx bus_number, PowerFlowInput<sym> const& input,
                    std::vector<LoadGenType> const& load_gen_type, ComplexValueVector<sym> const& u) {
+        assert(is_normal(u[bus_number])); // the fast unchecked division below needs a normal voltage
         for (Idx const load_number : load_gens) {
             // load type
             LoadGenType const type = load_gen_type[load_number];

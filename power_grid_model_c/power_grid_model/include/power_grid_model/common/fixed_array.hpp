@@ -33,8 +33,8 @@ concept array_like = requires(A const& a) {
 template <class A>
 concept custom_array = array_like<A> && requires { typename A::custom_array_tag; };
 
-// Textbook complex product: std::complex operator* (GCC/Clang) adds an Annex G NaN check and __muldc3 call that
-// blocks inlining.
+// Textbook complex product: std::complex operator* may add Annex G NaN handling and an out-of-line call that blocks
+// inlining.
 constexpr DoubleComplex multiply(DoubleComplex const& x, DoubleComplex const& y) {
     return {(x.real() * y.real()) - (x.imag() * y.imag()), (x.real() * y.imag()) + (x.imag() * y.real())};
 }
@@ -52,7 +52,8 @@ constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex c
     double const factor = inv_scale / ((c * c) + (d * d));
     return {((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
 }
-// divide_unchecked, with a fallback to std::complex division if its result is not finite.
+// divide_unchecked, with a fallback to std::complex division if its result is not finite. Scalar use (inv) only:
+// arrays check once per array in operator/.
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
     DoubleComplex const result = divide_unchecked(x, y);
     // false for inf and NaN
@@ -95,17 +96,19 @@ template <class A> constexpr decltype(auto) coefficient(A const& a, Idx r, Idx c
 
 template <class A> using coefficient_t = std::remove_cvref_t<decltype(coefficient(std::declval<A const&>(), 0, 0))>;
 
-// One branch-free check: inf and NaN propagate through the sum. A finite sum that overflows is a false alarm only.
+// Branch-free (no short-circuit) and vectorisable: NaN compares false.
 template <array_like A>
     requires std::same_as<typename A::Scalar, DoubleComplex>
 constexpr bool all_finite(A const& a) {
-    double sum = 0.0;
+    constexpr double max = std::numeric_limits<double>::max();
+    bool result = true;
     for (Idx const c : IdxRange{A::ColsAtCompileTime}) {
         for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
-            sum += std::abs(a(r, c).real()) + std::abs(a(r, c).imag());
+            result &= std::abs(a(r, c).real()) <= max;
+            result &= std::abs(a(r, c).imag()) <= max;
         }
     }
-    return sum <= std::numeric_limits<double>::max();
+    return result;
 }
 
 template <class A, class B>
@@ -189,7 +192,11 @@ template <class T, int Rows, int Cols> class ArrayOperations {
         return self.update(value, multiplies{});
     }
     template <class A> constexpr auto& operator/=(this auto&& self, A const& value) {
-        return self.assign(self / value); // operator/ checks the range once for the whole array
+        auto const quotient = self / value; // checks the range once for the whole array; complete before writing
+        for (Idx const i : IdxRange{size()}) {
+            self(i) = quotient(i);
+        }
+        return self;
     }
 
     constexpr void setConstant(this auto&& self, T const& value) {
@@ -416,7 +423,7 @@ constexpr auto divide_unchecked(A const& a, B const& b) {
     return transform(a, b, [](DoubleComplex const& x, DoubleComplex const& y) { return divide_unchecked(x, y); });
 }
 // Complex: the fast quotient of all coefficients, one range check for the whole array, and std::complex division of
-// all coefficients only if that fails (out of line on GCC/Clang: keeps this small).
+// all coefficients only if that fails (rare).
 template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator/(A const& a, B const& b) {
