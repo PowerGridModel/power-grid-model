@@ -4,6 +4,7 @@
 
 import json
 from pathlib import Path
+from typing import TypedDict
 from unittest.mock import MagicMock, mock_open, patch
 
 import numpy as np
@@ -12,7 +13,7 @@ import pytest
 from power_grid_model import DatasetType, initialize_array
 from power_grid_model._core.dataset_definitions import AttributeType as AT, ComponentType as CT
 from power_grid_model._core.power_grid_meta import power_grid_meta_data
-from power_grid_model.data_types import Dataset
+from power_grid_model.data_types import Dataset, IndexPointer, SingleArray
 from power_grid_model.utils import (
     _make_test_case,
     get_component_batch_size,
@@ -126,6 +127,44 @@ def test_get_component_batch_size():
     sym_load_batch_size = 3
     assert get_component_batch_size(asym_load) == asym_load_batch_size
     assert get_component_batch_size(sym_load) == sym_load_batch_size
+
+
+class _SparseRowUnlabelledIndptr(TypedDict):
+    indptr: np.ndarray
+    data: SingleArray
+
+
+class _SparseRowUnlabelledData(TypedDict):
+    indptr: IndexPointer
+    data: np.ndarray
+
+
+class _SparseColumnarUnlabelledIndptr(TypedDict):
+    indptr: np.ndarray
+    data: dict[str, np.ndarray]
+
+
+class _SparseColumnarUnlabelledData(TypedDict):
+    indptr: IndexPointer
+    data: dict[str, np.ndarray]
+
+
+def test_get_component_batch_size__sparse_mixed_labelled_and_unlabelled() -> None:
+    # Also a static check: mypy runs on the tests and must accept each mix of labelled and unlabelled fields
+    indptr = np.array([0, 0, 1, 2])
+    data = initialize_array(DatasetType.update, CT.sym_load, 2)
+    columns: dict[str, np.ndarray] = {"id": np.array([1, 2]), "p_specified": np.array([10.0, 20.0])}
+
+    row_unlabelled_indptr: _SparseRowUnlabelledIndptr = {"indptr": indptr, "data": data}
+    row_unlabelled_data: _SparseRowUnlabelledData = {"indptr": IndexPointer(indptr), "data": np.asarray(data)}
+    columnar_unlabelled_indptr: _SparseColumnarUnlabelledIndptr = {"indptr": indptr, "data": columns}
+    columnar_unlabelled_data: _SparseColumnarUnlabelledData = {"indptr": IndexPointer(indptr), "data": columns}
+
+    expected_batch_size = 3
+    assert get_component_batch_size(row_unlabelled_indptr) == expected_batch_size
+    assert get_component_batch_size(row_unlabelled_data) == expected_batch_size
+    assert get_component_batch_size(columnar_unlabelled_indptr) == expected_batch_size
+    assert get_component_batch_size(columnar_unlabelled_data) == expected_batch_size
 
 
 @patch("pathlib.Path.open", new_callable=mock_open)
