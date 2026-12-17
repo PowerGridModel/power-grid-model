@@ -84,7 +84,8 @@ enum class YBusElementType : IntS {
     btt = 0b11,
     shunt = 0b100,
     fill_in_ft = 0b101,
-    fill_in_tf = 0b110
+    fill_in_tf = 0b110,
+    branch3_core = 0b111
 };
 
 enum class FaultType : IntS {

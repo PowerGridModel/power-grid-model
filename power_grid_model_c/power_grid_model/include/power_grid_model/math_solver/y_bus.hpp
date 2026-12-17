@@ -120,10 +120,11 @@ struct YBusStructure {
     explicit YBusStructure(MathModelTopology const& topo) {
         Idx const n_bus = topo.n_bus();
         Idx const n_branch = topo.n_branch();
+        Idx const n_branch3_core = topo.n_branch3_core();
         auto const n_fill_in = static_cast<Idx>(topo.fill_in.size());
         // allocate element vector
         std::vector<YBusElementMap> vec_map_element;
-        Idx const total_number_entries = 4 * n_branch + n_bus + 2 * n_fill_in;
+        Idx const total_number_entries = 4 * n_branch + n_branch3_core + n_bus + 2 * n_fill_in;
         vec_map_element.reserve(total_number_entries);
         // add element
         // off diagonal element list
@@ -136,6 +137,10 @@ struct YBusStructure {
                 Idx const bus2 = topo.branch_bus_idx[branch][i % 2]; // 0, 1, 0, 1
                 append_element_vector(vec_map_element, bus1, bus2, static_cast<YBusElementType>(i), branch);
             }
+        }
+        for (Idx core = 0; core != n_branch3_core; ++core) {
+            Idx const bus = topo.branch3_core_bus_idx[core];
+            append_element_vector(vec_map_element, bus, bus, YBusElementType::branch3_core, core);
         }
         // loop shunt
         for (auto const& [bus, shunts] : enumerated_zip_sequence(topo.shunts_per_bus)) {
@@ -258,7 +263,7 @@ struct YBusStructure {
         row_indptr[++row_start] = nnz_counter;
         row_indptr_lu[++row_start_lu] = nnz_counter_lu;
         // for empty shunt and branch, add artificial one element
-        if (topo.n_branch() == 0 && topo.n_shunt() == 0) {
+        if (topo.n_branch() == 0 && topo.n_branch3_core() == 0 && topo.n_shunt() == 0) {
             assert(n_bus == 1);
             nnz_counter = 1;
             nnz_counter_lu = 1;
@@ -401,6 +406,8 @@ template <symmetry_tag sym> class YBus {
 
         assert(std::ssize(math_model_param_incrmt.branch_param) ==
                std::ssize(math_model_param_incrmt.branch_param_to_change));
+        assert(std::ssize(math_model_param_incrmt.branch3_core_param) ==
+               std::ssize(math_model_param_incrmt.branch3_core_param_to_change));
         assert(std::ssize(math_model_param_incrmt.shunt_param) ==
                std::ssize(math_model_param_incrmt.shunt_param_to_change));
         assert(std::ssize(math_model_param_incrmt.source_param) ==
@@ -408,6 +415,9 @@ template <symmetry_tag sym> class YBus {
 
         assert(std::ranges::all_of(math_model_param_incrmt.branch_param_to_change, [&](Idx idx) {
             return 0 <= idx && idx < std::ssize(math_model_param_.branch_param);
+        }));
+        assert(std::ranges::all_of(math_model_param_incrmt.branch3_core_param_to_change, [&](Idx idx) {
+            return 0 <= idx && idx < std::ssize(math_model_param_.branch3_core_param);
         }));
         assert(std::ranges::all_of(math_model_param_incrmt.shunt_param_to_change, [&](Idx idx) {
             return 0 <= idx && idx < std::ssize(math_model_param_.shunt_param);
@@ -419,6 +429,10 @@ template <symmetry_tag sym> class YBus {
         for (auto const& [idx_to_change, params] :
              std::views::zip(math_model_param_incrmt.branch_param_to_change, math_model_param_incrmt.branch_param)) {
             math_model_param_.branch_param[idx_to_change] = params;
+        }
+        for (auto const& [idx_to_change, params] : std::views::zip(math_model_param_incrmt.branch3_core_param_to_change,
+                                                                   math_model_param_incrmt.branch3_core_param)) {
+            math_model_param_.branch3_core_param[idx_to_change] = params;
         }
         for (auto const& [idx_to_change, params] :
              std::views::zip(math_model_param_incrmt.shunt_param_to_change, math_model_param_incrmt.shunt_param)) {
@@ -448,6 +462,7 @@ template <symmetry_tag sym> class YBus {
         auto const& y_bus_entry_indptr = y_bus_struct_->y_bus_entry_indptr;
         auto const& math_param_shunt = math_model_param_.shunt_param;
         auto const& math_param_branch = math_model_param_.branch_param;
+        auto const& math_param_branch3_core = math_model_param_.branch3_core_param;
 
         if (!std::ranges::empty(y_bus_entries)) {
             parameters_changed(true);
@@ -463,6 +478,8 @@ template <symmetry_tag sym> class YBus {
                 if (contribution.element_type == YBusElementType::shunt) {
                     // shunt
                     entry_admittance += math_param_shunt[contribution.idx];
+                } else if (contribution.element_type == YBusElementType::branch3_core) {
+                    entry_admittance += math_param_branch3_core[contribution.idx];
                 } else {
                     // branch
                     entry_admittance +=
@@ -476,6 +493,7 @@ template <symmetry_tag sym> class YBus {
 
     void register_admittance_entries() {
         y_bus_entries_per_branch_ = std::vector<IdxVector>(std::size(math_model_param_.branch_param));
+        y_bus_entries_per_branch3_core_ = std::vector<IdxVector>(std::size(math_model_param_.branch3_core_param));
         y_bus_entries_per_shunt_ = std::vector<IdxVector>(std::size(math_model_param_.shunt_param));
 
         auto const& y_bus_element = y_bus_struct_->y_bus_element;
@@ -488,6 +506,8 @@ template <symmetry_tag sym> class YBus {
                 if (contribution.element_type == YBusElementType::shunt) {
                     // shunt
                     y_bus_entries_per_shunt_[contribution.idx].push_back(entry);
+                } else if (contribution.element_type == YBusElementType::branch3_core) {
+                    y_bus_entries_per_branch3_core_[contribution.idx].push_back(entry);
                 } else {
                     // branch
                     y_bus_entries_per_branch_[contribution.idx].push_back(entry);
@@ -501,6 +521,11 @@ template <symmetry_tag sym> class YBus {
             math_model_param_incrmt.branch_param_to_change |
             std::views::transform([this](Idx idx) -> IdxVector const& { return y_bus_entries_per_branch_[idx]; }) |
             std::views::join;
+        auto affected_by_branch3_core = math_model_param_incrmt.branch3_core_param_to_change |
+                                        std::views::transform([this](Idx idx) -> IdxVector const& {
+                                            return y_bus_entries_per_branch3_core_[idx];
+                                        }) |
+                                        std::views::join;
         auto affected_by_shunt =
             math_model_param_incrmt.shunt_param_to_change |
             std::views::transform([this](Idx idx) -> IdxVector const& { return y_bus_entries_per_shunt_[idx]; }) |
@@ -509,12 +534,15 @@ template <symmetry_tag sym> class YBus {
         // TODO(mgovers): once C++26 is available, we can use std::views::concat
         IdxVector affected_entries;
         affected_entries.reserve(4 * std::ssize(math_model_param_incrmt.branch_param_to_change) +
+                                 std::ssize(math_model_param_incrmt.branch3_core_param_to_change) +
                                  std::ssize(math_model_param_incrmt.shunt_param_to_change));
 #if __cpp_lib_containers_ranges >= 202202L
         affected_entries.append_range(std::move(affected_by_branch));
+        affected_entries.append_range(std::move(affected_by_branch3_core));
         affected_entries.append_range(std::move(affected_by_shunt));
 #else
         std::ranges::copy(std::move(affected_by_branch), std::back_inserter(affected_entries));
+        std::ranges::copy(std::move(affected_by_branch3_core), std::back_inserter(affected_entries));
         std::ranges::copy(std::move(affected_by_shunt), std::back_inserter(affected_entries));
 #endif
         std::ranges::sort(affected_entries);
@@ -616,6 +644,7 @@ template <symmetry_tag sym> class YBus {
     MathModelParam<sym> math_model_param_;
 
     std::vector<IdxVector> y_bus_entries_per_branch_;
+    std::vector<IdxVector> y_bus_entries_per_branch3_core_;
     std::vector<IdxVector> y_bus_entries_per_shunt_;
 
     ParameterChangeSubscribers parameters_changed_callbacks_;

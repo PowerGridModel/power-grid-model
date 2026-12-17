@@ -21,12 +21,23 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
+#include <complex>
 #include <cstddef>
 #include <tuple>
 
 namespace power_grid_model {
 
 class ThreeWindingTransformer : public Branch3 {
+  private:
+    struct ArmParams {
+        DoubleComplex z_series;
+        double k;
+        double uk;
+        double sn;
+        DoubleComplex z_grounding;
+    };
+
   public:
     using InputType = ThreeWindingTransformerInput;
     using UpdateType = ThreeWindingTransformerUpdate;
@@ -231,6 +242,25 @@ class ThreeWindingTransformer : public Branch3 {
         return new_tap;
     }
 
+    std::array<double, 3> tapped_voltages() const {
+        std::array<double, 3> voltage{u1_, u2_, u3_};
+        double const tap_change = tap_direction_ * (tap_pos_ - tap_nom_) * tap_size_;
+        switch (tap_side_) {
+        case Branch3Side::side_1:
+            voltage[0] += tap_change;
+            break;
+        case Branch3Side::side_2:
+            voltage[1] += tap_change;
+            break;
+        case Branch3Side::side_3:
+            voltage[2] += tap_change;
+            break;
+        default:
+            throw BadDataEnumValueError{"tapped_voltages(Branch3Side)", tap_side_};
+        }
+        return voltage;
+    }
+
     std::tuple<double, double, double> calculate_uk() const {
         // adjust uk for tap from min to max range
         double const uk_12_tap =
@@ -283,6 +313,43 @@ class ThreeWindingTransformer : public Branch3 {
         return std::make_tuple(pk_T1, pk_T2, pk_T3);
     }
 
+    std::array<ArmParams, 3> arm_params() const {
+        auto const [u1, u2, u3] = tapped_voltages();
+        auto const [uk_1, uk_2, uk_3] = calculate_uk();
+        auto const [pk_1, pk_2, pk_3] = calculate_pk();
+        std::array<double, 3> const voltage{u1, u2, u3};
+        std::array<double, 3> const rated_voltage{u1_rated_, u2_rated_, u3_rated_};
+        std::array<double, 3> const uk{uk_1, uk_2, uk_3};
+        std::array<double, 3> const pk{pk_1, pk_2, pk_3};
+        std::array<double, 3> const sn{sn_1_, sn_2_, sn_3_};
+        std::array<DoubleComplex, 3> const grounding{
+            calculate_z_pu(z_grounding_1_, u1_rated_),
+            calculate_z_pu(z_grounding_2_, u2_rated_),
+            calculate_z_pu(z_grounding_3_, u3_rated_),
+        };
+
+        std::array<ArmParams, 3> result;
+        for (size_t i = 0; i != result.size(); ++i) {
+            double const z_abs = cabs(uk[i]) * u1 * u1 / sn[i];
+            double const z_real = pk[i] * u1 * u1 / sn[i] / sn[i];
+            double const z_imag_squared = z_abs * z_abs - z_real * z_real;
+            double const uk_sign = uk[i] >= 0.0 ? 1.0 : -1.0;
+            DoubleComplex const z_series =
+                (DoubleComplex{z_real, uk_sign * (z_imag_squared > 0.0 ? std::sqrt(z_imag_squared) : 0.0)} *
+                 base_power_3p / (u1_rated_ * u1_rated_));
+            double const k = (voltage[i] / u1) / (rated_voltage[i] / u1_rated_);
+            result[i] = {.z_series = z_series, .k = k, .uk = uk[i], .sn = sn[i], .z_grounding = grounding[i] / k / k};
+        }
+        return result;
+    }
+
+    static DoubleComplex calculate_z_pu(DoubleComplex z, double rated_voltage) {
+        z.real(is_nan(z.real()) ? 0.0 : z.real());
+        z.imag(is_nan(z.imag()) ? 0.0 : z.imag());
+        double const base_z = rated_voltage * rated_voltage / base_power_3p;
+        return z / base_z;
+    }
+
     /*
     A three winding transformer can be modelled as three two winding transformers, between the three nodes and the
     dummy node:
@@ -313,19 +380,7 @@ class ThreeWindingTransformer : public Branch3 {
     */
     std::array<Transformer, 3> convert_to_two_winding_transformers() const {
         // off nominal tap ratio
-        auto const [u1, u2, u3] = [this]() {
-            double result_u1 = u1_;
-            double result_u2 = u2_;
-            double result_u3 = u3_;
-            if (tap_side_ == Branch3Side::side_1) {
-                result_u1 += tap_direction_ * (tap_pos_ - tap_nom_) * tap_size_;
-            } else if (tap_side_ == Branch3Side::side_2) {
-                result_u2 += tap_direction_ * (tap_pos_ - tap_nom_) * tap_size_;
-            } else {
-                result_u3 += tap_direction_ * (tap_pos_ - tap_nom_) * tap_size_;
-            }
-            return std::make_tuple(result_u1, result_u2, result_u3);
-        }();
+        auto const [u1, u2, u3] = tapped_voltages();
 
         auto const [uk_T1, uk_T2, uk_T3] = calculate_uk();
         auto const [pk_T1, pk_T2, pk_T3] = calculate_pk();
@@ -427,6 +482,84 @@ class ThreeWindingTransformer : public Branch3 {
         return {T1, T2, T3};
     }
 
+    DoubleComplex zero_sequence_core_admittance() const {
+        double const y_abs = i0_zero_sequence_ * sn_1_ / base_power_3p;
+        double const g = p0_zero_sequence_ / base_power_3p;
+        double const b_squared = y_abs * y_abs - g * g;
+        return {g, b_squared > 0.0 ? -std::sqrt(b_squared) : 0.0};
+    }
+
+    std::array<double, 3> zero_sequence_polarity() const {
+        std::array<WindingType, 3> const winding{winding_1_, winding_2_, winding_3_};
+        std::array<IntS, 3> const clock{0, clock_12_, clock_13_};
+        size_t anchor = std::find(winding.begin(), winding.end(), WindingType::wye_n) - winding.begin();
+        std::array<double, 3> polarity{1.0, 1.0, 1.0};
+        if (anchor == winding.size()) {
+            return polarity;
+        }
+        for (size_t i = 0; i != winding.size(); ++i) {
+            if (winding[i] != WindingType::wye_n) {
+                continue;
+            }
+            IntS const relative_clock = map_to_cyclic_range(static_cast<IntS>(clock[i] - clock[anchor]), IntS{12});
+            polarity[i] = relative_clock % 4 == 0 ? 1.0 : -1.0;
+        }
+        return polarity;
+    }
+
+    std::array<BranchCalcParam<symmetric_t>, 3> zero_sequence_arm_param() const {
+        std::array<ArmParams, 3> const arm = arm_params();
+        std::array<WindingType, 3> const winding{winding_1_, winding_2_, winding_3_};
+        std::array<bool, 3> const connected{status_1(), status_2(), status_3()};
+        std::array<double, 3> const polarity = zero_sequence_polarity();
+        std::array<BranchCalcParam<symmetric_t>, 3> result{};
+
+        for (size_t i = 0; i != result.size(); ++i) {
+            switch (winding[i]) {
+            case WindingType::wye_n:
+                if (connected[i]) {
+                    DoubleComplex const y = 1.0 / (arm[i].z_series + 3.0 * arm[i].z_grounding);
+                    DoubleComplex const tau = arm[i].k * polarity[i];
+                    result[i].yff() = y / arm[i].k / arm[i].k;
+                    result[i].yft() = -y / conj(tau);
+                    result[i].ytf() = -y / tau;
+                    result[i].ytt() = y;
+                }
+                break;
+            case WindingType::wye:
+                break;
+            case WindingType::delta:
+                result[i].ytt() = 1.0 / arm[i].z_series;
+                break;
+            case WindingType::zigzag:
+                break;
+            case WindingType::zigzag_n:
+                if (connected[i]) {
+                    DoubleComplex const z = 0.1 * arm[i].z_series + 3.0 * arm[i].z_grounding;
+                    result[i].yff() = (1.0 / z) / arm[i].k / arm[i].k;
+                }
+                break;
+            default:
+                throw BadDataEnumValueError{"zero_sequence_arm_param(WindingType)", winding[i]};
+            }
+        }
+
+        bool const core_has_physical_ground =
+            cabs(zero_sequence_core_admittance()) != 0.0 ||
+            std::find(winding.begin(), winding.end(), WindingType::delta) != winding.end();
+        for (size_t i = 0; i != result.size(); ++i) {
+            bool const floating_terminal = winding[i] == WindingType::wye || winding[i] == WindingType::zigzag ||
+                                           winding[i] == WindingType::delta ||
+                                           (winding[i] == WindingType::wye_n && !core_has_physical_ground);
+            if (connected[i] && floating_terminal && arm[i].uk != 0.0) {
+                double const low_susceptance =
+                    -transformer_low_susceptance_ratio * arm[i].sn / base_power_3p / cabs(arm[i].uk);
+                result[i].yff() += DoubleComplex{0.0, low_susceptance};
+            }
+        }
+        return result;
+    }
+
     // calculate branch parameters
     std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const final {
         std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
@@ -438,11 +571,24 @@ class ThreeWindingTransformer : public Branch3 {
     }
     std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const final {
         std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
-        std::array<BranchCalcParam<asymmetric_t>, 3> transformer_params{};
+        std::array<BranchCalcParam<asymmetric_t>, 3> result{};
+        std::array<BranchCalcParam<symmetric_t>, 3> const zero_sequence = zero_sequence_arm_param();
+        ComplexTensor<asymmetric_t> const sym_matrix = get_sym_matrix();
+        ComplexTensor<asymmetric_t> const sym_matrix_inv = get_sym_matrix_inv();
         for (size_t i = 0; i < transformer_array.size(); i++) {
-            transformer_params[i] = transformer_array[i].calc_param<asymmetric_t>();
+            BranchCalcParam<asymmetric_t> const transformer_param = transformer_array[i].calc_param<asymmetric_t>();
+            for (size_t value = 0; value != transformer_param.value.size(); ++value) {
+                ComplexTensor<asymmetric_t> y012 = dot(sym_matrix_inv, transformer_param.value[value], sym_matrix);
+                y012(0, 0) = zero_sequence[i].value[value];
+                result[i].value[value] = dot(sym_matrix, y012, sym_matrix_inv);
+            }
         }
-        return transformer_params;
+        return result;
+    }
+    ComplexTensor<asymmetric_t> asym_calc_core_param() const final {
+        ComplexTensor<asymmetric_t> y012;
+        y012 << zero_sequence_core_admittance(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0;
+        return dot(get_sym_matrix(), y012, get_sym_matrix_inv());
     }
 };
 

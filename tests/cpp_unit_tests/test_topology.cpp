@@ -251,11 +251,11 @@ TEST_CASE("Test topology") {
         {.group = 0, .pos = 4},   // 8
     };
     comp_coup_ref.branch3 = {
-        {.group = 0, .pos = {5, 6, 7}},     // b0
-        {.group = -1, .pos = {-1, -1, -1}}, // b1
-        {.group = 1, .pos = {2, 3, 4}},     // b2
-        {.group = 1, .pos = {5, 6, 7}},     // b3
-        {.group = 2, .pos = {0, 1, 2}},     // b4
+        {.group = 0, .pos = {5, 6, 7}, .core_pos = 0},      // b0
+        {.group = -1, .pos = {-1, -1, -1}, .core_pos = -1}, // b1
+        {.group = 1, .pos = {2, 3, 4}, .core_pos = 0},      // b2
+        {.group = 1, .pos = {5, 6, 7}, .core_pos = 1},      // b3
+        {.group = 2, .pos = {0, 1, 2}, .core_pos = 0},      // b4
     };
     comp_coup_ref.load_gen = {
         {.group = 0, .pos = 0}, {.group = -1, .pos = -1}, {.group = 1, .pos = 0}, {.group = 0, .pos = 1}};
@@ -288,6 +288,7 @@ TEST_CASE("Test topology") {
     math0.slack_bus = 1;
     math0.sources_per_bus = {from_dense, {1}, 5};
     math0.branch_bus_idx = {{1, 2}, {1, 4}, {4, -1}, {-1, 0}, {2, 2}, {2, 3}, {4, 3}, {0, 3}};
+    math0.branch3_core_bus_idx = {3};
     math0.phase_shift = {0.0, 0.0, 0.0, 0.0, -1.0};
     math0.load_gens_per_bus = {from_dense, {1, 2}, 5};
     math0.load_gen_type = {LoadGenType::const_pq, LoadGenType::const_y};
@@ -309,6 +310,7 @@ TEST_CASE("Test topology") {
     math1.slack_bus = 5;
     math1.sources_per_bus = {from_dense, {5}, 6};
     math1.branch_bus_idx = {{5, 4}, {4, 5}, {-1, 1}, {0, 1}, {5, 1}, {4, 3}, {2, 3}, {2, 3}};
+    math1.branch3_core_bus_idx = {1, 3};
     math1.phase_shift = {0, 0, 0, 0, 0, 0};
     math1.load_gens_per_bus = {from_dense, {5}, 6};
     math1.load_gen_type = {LoadGenType::const_i};
@@ -326,6 +328,7 @@ TEST_CASE("Test topology") {
     math2.slack_bus = 1;
     math2.sources_per_bus = {from_dense, {1}, 2};
     math2.branch_bus_idx = {{1, 0}, {1, 0}, {1, 0}};
+    math2.branch3_core_bus_idx = {0};
     math2.phase_shift = {0, 0};
     math2.load_gens_per_bus = {from_dense, {}, 2};
     math2.load_gen_type = {};
@@ -364,6 +367,7 @@ TEST_CASE("Test topology") {
             CHECK(math.n_bus() == math_ref.n_bus());
             check_equal(math.sources_per_bus, math_ref.sources_per_bus);
             CHECK(math.branch_bus_idx == math_ref.branch_bus_idx);
+            CHECK(math.branch3_core_bus_idx == math_ref.branch3_core_bus_idx);
             CHECK(math.phase_shift == math_ref.phase_shift);
             check_equal(math.load_gens_per_bus, math_ref.load_gens_per_bus);
             CHECK(math.load_gen_type == math_ref.load_gen_type);

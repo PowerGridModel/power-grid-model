@@ -167,6 +167,7 @@ struct MathModelTopology {
     bool is_radial{};
     std::vector<double> phase_shift;
     std::vector<BranchIdx> branch_bus_idx;
+    std::vector<Idx> branch3_core_bus_idx;
     std::vector<BranchIdx> fill_in;
     DenseGroupedIdxVector sources_per_bus;
     DenseGroupedIdxVector shunts_per_bus;
@@ -187,6 +188,8 @@ struct MathModelTopology {
     Idx n_bus() const { return static_cast<Idx>(phase_shift.size()); }
 
     Idx n_branch() const { return static_cast<Idx>(branch_bus_idx.size()); }
+
+    Idx n_branch3_core() const { return static_cast<Idx>(branch3_core_bus_idx.size()); }
 
     Idx n_source() const { return sources_per_bus.element_size(); }
 
@@ -246,6 +249,7 @@ template <symmetry_tag sym_type> struct MathModelParam {
     using sym = sym_type;
 
     std::vector<BranchCalcParam<sym>> branch_param;
+    ComplexTensorVector<sym> branch3_core_param;
     ComplexTensorVector<sym> shunt_param;
     std::vector<SourceCalcParam> source_param;
 };
@@ -254,10 +258,12 @@ template <symmetry_tag sym_type> struct MathModelParamIncrement {
     using sym = sym_type;
 
     std::vector<BranchCalcParam<sym>> branch_param;
+    ComplexTensorVector<sym> branch3_core_param;
     ComplexTensorVector<sym> shunt_param;
     std::vector<SourceCalcParam> source_param;
 
     IdxVector branch_param_to_change; // indices of changed branch_param
+    IdxVector branch3_core_param_to_change;
     IdxVector shunt_param_to_change;  // indices of changed shunt_param
     IdxVector source_param_to_change; // indices of changed source_param
 };
@@ -554,6 +560,7 @@ struct Idx2DBranch3 {
     // 1: node 1 -> internal node
     // 2: node 2 -> internal node
     std::array<Idx, 3> pos{};
+    Idx core_pos{};
 
     friend constexpr bool operator==(Idx2DBranch3 const& x, Idx2DBranch3 const& y) = default;
 };

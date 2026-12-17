@@ -314,6 +314,8 @@ template <symmetry_tag sym_type> class NewtonRaphsonSESolver {
                     YBusElementType const type = y_bus.y_bus_element()[element_idx].element_type;
 
                     switch (type) {
+                    case YBusElementType::branch3_core:
+                        break;
                     case YBusElementType::shunt:
                         if (measured_values.has_shunt(obj)) {
                             auto const& ys = param.shunt_param[obj];

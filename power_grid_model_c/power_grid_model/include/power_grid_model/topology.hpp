@@ -175,8 +175,8 @@ class Topology {
 
     void reset_topology() {
         constexpr auto unknown_idx2d = Idx2D{.group = disconnected, .pos = disconnected};
-        constexpr auto unknown_idx2d_branch3 =
-            Idx2DBranch3{.group = disconnected, .pos = {disconnected, disconnected, disconnected}};
+        constexpr auto unknown_idx2d_branch3 = Idx2DBranch3{
+            .group = disconnected, .pos = {disconnected, disconnected, disconnected}, .core_pos = disconnected};
 
         comp_coup_.node.resize(comp_topo_.n_node_total(), unknown_idx2d);
         comp_coup_.branch.resize(comp_topo_.branch_node_idx.size(), unknown_idx2d);
@@ -444,6 +444,8 @@ class Topology {
             // TODO make this const
             Idx2DBranch3 idx_branch3{};
             idx_branch3.group = math_group;
+            idx_branch3.core_pos = math_topology_[math_group].n_branch3_core();
+            math_topology_[math_group].branch3_core_bus_idx.push_back(j_math.pos);
             // loop 3 way as indices n
             for (size_t n = 0; n != 3; ++n) {
                 // get and set branch idx in math model

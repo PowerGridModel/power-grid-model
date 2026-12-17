@@ -58,8 +58,16 @@ constexpr void add_to_math_model_params(std::vector<MathModelParamType>& math_mo
     // assign parameters, branch3 param consists of three branch parameters
     auto branch3_param = state.components.template get_item_by_seq<Branch3>(topology_sequence_idx)
                              .template calc_param<typename MathModelParamType::sym>();
+    auto branch3_core_param = state.components.template get_item_by_seq<Branch3>(topology_sequence_idx)
+                                  .template calc_core_param<typename MathModelParamType::sym>();
 
     auto& model_params = math_model_param[math_idx.group];
+    if constexpr (std::derived_from<MathModelParamType, MathModelParamIncrement<typename MathModelParamType::sym>>) {
+        model_params.branch3_core_param.push_back(std::move(branch3_core_param));
+        model_params.branch3_core_param_to_change.push_back(math_idx.core_pos);
+    } else {
+        model_params.branch3_core_param[math_idx.core_pos] = std::move(branch3_core_param);
+    }
     for (Idx const branch2 : IdxRange{3}) {
 
         if constexpr (std::derived_from<MathModelParamType,
@@ -205,6 +213,7 @@ inline std::vector<MathModelParam<sym>> get_math_param(main_model_state_c auto c
     std::vector<MathModelParam<sym>> math_param(n_math_solvers);
     for (Idx const i : IdxRange{n_math_solvers}) {
         math_param[i].branch_param.resize(state.math_topology[i]->n_branch());
+        math_param[i].branch3_core_param.resize(state.math_topology[i]->n_branch3_core());
         math_param[i].shunt_param.resize(state.math_topology[i]->n_shunt());
         math_param[i].source_param.resize(state.math_topology[i]->n_source());
     }

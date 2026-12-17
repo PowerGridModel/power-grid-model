@@ -130,6 +130,14 @@ TEST_CASE("Test three winding transformer") {
         CHECK(vec[0].tap_min() == -8);
         CHECK(vec[0].tap_max() == 10);
         CHECK(vec[0].tap_nom() == 0);
+        CHECK(vec[0].i0_zero_sequence() == doctest::Approx(0.1));
+        CHECK(vec[0].p0_zero_sequence() == doctest::Approx(50e3));
+        ThreeWindingTransformerInput explicit_zero_sequence = input;
+        explicit_zero_sequence.i0_zero_sequence = 0.0;
+        explicit_zero_sequence.p0_zero_sequence = 0.0;
+        ThreeWindingTransformer const explicit_transformer{explicit_zero_sequence, 138e3, 69e3, 13.8e3};
+        CHECK(explicit_transformer.i0_zero_sequence() == 0.0);
+        CHECK(explicit_transformer.p0_zero_sequence() == 0.0);
     }
 
     for (ThreeWindingTransformer const& transformer3 : vec) {
@@ -167,6 +175,8 @@ TEST_CASE("Test three winding transformer") {
                               .pk = pk_t1,
                               .i0 = 0.1,
                               .p0 = 50e3,
+                              .i0_zero_sequence = 0.0,
+                              .p0_zero_sequence = 0.0,
                               .winding_from = WindingType::wye_n,
                               .winding_to = WindingType::wye_n,
                               .clock = 0,
@@ -308,21 +318,6 @@ TEST_CASE("Test three winding transformer") {
             }
         }
     }
-    // asym admittance
-    for (size_t trafo = 0; trafo < trafos_vec.size(); ++trafo) {
-        std::array<BranchCalcParam<asymmetric_t>, 3> calc_params = vec[trafo].calc_param<asymmetric_t>();
-        std::array<BranchCalcParam<asymmetric_t>, 3> test_params = vec[trafo].calc_param<asymmetric_t>();
-        for (size_t i = 0; i < 3; ++i) {
-            calc_params[i] = trafos_vec[trafo][i].calc_param<asymmetric_t>();
-        }
-        for (size_t i = 0; i < 3; i++) {
-            for (size_t value_no = 0; value_no < calc_params[i].value.size(); ++value_no) {
-                CHECK((cabs(calc_params[i].value[value_no] - test_params[i].value[value_no]) < numerical_tolerance)
-                          .all());
-            }
-        }
-    }
-
     // Check phase shift
     std::array<double, 3> test_shift = vec[0].phase_shift();
     std::array<double, 3> shift = {0.0, -1 * deg_30, -1 * deg_30};
@@ -652,6 +647,454 @@ TEST_CASE("Test three winding transformer") {
         CHECK(trafo_vec[0].tap_pos() == 1);
         CHECK(trafo_vec[1].tap_pos() == 0);
         CHECK(trafo_vec[1].tap_nom() == 0);
+    }
+}
+
+namespace {
+
+ThreeWindingTransformerInput make_zero_sequence_input() {
+    return {.id = 1,
+            .node_1 = 2,
+            .node_2 = 3,
+            .node_3 = 4,
+            .status_1 = 1,
+            .status_2 = 1,
+            .status_3 = 1,
+            .u1 = 110e3,
+            .u2 = 33e3,
+            .u3 = 11e3,
+            .sn_1 = 100e6,
+            .sn_2 = 80e6,
+            .sn_3 = 30e6,
+            .uk_12 = 0.12,
+            .uk_13 = 0.09,
+            .uk_23 = 0.07,
+            .pk_12 = 400e3,
+            .pk_13 = 250e3,
+            .pk_23 = 180e3,
+            .i0 = 0.008,
+            .p0 = 40e3,
+            .i0_zero_sequence = 0.03,
+            .p0_zero_sequence = 20e3,
+            .winding_1 = WindingType::wye,
+            .winding_2 = WindingType::wye_n,
+            .winding_3 = WindingType::delta,
+            .clock_12 = 0,
+            .clock_13 = 1,
+            .tap_side = Branch3Side::side_1,
+            .tap_pos = 0,
+            .tap_min = -8,
+            .tap_max = 8,
+            .tap_nom = 0,
+            .tap_size = 550.0,
+            .uk_12_min = nan,
+            .uk_12_max = nan,
+            .uk_13_min = nan,
+            .uk_13_max = nan,
+            .uk_23_min = nan,
+            .uk_23_max = nan,
+            .pk_12_min = nan,
+            .pk_12_max = nan,
+            .pk_13_min = nan,
+            .pk_13_max = nan,
+            .pk_23_min = nan,
+            .pk_23_max = nan,
+            .r_grounding_1 = 0.5,
+            .x_grounding_1 = 1.5,
+            .r_grounding_2 = 0.2,
+            .x_grounding_2 = 0.8,
+            .r_grounding_3 = 0.1,
+            .x_grounding_3 = 0.3};
+}
+
+double expected_adjusted_tap_value(double tap_pos, double tap_min, double tap_max, double tap_nom, double value,
+                                   double value_min, double value_max) {
+    if (is_nan(value_min)) {
+        value_min = value;
+    }
+    if (is_nan(value_max)) {
+        value_max = value;
+    }
+    if (tap_pos >= std::min(tap_nom, tap_max) && tap_pos <= std::max(tap_nom, tap_max)) {
+        return tap_max == tap_nom ? value : value + (tap_pos - tap_nom) * (value_max - value) / (tap_max - tap_nom);
+    }
+    return tap_min == tap_nom ? value : value + (tap_pos - tap_nom) * (value_min - value) / (tap_min - tap_nom);
+}
+
+struct ExpectedZeroSequence {
+    std::array<BranchCalcParam<symmetric_t>, 3> arm;
+    DoubleComplex core;
+};
+
+ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransformerInput const& input,
+                                                          std::array<double, 3> rated_voltage) {
+    std::array<double, 3> voltage{input.u1, input.u2, input.u3};
+    std::array<double, 3> const sn{input.sn_1, input.sn_2, input.sn_3};
+    double const tap_direction = input.tap_max > input.tap_min ? 1.0 : -1.0;
+    voltage[static_cast<size_t>(input.tap_side)] += tap_direction * (input.tap_pos - input.tap_nom) * input.tap_size;
+
+    std::array<double, 3> pair_uk = {
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.uk_12,
+                                    input.uk_12_min, input.uk_12_max),
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.uk_13,
+                                    input.uk_13_min, input.uk_13_max),
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.uk_23,
+                                    input.uk_23_min, input.uk_23_max),
+    };
+    std::array<double, 3> pair_pk = {
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.pk_12,
+                                    input.pk_12_min, input.pk_12_max),
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.pk_13,
+                                    input.pk_13_min, input.pk_13_max),
+        expected_adjusted_tap_value(input.tap_pos, input.tap_min, input.tap_max, input.tap_nom, input.pk_23,
+                                    input.pk_23_min, input.pk_23_max),
+    };
+
+    for (size_t i = 0; i != pair_uk.size(); ++i) {
+        auto const [side_a, side_b] =
+            i == 0 ? std::pair{0zu, 1zu} : (i == 1 ? std::pair{0zu, 2zu} : std::pair{1zu, 2zu});
+        double const ratio = sn[0] / std::min(sn[side_a], sn[side_b]);
+        pair_uk[i] *= ratio;
+        pair_pk[i] *= ratio * ratio;
+    }
+
+    std::array<double, 3> uk{
+        0.5 * (pair_uk[0] + pair_uk[1] - pair_uk[2]),
+        0.5 * (pair_uk[0] + pair_uk[2] - pair_uk[1]) * sn[1] / sn[0],
+        0.5 * (pair_uk[1] + pair_uk[2] - pair_uk[0]) * sn[2] / sn[0],
+    };
+    std::array<double, 3> pk{
+        0.5 * (pair_pk[0] + pair_pk[1] - pair_pk[2]),
+        0.5 * (pair_pk[0] + pair_pk[2] - pair_pk[1]) * sn[1] * sn[1] / sn[0] / sn[0],
+        0.5 * (pair_pk[1] + pair_pk[2] - pair_pk[0]) * sn[2] * sn[2] / sn[0] / sn[0],
+    };
+
+    double const core_abs = input.i0_zero_sequence * sn[0] / base_power_3p;
+    double const core_real = input.p0_zero_sequence / base_power_3p;
+    double const core_imag_squared = core_abs * core_abs - core_real * core_real;
+    DoubleComplex const core{core_real, core_imag_squared > 0.0 ? -std::sqrt(core_imag_squared) : 0.0};
+
+    std::array<WindingType, 3> const winding{input.winding_1, input.winding_2, input.winding_3};
+    std::array<bool, 3> const connected{input.status_1 != 0, input.status_2 != 0, input.status_3 != 0};
+    std::array<IntS, 3> const clock{0, input.clock_12, input.clock_13};
+    size_t const anchor = std::find(winding.begin(), winding.end(), WindingType::wye_n) - winding.begin();
+    std::array<double, 3> polarity{1.0, 1.0, 1.0};
+    if (anchor != winding.size()) {
+        for (size_t i = 0; i != winding.size(); ++i) {
+            if (winding[i] == WindingType::wye_n) {
+                IntS const relative = map_to_cyclic_range(static_cast<IntS>(clock[i] - clock[anchor]), IntS{12});
+                polarity[i] = relative % 4 == 0 ? 1.0 : -1.0;
+            }
+        }
+    }
+
+    std::array<DoubleComplex, 3> const grounding_ohm{
+        DoubleComplex{is_nan(input.r_grounding_1) ? 0.0 : input.r_grounding_1,
+                      is_nan(input.x_grounding_1) ? 0.0 : input.x_grounding_1},
+        DoubleComplex{is_nan(input.r_grounding_2) ? 0.0 : input.r_grounding_2,
+                      is_nan(input.x_grounding_2) ? 0.0 : input.x_grounding_2},
+        DoubleComplex{is_nan(input.r_grounding_3) ? 0.0 : input.r_grounding_3,
+                      is_nan(input.x_grounding_3) ? 0.0 : input.x_grounding_3},
+    };
+
+    ExpectedZeroSequence result{.arm = {}, .core = core};
+    bool const has_delta = std::find(winding.begin(), winding.end(), WindingType::delta) != winding.end();
+    for (size_t i = 0; i != result.arm.size(); ++i) {
+        double const z_abs = cabs(uk[i]) * voltage[0] * voltage[0] / sn[i];
+        double const z_real = pk[i] * voltage[0] * voltage[0] / sn[i] / sn[i];
+        double const z_imag_squared = z_abs * z_abs - z_real * z_real;
+        double const sign = uk[i] >= 0.0 ? 1.0 : -1.0;
+        DoubleComplex const z_series =
+            DoubleComplex{z_real, sign * (z_imag_squared > 0.0 ? std::sqrt(z_imag_squared) : 0.0)} * base_power_3p /
+            rated_voltage[0] / rated_voltage[0];
+        double const k = voltage[i] / voltage[0] * rated_voltage[0] / rated_voltage[i];
+        DoubleComplex const z_grounding =
+            grounding_ohm[i] * base_power_3p / rated_voltage[i] / rated_voltage[i] / k / k;
+
+        switch (winding[i]) {
+        case WindingType::wye_n:
+            if (connected[i]) {
+                DoubleComplex const y = 1.0 / (z_series + 3.0 * z_grounding);
+                DoubleComplex const tau = k * polarity[i];
+                result.arm[i].yff() = y / k / k;
+                result.arm[i].yft() = -y / conj(tau);
+                result.arm[i].ytf() = -y / tau;
+                result.arm[i].ytt() = y;
+            }
+            break;
+        case WindingType::delta:
+            result.arm[i].ytt() = 1.0 / z_series;
+            break;
+        case WindingType::zigzag_n:
+            if (connected[i]) {
+                result.arm[i].yff() = (1.0 / (0.1 * z_series + 3.0 * z_grounding)) / k / k;
+            }
+            break;
+        case WindingType::wye:
+        case WindingType::zigzag:
+            break;
+        default:
+            FAIL("Unexpected winding type");
+        }
+
+        bool const floating = winding[i] == WindingType::wye || winding[i] == WindingType::zigzag ||
+                              winding[i] == WindingType::delta ||
+                              (winding[i] == WindingType::wye_n && cabs(core) == 0.0 && !has_delta);
+        if (connected[i] && floating && uk[i] != 0.0) {
+            result.arm[i].yff() +=
+                DoubleComplex{0.0, -transformer_low_susceptance_ratio * sn[i] / base_power_3p / cabs(uk[i])};
+        }
+    }
+    return result;
+}
+
+void check_zero_sequence(ThreeWindingTransformerInput const& input, std::array<double, 3> rated_voltage) {
+    ThreeWindingTransformer const transformer{input, rated_voltage[0], rated_voltage[1], rated_voltage[2]};
+    auto const actual = transformer.calc_param<asymmetric_t>();
+    ExpectedZeroSequence const expected = independently_expected_zero_sequence(input, rated_voltage);
+    ComplexTensor<asymmetric_t> const matrix = get_sym_matrix();
+    ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
+
+    bool const any_connected = input.status_1 || input.status_2 || input.status_3;
+    if (!any_connected) {
+        for (auto const& arm : actual) {
+            for (auto const& value : arm.value) {
+                CHECK((cabs(value) < numerical_tolerance).all());
+            }
+        }
+        CHECK((cabs(transformer.calc_core_param<asymmetric_t>()) < numerical_tolerance).all());
+        return;
+    }
+    for (size_t arm = 0; arm != actual.size(); ++arm) {
+        for (size_t value = 0; value != actual[arm].value.size(); ++value) {
+            ComplexTensor<asymmetric_t> const y012 = dot(inverse, actual[arm].value[value], matrix);
+            CHECK(cabs(y012(0, 0) - expected.arm[arm].value[value]) < numerical_tolerance);
+            CHECK(cabs(y012(0, 1)) < numerical_tolerance);
+            CHECK(cabs(y012(0, 2)) < numerical_tolerance);
+            CHECK(cabs(y012(1, 0)) < numerical_tolerance);
+            CHECK(cabs(y012(2, 0)) < numerical_tolerance);
+        }
+    }
+    ComplexTensor<asymmetric_t> const core012 = dot(inverse, transformer.calc_core_param<asymmetric_t>(), matrix);
+    CHECK(cabs(core012(0, 0) - expected.core) < numerical_tolerance);
+    CHECK(cabs(core012(1, 1)) < numerical_tolerance);
+    CHECK(cabs(core012(2, 2)) < numerical_tolerance);
+}
+
+constexpr bool is_wye(WindingType winding) { return winding == WindingType::wye || winding == WindingType::wye_n; }
+
+IntS clock_for(WindingType from, WindingType to) { return is_wye(from) == is_wye(to) ? IntS{0} : IntS{1}; }
+
+ThreeWindingTransformerInput permute_input(ThreeWindingTransformerInput input, std::array<size_t, 3> order) {
+    auto const pair = [](std::array<std::array<double, 3>, 3> values, size_t a, size_t b) {
+        return values[std::min(a, b)][std::max(a, b)];
+    };
+
+    std::array<double, 3> const u{input.u1, input.u2, input.u3};
+    std::array<double, 3> const sn{input.sn_1, input.sn_2, input.sn_3};
+    std::array<IntS, 3> const status{input.status_1, input.status_2, input.status_3};
+    std::array<WindingType, 3> const winding{input.winding_1, input.winding_2, input.winding_3};
+    std::array<IntS, 3> const clock{0, input.clock_12, input.clock_13};
+    std::array<double, 3> const r_ground{input.r_grounding_1, input.r_grounding_2, input.r_grounding_3};
+    std::array<double, 3> const x_ground{input.x_grounding_1, input.x_grounding_2, input.x_grounding_3};
+
+    auto pair_matrix = [](double a12, double a13, double a23) {
+        std::array<std::array<double, 3>, 3> result{};
+        result[0][1] = result[1][0] = a12;
+        result[0][2] = result[2][0] = a13;
+        result[1][2] = result[2][1] = a23;
+        return result;
+    };
+
+    input.u1 = u[order[0]];
+    input.u2 = u[order[1]];
+    input.u3 = u[order[2]];
+    input.sn_1 = sn[order[0]];
+    input.sn_2 = sn[order[1]];
+    input.sn_3 = sn[order[2]];
+    input.i0 *= sn[0] / sn[order[0]];
+    input.i0_zero_sequence *= sn[0] / sn[order[0]];
+    input.status_1 = status[order[0]];
+    input.status_2 = status[order[1]];
+    input.status_3 = status[order[2]];
+    input.winding_1 = winding[order[0]];
+    input.winding_2 = winding[order[1]];
+    input.winding_3 = winding[order[2]];
+    input.clock_12 = map_to_cyclic_range(static_cast<IntS>(clock[order[1]] - clock[order[0]]), IntS{12});
+    input.clock_13 = map_to_cyclic_range(static_cast<IntS>(clock[order[2]] - clock[order[0]]), IntS{12});
+    input.r_grounding_1 = r_ground[order[0]];
+    input.r_grounding_2 = r_ground[order[1]];
+    input.r_grounding_3 = r_ground[order[2]];
+    input.x_grounding_1 = x_ground[order[0]];
+    input.x_grounding_2 = x_ground[order[1]];
+    input.x_grounding_3 = x_ground[order[2]];
+
+    auto uk = pair_matrix(input.uk_12, input.uk_13, input.uk_23);
+    auto uk_min = pair_matrix(input.uk_12_min, input.uk_13_min, input.uk_23_min);
+    auto uk_max = pair_matrix(input.uk_12_max, input.uk_13_max, input.uk_23_max);
+    auto pk = pair_matrix(input.pk_12, input.pk_13, input.pk_23);
+    auto pk_min = pair_matrix(input.pk_12_min, input.pk_13_min, input.pk_23_min);
+    auto pk_max = pair_matrix(input.pk_12_max, input.pk_13_max, input.pk_23_max);
+    input.uk_12 = pair(uk, order[0], order[1]);
+    input.uk_13 = pair(uk, order[0], order[2]);
+    input.uk_23 = pair(uk, order[1], order[2]);
+    input.uk_12_min = pair(uk_min, order[0], order[1]);
+    input.uk_13_min = pair(uk_min, order[0], order[2]);
+    input.uk_23_min = pair(uk_min, order[1], order[2]);
+    input.uk_12_max = pair(uk_max, order[0], order[1]);
+    input.uk_13_max = pair(uk_max, order[0], order[2]);
+    input.uk_23_max = pair(uk_max, order[1], order[2]);
+    input.pk_12 = pair(pk, order[0], order[1]);
+    input.pk_13 = pair(pk, order[0], order[2]);
+    input.pk_23 = pair(pk, order[1], order[2]);
+    input.pk_12_min = pair(pk_min, order[0], order[1]);
+    input.pk_13_min = pair(pk_min, order[0], order[2]);
+    input.pk_23_min = pair(pk_min, order[1], order[2]);
+    input.pk_12_max = pair(pk_max, order[0], order[1]);
+    input.pk_13_max = pair(pk_max, order[0], order[2]);
+    input.pk_23_max = pair(pk_max, order[1], order[2]);
+
+    size_t const old_tap_side = static_cast<size_t>(input.tap_side);
+    for (size_t side = 0; side != order.size(); ++side) {
+        if (order[side] == old_tap_side) {
+            input.tap_side = static_cast<Branch3Side>(side);
+            break;
+        }
+    }
+    return input;
+}
+
+} // namespace
+
+TEST_CASE("Three winding transformer zero sequence winding model") {
+    std::array<double, 3> const rated{110e3, 33e3, 11e3};
+    std::array<WindingType, 5> const winding_types{WindingType::wye, WindingType::wye_n, WindingType::delta,
+                                                   WindingType::zigzag, WindingType::zigzag_n};
+
+    SUBCASE("Independent matrix for all winding combinations") {
+        for (WindingType winding_1 : winding_types) {
+            for (WindingType winding_2 : winding_types) {
+                for (WindingType winding_3 : winding_types) {
+                    auto input = make_zero_sequence_input();
+                    input.winding_1 = winding_1;
+                    input.winding_2 = winding_2;
+                    input.winding_3 = winding_3;
+                    input.clock_12 = clock_for(winding_1, winding_2);
+                    input.clock_13 = clock_for(winding_1, winding_3);
+                    CHECK_NOTHROW(check_zero_sequence(input, rated));
+                }
+            }
+        }
+    }
+
+    SUBCASE("Required named configurations and zero-sequence polarity") {
+        std::array<std::array<WindingType, 3>, 3> configurations{{
+            {WindingType::wye, WindingType::wye_n, WindingType::delta},
+            {WindingType::wye_n, WindingType::wye_n, WindingType::delta},
+            {WindingType::delta, WindingType::wye, WindingType::wye_n},
+        }};
+        for (auto const& winding : configurations) {
+            auto input = make_zero_sequence_input();
+            input.winding_1 = winding[0];
+            input.winding_2 = winding[1];
+            input.winding_3 = winding[2];
+            input.clock_12 = clock_for(winding[0], winding[1]);
+            input.clock_13 = clock_for(winding[0], winding[2]);
+            check_zero_sequence(input, rated);
+        }
+
+        for (IntS clock : std::array<IntS, 4>{0, 2, 6, 10}) {
+            auto input = make_zero_sequence_input();
+            input.winding_1 = WindingType::wye_n;
+            input.winding_2 = WindingType::wye_n;
+            input.winding_3 = WindingType::wye_n;
+            input.clock_12 = clock;
+            input.clock_13 = map_to_cyclic_range(static_cast<IntS>(clock + 2), IntS{12});
+            check_zero_sequence(input, rated);
+        }
+    }
+
+    SUBCASE("Every individual terminal status") {
+        auto input = make_zero_sequence_input();
+        input.winding_1 = WindingType::wye_n;
+        input.winding_2 = WindingType::wye_n;
+        input.winding_3 = WindingType::delta;
+        for (IntS status_mask = 0; status_mask != 8; ++status_mask) {
+            input.status_1 = static_cast<IntS>((status_mask & 1) != 0);
+            input.status_2 = static_cast<IntS>((status_mask & 2) != 0);
+            input.status_3 = static_cast<IntS>((status_mask & 4) != 0);
+            check_zero_sequence(input, rated);
+        }
+    }
+
+    SUBCASE("Tap on every side") {
+        for (Branch3Side side : std::array{Branch3Side::side_1, Branch3Side::side_2, Branch3Side::side_3}) {
+            auto input = make_zero_sequence_input();
+            input.tap_side = side;
+            input.tap_pos = side == Branch3Side::side_2 ? -4 : 5;
+            check_zero_sequence(input, rated);
+        }
+    }
+
+    SUBCASE("Terminal permutation invariance") {
+        auto input = make_zero_sequence_input();
+        input.winding_1 = WindingType::wye;
+        input.winding_2 = WindingType::wye_n;
+        input.winding_3 = WindingType::delta;
+        input.clock_12 = 0;
+        input.clock_13 = 1;
+        ThreeWindingTransformer const reference{input, rated[0], rated[1], rated[2]};
+        auto const reference_params = reference.calc_param<asymmetric_t>();
+        ComplexTensor<asymmetric_t> const matrix = get_sym_matrix();
+        ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
+        DoubleComplex const reference_core = dot(inverse, reference.calc_core_param<asymmetric_t>(), matrix)(0, 0);
+
+        std::array<std::array<size_t, 3>, 6> permutations{{
+            {0, 1, 2},
+            {0, 2, 1},
+            {1, 0, 2},
+            {1, 2, 0},
+            {2, 0, 1},
+            {2, 1, 0},
+        }};
+        std::array<double, 3> const base_rated{rated};
+        for (auto order : permutations) {
+            auto permuted = permute_input(input, order);
+            ThreeWindingTransformer const transformer{permuted, base_rated[order[0]], base_rated[order[1]],
+                                                      base_rated[order[2]]};
+            auto const actual_params = transformer.calc_param<asymmetric_t>();
+            for (size_t side = 0; side != order.size(); ++side) {
+                for (size_t value = 0; value != actual_params[side].value.size(); ++value) {
+                    DoubleComplex const actual_zero = dot(inverse, actual_params[side].value[value], matrix)(0, 0);
+                    DoubleComplex const expected_zero =
+                        dot(inverse, reference_params[order[side]].value[value], matrix)(0, 0);
+                    CHECK(cabs(actual_zero - expected_zero) < numerical_tolerance);
+                }
+            }
+            DoubleComplex const actual_core = dot(inverse, transformer.calc_core_param<asymmetric_t>(), matrix)(0, 0);
+            CHECK(cabs(actual_core - reference_core) < numerical_tolerance);
+        }
+    }
+
+    SUBCASE("Grounded winding permutations preserve polarity") {
+        auto input = make_zero_sequence_input();
+        input.winding_1 = WindingType::wye_n;
+        input.winding_2 = WindingType::wye_n;
+        input.winding_3 = WindingType::delta;
+        input.clock_12 = 2;
+        input.clock_13 = 1;
+        std::array<std::array<size_t, 3>, 6> permutations{{
+            {0, 1, 2},
+            {0, 2, 1},
+            {1, 0, 2},
+            {1, 2, 0},
+            {2, 0, 1},
+            {2, 1, 0},
+        }};
+        for (auto order : permutations) {
+            auto const permuted = permute_input(input, order);
+            check_zero_sequence(permuted, {rated[order[0]], rated[order[1]], rated[order[2]]});
+        }
     }
 }
 

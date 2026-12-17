@@ -108,6 +108,16 @@ class Branch3 : public Base {
             return asym_calc_param();
         }
     }
+    template <symmetry_tag sym> ComplexTensor<sym> calc_core_param(bool is_connected_to_source = true) const {
+        if (!energized(is_connected_to_source)) {
+            return {};
+        }
+        if constexpr (is_symmetric_v<sym>) {
+            return sym_calc_core_param();
+        } else {
+            return asym_calc_core_param();
+        }
+    }
 
     template <symmetry_tag sym>
     Branch3Output<sym> get_output(BranchSolverOutput<sym> const& branch_solver_output1,
@@ -235,6 +245,8 @@ class Branch3 : public Base {
 
     virtual std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const = 0;
     virtual std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const = 0;
+    virtual ComplexTensor<symmetric_t> sym_calc_core_param() const { return {}; }
+    virtual ComplexTensor<asymmetric_t> asym_calc_core_param() const { return {}; }
 };
 
 } // namespace power_grid_model

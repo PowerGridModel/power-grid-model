@@ -210,6 +210,9 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
                      element_idx != y_bus.y_bus_entry_indptr()[data_idx + 1]; ++element_idx) {
                     Idx const obj = y_bus.y_bus_element()[element_idx].idx;
                     YBusElementType const type = y_bus.y_bus_element()[element_idx].element_type;
+                    if (type == YBusElementType::branch3_core) {
+                        continue;
+                    }
                     // shunt
                     if (type == YBusElementType::shunt) {
                         if (measured_value.has_shunt(obj)) {
@@ -313,6 +316,9 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
                  element_idx != y_bus.y_bus_entry_indptr()[data_idx + 1]; ++element_idx) {
                 Idx const obj = y_bus.y_bus_element()[element_idx].idx;
                 YBusElementType const type = y_bus.y_bus_element()[element_idx].element_type;
+                if (type == YBusElementType::branch3_core) {
+                    continue;
+                }
                 // shunt
                 if (type == YBusElementType::shunt) {
                     if (measured_value.has_shunt(obj)) {

@@ -44,6 +44,10 @@ auto convert_to_asymmetrical(MathModelParam<symmetric_t> const& param_sym,
             param_asym.branch_param[i].value[j] = ComplexTensor<asymmetric_t>{param_sym.branch_param[i].value[j]};
         }
     }
+    param_asym.branch3_core_param.resize(param_sym.branch3_core_param.size());
+    for (size_t i = 0; i < param_sym.branch3_core_param.size(); ++i) {
+        param_asym.branch3_core_param[i] = ComplexTensor<asymmetric_t>{param_sym.branch3_core_param[i]};
+    }
     param_asym.shunt_param.resize(param_sym.shunt_param.size());
     for (size_t i = 0; i < param_sym.shunt_param.size(); i++) {
         param_asym.shunt_param[i] = ComplexTensor<asymmetric_t>{param_sym.shunt_param[i]};
@@ -568,12 +572,14 @@ TEST_CASE("Incremental update y-bus") {
                                 return param_sym_update.branch_param[i];
                             }) |
                             std::ranges::to<std::vector>(),
+            .branch3_core_param = {},
             .shunt_param = shunt_param_to_change_views | std::views::transform([&param_sym_update](Idx i) {
                                return param_sym_update.shunt_param[i];
                            }) |
                            std::ranges::to<std::vector>(),
             .source_param = {},
             .branch_param_to_change = std::move(branch_param_to_change_views),
+            .branch3_core_param_to_change = {},
             .shunt_param_to_change = std::move(shunt_param_to_change_views),
             .source_param_to_change = {},
         };
@@ -595,12 +601,14 @@ TEST_CASE("Incremental update y-bus") {
 
         MathModelParamIncrement<symmetric_t> const math_model_param_incrmt{
             .branch_param = {},
+            .branch3_core_param = {},
             .shunt_param = {},
             .source_param = source_param_to_change_views | std::views::transform([&param_sym_update](Idx i) {
                                 return param_sym_update.source_param[i];
                             }) |
                             std::ranges::to<std::vector>(),
             .branch_param_to_change = {},
+            .branch3_core_param_to_change = {},
             .shunt_param_to_change = {},
             .source_param_to_change = source_param_to_change_views,
         };
@@ -746,6 +754,32 @@ TEST_CASE("Test counting_sort_element") {
             CHECK(vec[i].pos == expected_positions[i]);
         }
     }
+}
+
+TEST_CASE("Branch3 core admittance is assembled and updated separately") {
+    MathModelTopology topology{};
+    topology.phase_shift.resize(1, 0.0);
+    topology.branch3_core_bus_idx = {0};
+
+    MathModelParam<symmetric_t> param;
+    param.branch3_core_param = {3.0 - 4.0i};
+    YBus<symmetric_t> y_bus{topology, param};
+
+    CHECK(y_bus.nnz() == 1);
+    CHECK(cabs(y_bus.admittance()[0] - param.branch3_core_param[0]) < numerical_tolerance);
+
+    MathModelParamIncrement<symmetric_t> increment{
+        .branch_param = {},
+        .branch3_core_param = {5.0 - 6.0i},
+        .shunt_param = {},
+        .source_param = {},
+        .branch_param_to_change = {},
+        .branch3_core_param_to_change = {0},
+        .shunt_param_to_change = {},
+        .source_param_to_change = {},
+    };
+    y_bus.update_admittance_increment(increment);
+    CHECK(cabs(y_bus.admittance()[0] - increment.branch3_core_param[0]) < numerical_tolerance);
 }
 
 } // namespace power_grid_model
