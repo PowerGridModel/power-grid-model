@@ -347,7 +347,8 @@ template <rk2_tensor Matrix> class DenseLUFactor {
     // A running maximum per row (fixed size, independent rows), then a reduction over the rows: the first column
     // that has the maximum wins, then the first row.
     static Biggest find_biggest(Matrix const& matrix, Idx pivot) {
-        constexpr double skip = std::numeric_limits<double>::infinity(); // rows above the pivot: never bigger
+        // static: read in the lambda below without a capture (MSVC)
+        static constexpr double skip = std::numeric_limits<double>::infinity(); // rows above the pivot: never bigger
         std::array<double, size> row_score; // NOLINT(cppcoreguidelines-pro-type-member-init)
         std::array<Idx, size> row_col;      // NOLINT(cppcoreguidelines-pro-type-member-init)
         unrolled_for<size>([&matrix, &row_score, &row_col, pivot]<Idx r> {
