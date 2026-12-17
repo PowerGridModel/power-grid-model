@@ -509,6 +509,24 @@ TEST_CASE("Three phase tensor - complex division at the range limits") {
         CHECK(std::abs(divide(z, z) - 1.0) < 1e-15);
         CHECK(std::abs(divide(DoubleComplex{value, -value}, z) + 1.0i) < 1e-15);
     }
+    // element-wise: 1e-309 sends the whole array to the safe path, which must keep the other coefficients exact
+    ComplexValue<asymmetric_t> const z{DoubleComplex{1e-309, 1e-309}, DoubleComplex{1.0, 1.0},
+                                       DoubleComplex{1e308, 1e308}};
+    CHECK(std::abs((z / z(0))(0) - 1.0) < 1e-15);
+    ComplexValue<asymmetric_t> const unit = z / z;
+    for (Idx const i : IdxRange{3}) {
+        CAPTURE(i);
+        CHECK(std::abs(unit(i) - 1.0) < 1e-15);
+    }
+    ComplexValue<asymmetric_t> w{z};
+    w /= z;
+    CHECK((w == unit).all());
+    // opt-in fast path: same as / for divisors of normal size
+    ComplexValue<asymmetric_t> const y{DoubleComplex{1.0, -2.0}, DoubleComplex{0.5, 0.25}, DoubleComplex{-3.0, 1.0}};
+    CHECK((divide_unchecked(y, y(1)) == y / y(1)).all());
+    CHECK((divide_unchecked(y, y) == y / y).all());
+    // non-finite results as std::complex division (Annex G): nonzero / 0 is infinite
+    CHECK(std::isinf(std::abs((z / ComplexValue<asymmetric_t>{0.0, 1.0, 1.0})(0))));
 }
 
 } // namespace power_grid_model

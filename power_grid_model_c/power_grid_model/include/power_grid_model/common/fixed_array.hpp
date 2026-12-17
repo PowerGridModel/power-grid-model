@@ -43,14 +43,18 @@ struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
 
-// Complex quotient scaled by s = max(|re|, |im|) of the divisor. Falls back to std::complex division if that
-// overflows (s < ~5.6e-308, huge operands) or the inputs are not finite.
-constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
+// Complex quotient scaled by s = max(|re|, |im|) of the divisor. Branch-free, but inf/NaN if that overflows
+// (s < ~5.6e-308, huge operands) or the inputs are not finite.
+constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex const& y) {
     double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
     double const c = y.real() * inv_scale;
     double const d = y.imag() * inv_scale;
     double const factor = inv_scale / ((c * c) + (d * d));
-    DoubleComplex const result{((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
+    return {((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
+}
+// divide_unchecked, with a fallback to std::complex division if its result is not finite.
+constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
+    DoubleComplex const result = divide_unchecked(x, y);
     // false for inf and NaN
     constexpr double max = std::numeric_limits<double>::max();
     if (std::abs(result.real()) <= max && std::abs(result.imag()) <= max) [[likely]] {
@@ -87,6 +91,21 @@ template <class A> constexpr decltype(auto) coefficient(A const& a, Idx r, Idx c
     } else {
         return a;
     }
+}
+
+template <class A> using coefficient_t = std::remove_cvref_t<decltype(coefficient(std::declval<A const&>(), 0, 0))>;
+
+// One branch-free check: inf and NaN propagate through the sum. A finite sum that overflows is a false alarm only.
+template <array_like A>
+    requires std::same_as<typename A::Scalar, DoubleComplex>
+constexpr bool all_finite(A const& a) {
+    double sum = 0.0;
+    for (Idx const c : IdxRange{A::ColsAtCompileTime}) {
+        for (Idx const r : IdxRange{A::RowsAtCompileTime}) {
+            sum += std::abs(a(r, c).real()) + std::abs(a(r, c).imag());
+        }
+    }
+    return sum <= std::numeric_limits<double>::max();
 }
 
 template <class A, class B>
@@ -170,7 +189,7 @@ template <class T, int Rows, int Cols> class ArrayOperations {
         return self.update(value, multiplies{});
     }
     template <class A> constexpr auto& operator/=(this auto&& self, A const& value) {
-        return self.update(value, divides{});
+        return self.assign(self / value); // operator/ checks the range once for the whole array
     }
 
     constexpr void setConstant(this auto&& self, T const& value) {
@@ -386,9 +405,30 @@ constexpr auto operator*(A const& a, B const& b) {
     return transform(a, b, multiplies{});
 }
 template <class A, class B>
+concept complex_operands =
+    std::same_as<coefficient_t<A>, DoubleComplex> && std::same_as<coefficient_t<B>, DoubleComplex>;
+
+// Opt-in element-wise fast quotient without range check (branch-free, vectorisable, inlined). Only for divisors that
+// are non-zero and of normal size, e.g. voltages: inf/NaN otherwise.
+template <class A, class B>
+    requires array_operands<A, B> && complex_operands<A, B>
+constexpr auto divide_unchecked(A const& a, B const& b) {
+    return transform(a, b, [](DoubleComplex const& x, DoubleComplex const& y) { return divide_unchecked(x, y); });
+}
+// Complex: the fast quotient of all coefficients, one range check for the whole array, and std::complex division of
+// all coefficients only if that fails (out of line on GCC/Clang: keeps this small).
+template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator/(A const& a, B const& b) {
-    return transform(a, b, divides{});
+    if constexpr (complex_operands<A, B>) {
+        auto const result = divide_unchecked(a, b);
+        if (all_finite(result)) [[likely]] {
+            return result;
+        }
+        return transform(a, b, std::divides{});
+    } else {
+        return transform(a, b, divides{});
+    }
 }
 template <class A, class B>
     requires array_operands<A, B>

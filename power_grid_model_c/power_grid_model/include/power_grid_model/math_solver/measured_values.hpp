@@ -146,10 +146,10 @@ template <symmetry_tag sym> class MeasuredValues {
             }
             // current injection
             for (Idx const load_gen : load_gens) {
-                load_gen_flow[load_gen].i = conj(load_gen_flow[load_gen].s / u[bus]);
+                load_gen_flow[load_gen].i = conj(divide_unchecked(load_gen_flow[load_gen].s, u[bus]));
             }
             for (Idx const source : sources) {
-                source_flow[source].i = conj(source_flow[source].s / u[bus]);
+                source_flow[source].i = conj(divide_unchecked(source_flow[source].s, u[bus]));
             }
         }
 

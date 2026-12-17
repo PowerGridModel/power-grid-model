@@ -113,6 +113,8 @@ using three_phase_tensor::arg;
 using three_phase_tensor::conj;
 using three_phase_tensor::imag;
 using three_phase_tensor::real;
+// opt-in fast quotient (sym and asym) for divisors known to be non-zero and of normal size
+using three_phase_tensor::divide_unchecked;
 
 // abs
 template <std::floating_point Float> constexpr Float cabs(Float x) { return std::abs(x); }
