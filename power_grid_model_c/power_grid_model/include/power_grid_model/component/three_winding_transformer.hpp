@@ -361,8 +361,8 @@ class ThreeWindingTransformer : public Branch3 {
         return z / base_z;
     }
 
-    BranchCalcParam<symmetric_t> positive_sequence_arm_param(ArmParams const& arm, bool connected,
-                                                             double phase_shift) const {
+    static BranchCalcParam<symmetric_t> positive_sequence_arm_param(ArmParams const& arm, bool connected,
+                                                                    double phase_shift) {
         DoubleComplex const y_series = 1.0 / arm.z_series;
         DoubleComplex const tap_ratio = arm.k * std::exp(1.0i * phase_shift);
         BranchCalcParam<symmetric_t> result{};
@@ -405,16 +405,17 @@ class ThreeWindingTransformer : public Branch3 {
     std::array<double, 3> zero_sequence_polarity() const {
         std::array<WindingType, 3> const winding{winding_1_, winding_2_, winding_3_};
         std::array<IntS, 3> const clock{0, clock_12_, clock_13_};
-        size_t anchor = std::find(winding.begin(), winding.end(), WindingType::wye_n) - winding.begin();
+        auto const* const anchor = std::ranges::find(winding, WindingType::wye_n);
         std::array<double, 3> polarity{1.0, 1.0, 1.0};
-        if (anchor == winding.size()) {
+        if (anchor == winding.end()) {
             return polarity;
         }
+        auto const anchor_clock = clock[static_cast<size_t>(anchor - winding.begin())];
         for (size_t i = 0; i != winding.size(); ++i) {
             if (winding[i] != WindingType::wye_n) {
                 continue;
             }
-            IntS const relative_clock = map_to_cyclic_range(static_cast<IntS>(clock[i] - clock[anchor]), IntS{12});
+            IntS const relative_clock = map_to_cyclic_range(static_cast<IntS>(clock[i] - anchor_clock), IntS{12});
             polarity[i] = relative_clock % 4 == 0 ? 1.0 : -1.0;
         }
         return polarity;
@@ -457,9 +458,8 @@ class ThreeWindingTransformer : public Branch3 {
             }
         }
 
-        bool const core_has_physical_ground =
-            cabs(zero_sequence_core_admittance()) != 0.0 ||
-            std::find(winding.begin(), winding.end(), WindingType::delta) != winding.end();
+        bool const core_has_physical_ground = cabs(zero_sequence_core_admittance()) != 0.0 ||
+                                              std::ranges::find(winding, WindingType::delta) != winding.end();
         for (size_t i = 0; i != result.size(); ++i) {
             bool const floating_terminal = winding[i] == WindingType::wye || winding[i] == WindingType::zigzag ||
                                            winding[i] == WindingType::delta ||

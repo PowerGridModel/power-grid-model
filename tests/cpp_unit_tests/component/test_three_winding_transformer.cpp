@@ -16,9 +16,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <complex>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 namespace power_grid_model {
@@ -765,9 +768,9 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
                                     input.pk_23_min, input.pk_23_max),
     };
 
+    std::array<std::pair<size_t, size_t>, 3> const side_pairs{{{0, 1}, {0, 2}, {1, 2}}};
     for (size_t i = 0; i != pair_uk.size(); ++i) {
-        auto const [side_a, side_b] =
-            i == 0 ? std::pair{0zu, 1zu} : (i == 1 ? std::pair{0zu, 2zu} : std::pair{1zu, 2zu});
+        auto const [side_a, side_b] = side_pairs[i];
         double const ratio = sn[0] / std::min(sn[side_a], sn[side_b]);
         pair_uk[i] *= ratio;
         pair_pk[i] *= ratio * ratio;
@@ -792,12 +795,13 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
     std::array<WindingType, 3> const winding{input.winding_1, input.winding_2, input.winding_3};
     std::array<bool, 3> const connected{input.status_1 != 0, input.status_2 != 0, input.status_3 != 0};
     std::array<IntS, 3> const clock{0, input.clock_12, input.clock_13};
-    size_t const anchor = std::find(winding.begin(), winding.end(), WindingType::wye_n) - winding.begin();
+    auto const* const anchor = std::ranges::find(winding, WindingType::wye_n);
     std::array<double, 3> polarity{1.0, 1.0, 1.0};
-    if (anchor != winding.size()) {
+    if (anchor != winding.end()) {
+        auto const anchor_clock = clock[static_cast<size_t>(anchor - winding.begin())];
         for (size_t i = 0; i != winding.size(); ++i) {
             if (winding[i] == WindingType::wye_n) {
-                IntS const relative = map_to_cyclic_range(static_cast<IntS>(clock[i] - clock[anchor]), IntS{12});
+                IntS const relative = map_to_cyclic_range(static_cast<IntS>(clock[i] - anchor_clock), IntS{12});
                 polarity[i] = relative % 4 == 0 ? 1.0 : -1.0;
             }
         }
@@ -813,7 +817,7 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
     };
 
     ExpectedZeroSequence result{.arm = {}, .core = core};
-    bool const has_delta = std::find(winding.begin(), winding.end(), WindingType::delta) != winding.end();
+    bool const has_delta = std::ranges::find(winding, WindingType::delta) != winding.end();
     for (size_t i = 0; i != result.arm.size(); ++i) {
         double const z_abs = cabs(uk[i]) * voltage[0] * voltage[0] / sn[i];
         double const z_real = pk[i] * voltage[0] * voltage[0] / sn[i] / sn[i];
@@ -870,7 +874,7 @@ void check_zero_sequence(ThreeWindingTransformerInput const& input, std::array<d
     ComplexTensor<asymmetric_t> const matrix = get_sym_matrix();
     ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
 
-    bool const any_connected = input.status_1 || input.status_2 || input.status_3;
+    bool const any_connected = input.status_1 != 0 || input.status_2 != 0 || input.status_3 != 0;
     if (!any_connected) {
         for (auto const& arm : actual) {
             for (auto const& value : arm.value) {
@@ -969,7 +973,7 @@ ThreeWindingTransformerInput permute_input(ThreeWindingTransformerInput input, s
     input.pk_13_max = pair(pk_max, order[0], order[2]);
     input.pk_23_max = pair(pk_max, order[1], order[2]);
 
-    size_t const old_tap_side = static_cast<size_t>(input.tap_side);
+    auto const old_tap_side = static_cast<size_t>(input.tap_side);
     for (size_t side = 0; side != order.size(); ++side) {
         if (order[side] == old_tap_side) {
             input.tap_side = static_cast<Branch3Side>(side);
@@ -987,9 +991,9 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
                                                    WindingType::zigzag, WindingType::zigzag_n};
 
     SUBCASE("Independent matrix for all winding combinations") {
-        for (WindingType winding_1 : winding_types) {
-            for (WindingType winding_2 : winding_types) {
-                for (WindingType winding_3 : winding_types) {
+        for (WindingType const winding_1 : winding_types) {
+            for (WindingType const winding_2 : winding_types) {
+                for (WindingType const winding_3 : winding_types) {
                     auto input = make_zero_sequence_input();
                     input.winding_1 = winding_1;
                     input.winding_2 = winding_2;
@@ -1003,7 +1007,7 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
     }
 
     SUBCASE("Required named configurations and zero-sequence polarity") {
-        std::array<std::array<WindingType, 3>, 3> configurations{{
+        std::array<std::array<WindingType, 3>, 3> const configurations{{
             {WindingType::wye, WindingType::wye_n, WindingType::delta},
             {WindingType::wye_n, WindingType::wye_n, WindingType::delta},
             {WindingType::delta, WindingType::wye, WindingType::wye_n},
@@ -1018,7 +1022,7 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
             check_zero_sequence(input, rated);
         }
 
-        for (IntS clock : std::array<IntS, 4>{0, 2, 6, 10}) {
+        for (IntS const clock : std::array<IntS, 4>{0, 2, 6, 10}) {
             auto input = make_zero_sequence_input();
             input.winding_1 = WindingType::wye_n;
             input.winding_2 = WindingType::wye_n;
@@ -1034,16 +1038,16 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
         input.winding_1 = WindingType::wye_n;
         input.winding_2 = WindingType::wye_n;
         input.winding_3 = WindingType::delta;
-        for (IntS status_mask = 0; status_mask != 8; ++status_mask) {
-            input.status_1 = static_cast<IntS>((status_mask & 1) != 0);
-            input.status_2 = static_cast<IntS>((status_mask & 2) != 0);
-            input.status_3 = static_cast<IntS>((status_mask & 4) != 0);
+        for (size_t status_mask = 0; status_mask != 8U; ++status_mask) {
+            input.status_1 = static_cast<IntS>((status_mask & 1U) != 0);
+            input.status_2 = static_cast<IntS>((status_mask & 2U) != 0);
+            input.status_3 = static_cast<IntS>((status_mask & 4U) != 0);
             check_zero_sequence(input, rated);
         }
     }
 
     SUBCASE("Tap on every side") {
-        for (Branch3Side side : std::array{Branch3Side::side_1, Branch3Side::side_2, Branch3Side::side_3}) {
+        for (Branch3Side const side : std::array{Branch3Side::side_1, Branch3Side::side_2, Branch3Side::side_3}) {
             auto input = make_zero_sequence_input();
             input.tap_side = side;
             input.tap_pos = side == Branch3Side::side_2 ? -4 : 5;
@@ -1064,7 +1068,7 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
         ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
         DoubleComplex const reference_core = dot(inverse, reference.calc_core_param<asymmetric_t>(), matrix)(0, 0);
 
-        std::array<std::array<size_t, 3>, 6> permutations{{
+        std::array<std::array<size_t, 3>, 6> const permutations{{
             {0, 1, 2},
             {0, 2, 1},
             {1, 0, 2},
@@ -1098,7 +1102,7 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
         input.winding_3 = WindingType::delta;
         input.clock_12 = 2;
         input.clock_13 = 1;
-        std::array<std::array<size_t, 3>, 6> permutations{{
+        std::array<std::array<size_t, 3>, 6> const permutations{{
             {0, 1, 2},
             {0, 2, 1},
             {1, 0, 2},
