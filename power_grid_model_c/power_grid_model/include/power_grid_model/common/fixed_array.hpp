@@ -59,9 +59,11 @@ constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex c
 // arrays check once per array in operator/.
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
     DoubleComplex const result = divide_unchecked(x, y);
-    // false for inf and NaN
+    // false for inf and NaN. One non-short-circuit test, so that [[likely]] covers the whole condition.
     constexpr double max = std::numeric_limits<double>::max();
-    if (std::abs(result.real()) <= max && std::abs(result.imag()) <= max) [[likely]] {
+    bool finite = std::abs(result.real()) <= max;
+    finite &= std::abs(result.imag()) <= max;
+    if (finite) [[likely]] {
         return result;
     }
     return x / y;
