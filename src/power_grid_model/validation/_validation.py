@@ -31,7 +31,7 @@ from power_grid_model._core.utils import (
     convert_batch_dataset_to_batch_list as _convert_batch_dataset_to_batch_list,
     get_comp_size as _get_comp_size,
 )
-from power_grid_model.data_types import BatchDataset, Dataset, SingleDataset
+from power_grid_model.data_types import BatchDatasetLike, Dataset, SingleDataset, SingleDatasetLike
 from power_grid_model.enum import (
     AngleMeasurementType,
     Branch3Side,
@@ -86,15 +86,15 @@ from power_grid_model.validation.utils import _update_input_data
 
 @overload  # TODO(mgovers): v2: make this the only remaining overload
 def validate_input_data(
-    *, input_data: SingleDataset, calculation_type: CalculationType | None = None, symmetric: bool = True
+    *, input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
 ) -> list[ValidationError] | None: ...
 @overload  # TODO(mgovers): v2: remove this legacy overload
 def validate_input_data(
-    input_data: SingleDataset, calculation_type: CalculationType | None = None, symmetric: bool = True
+    input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
 ) -> list[ValidationError] | None: ...
 @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
 def validate_input_data(
-    *, input_data: SingleDataset, calculation_type: CalculationType | None = None, symmetric: bool = True
+    *, input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
 ) -> list[ValidationError] | None:
     """
     Validates the entire input dataset:
@@ -115,10 +115,10 @@ def validate_input_data(
     Raises:
         Error: KeyError | TypeError | ValueError: if the data structure is invalid.
     """
-    input_data = _map_to_component_types(input_data)
+    mapped_input_data = _map_to_component_types(input_data)
 
     # Convert to row based if in columnar or mixed format format
-    row_input_data = _compatibility_convert_row_columnar_dataset(input_data, None, DatasetType.input)
+    row_input_data = _compatibility_convert_row_columnar_dataset(mapped_input_data, None, DatasetType.input)
 
     # A deep copy is made of the input data, since default values will be added in the validation process
     input_data_copy = copy.deepcopy(row_input_data)
@@ -135,23 +135,23 @@ def validate_input_data(
 @overload  # TODO(mgovers): v2: make this the only remaining overload
 def validate_batch_data(
     *,
-    input_data: SingleDataset,
-    update_data: BatchDataset,
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
     calculation_type: CalculationType | None = None,
     symmetric: bool = True,
 ) -> dict[int, list[ValidationError]] | None: ...
 @overload  # TODO(mgovers): v2: remove this legacy overload
 def validate_batch_data(
-    input_data: SingleDataset,
-    update_data: BatchDataset,
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
     calculation_type: CalculationType | None = None,
     symmetric: bool = True,
 ) -> dict[int, list[ValidationError]] | None: ...
 @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
 def validate_batch_data(
     *,
-    input_data: SingleDataset,
-    update_data: BatchDataset,
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
     calculation_type: CalculationType | None = None,
     symmetric: bool = True,
 ) -> dict[int, list[ValidationError]] | None:
@@ -182,11 +182,11 @@ def validate_batch_data(
     Raises:
         Error: KeyError | TypeError | ValueError: if the data structure is invalid.
     """
-    input_data = _map_to_component_types(input_data)
-    update_data = _map_to_component_types(update_data)
+    mapped_input_data = _map_to_component_types(input_data)
+    mapped_update_data = _map_to_component_types(update_data)
 
     # Convert to row based if in columnar or mixed format
-    row_input_data = _compatibility_convert_row_columnar_dataset(input_data, None, DatasetType.input)
+    row_input_data = _compatibility_convert_row_columnar_dataset(mapped_input_data, None, DatasetType.input)
 
     # A deep copy is made of the input data, since default values will be added in the validation process
     input_data_copy = copy.deepcopy(row_input_data)
@@ -194,7 +194,7 @@ def validate_batch_data(
 
     input_errors: list[ValidationError] = list(validate_unique_ids_across_components(input_data_copy))
 
-    batch_data = _convert_batch_dataset_to_batch_list(update_data, DatasetType.update)
+    batch_data = _convert_batch_dataset_to_batch_list(mapped_update_data, DatasetType.update)
 
     errors = {}
     for batch, batch_update_data in enumerate(batch_data):
