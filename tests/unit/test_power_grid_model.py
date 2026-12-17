@@ -241,6 +241,53 @@ def test_newton_raphson_q_limit_reactivates_voltage_regulator(generator_id: int,
     assert generator_q <= q_max
 
 
+@pytest.mark.parametrize("direction", [1, -1], ids=["upper", "lower"])
+@pytest.mark.parametrize("limited", [True, False], ids=["limited", "feasible"])
+def test_newton_raphson_asymmetric_q_limit_does_not_release_on_one_phase(direction: int, limited: bool):
+    nodes = initialize_array(DT.input, CT.node, 2)
+    nodes[AT.id] = [1, 2]
+    nodes[AT.u_rated] = 110e3
+    line = initialize_array(DT.input, CT.line, 1)
+    line[AT.id], line[AT.from_node], line[AT.to_node] = 3, 1, 2
+    line[AT.from_status], line[AT.to_status] = 1, 1
+    line[AT.r1], line[AT.r0] = 0.0, 0.0
+    line[AT.x1], line[AT.x0] = (110e3**2 / 1e6,) * 2
+    line[AT.c1], line[AT.c0], line[AT.tan1], line[AT.tan0] = 0.0, 0.0, 0.0, 0.0
+    source = initialize_array(DT.input, CT.source, 1)
+    source[AT.id], source[AT.node], source[AT.status] = 4, 1, 1
+    source[AT.u_ref], source[AT.sk], source[AT.rx_ratio] = 1.0, 1e10, 0.1
+    load = initialize_array(DT.input, CT.asym_load, 1)
+    load[AT.id], load[AT.node], load[AT.status], load[AT.type] = 5, 2, 1, 0
+    load[AT.p_specified], load[AT.q_specified] = [0.0, 0.0, 0.0], [direction * 100e3, direction * 100e3, 0.0]
+    gen = initialize_array(DT.input, CT.asym_gen, 1)
+    gen[AT.id], gen[AT.node], gen[AT.status], gen[AT.type] = 6, 2, 1, 0
+    gen[AT.p_specified], gen[AT.q_specified] = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+    regulator = initialize_array(DT.input, CT.voltage_regulator, 1)
+    regulator[AT.id], regulator[AT.status], regulator[AT.regulated_object] = 7, 1, 6
+    limit = 400e3 / 3 if limited else 1e6
+    regulator[AT.u_ref] = 1.0
+    regulator[AT.q_min], regulator[AT.q_max] = (-limit, 1e6) if direction < 0 else (-1e6, limit)
+    data = {
+        CT.node: nodes,
+        CT.line: line,
+        CT.source: source,
+        CT.asym_load: load,
+        CT.asym_gen: gen,
+        CT.voltage_regulator: regulator,
+    }
+
+    result = PowerGridModel(data)._calculate_power_flow(  # noqa: SLF001
+        symmetric=False,
+        calculation_method="newton_raphson",
+        error_tolerance=1e-8,
+        experimental_features="enabled",
+        max_iterations=100,
+        calculation_initialization="flat",
+    )
+    assert (result[CT.voltage_regulator][AT.limit_violated][0] != 0) == limited
+    assert np.sum(result[CT.asym_gen][AT.q][0]) == pytest.approx(direction * (limit if limited else 200e3), abs=1.0)
+
+
 @pytest.mark.parametrize(
     "calculation_initialization", [CalculationInitialization.flat, "flat", "linear", "default", "average_source"]
 )
