@@ -11,7 +11,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <random>
 
@@ -24,7 +26,11 @@ template <class T, int rows, int cols>
 double max_difference(Array<T, rows, cols> const& x, Array<T, rows, cols> const& y) {
     double result{};
     for (Idx const i : IdxRange{x.size()}) {
-        result = std::max(result, cabs(x(i) - y(i)));
+        double const difference = cabs(x(i) - y(i));
+        if (std::isnan(difference)) {
+            return difference; // std::max would drop it; NaN fails every tolerance check
+        }
+        result = std::max(result, difference);
     }
     return result;
 }
