@@ -55,6 +55,7 @@ constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex c
     double const xi = x.imag() * inv_scale;
     return {((xr * yr) + (xi * yi)) * inv_norm, ((xi * yr) - (xr * yi)) * inv_norm};
 }
+constexpr double divide_unchecked(double x, double y) { return x / y; }
 // divide_unchecked, with a fallback to std::complex division if its result is not finite. Scalar use (inv) only:
 // arrays check once per array in operator/.
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
