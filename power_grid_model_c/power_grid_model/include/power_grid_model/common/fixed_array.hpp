@@ -43,14 +43,17 @@ struct multiplies {
     template <class A, class B> constexpr auto operator()(A const& a, B const& b) const { return multiply(a, b); }
 };
 
-// Complex quotient scaled by s = max(|re|, |im|) of the divisor. Branch-free, but inf/NaN if that overflows
-// (s < ~5.6e-308, huge operands) or the inputs are not finite.
+// Complex quotient with both operands scaled by 1 / s, s = max(|re|, |im|) of the divisor, so that no intermediate
+// product or sum overflows for huge operands. Branch-free, but inf/NaN if 1 / s overflows (s < ~5.6e-308) or the
+// inputs are not finite.
 constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex const& y) {
     double const inv_scale = 1.0 / std::max(std::abs(y.real()), std::abs(y.imag()));
-    double const c = y.real() * inv_scale;
-    double const d = y.imag() * inv_scale;
-    double const factor = inv_scale / ((c * c) + (d * d));
-    return {((x.real() * c) + (x.imag() * d)) * factor, ((x.imag() * c) - (x.real() * d)) * factor};
+    double const yr = y.real() * inv_scale;
+    double const yi = y.imag() * inv_scale;
+    double const inv_norm = 1.0 / ((yr * yr) + (yi * yi));
+    double const xr = x.real() * inv_scale;
+    double const xi = x.imag() * inv_scale;
+    return {((xr * yr) + (xi * yi)) * inv_norm, ((xi * yr) - (xr * yi)) * inv_norm};
 }
 // divide_unchecked, with a fallback to std::complex division if its result is not finite. Scalar use (inv) only:
 // arrays check once per array in operator/.
@@ -422,8 +425,8 @@ template <class A, class B>
 constexpr auto divide_unchecked(A const& a, B const& b) {
     return transform(a, b, [](DoubleComplex const& x, DoubleComplex const& y) { return divide_unchecked(x, y); });
 }
-// Complex: the fast quotient of all coefficients, one range check for the whole array, and std::complex division of
-// all coefficients only if that fails (rare).
+// Complex: the fast quotient of all coefficients and one range check for the whole array; if that fails (rare), and
+// for real operands, the scalar divide per coefficient (complex: std::complex division where the fast one is not finite).
 template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator/(A const& a, B const& b) {
@@ -432,10 +435,8 @@ constexpr auto operator/(A const& a, B const& b) {
         if (all_finite(result)) [[likely]] {
             return result;
         }
-        return transform(a, b, std::divides{});
-    } else {
-        return transform(a, b, divides{});
     }
+    return transform(a, b, divides{});
 }
 template <class A, class B>
     requires array_operands<A, B>
