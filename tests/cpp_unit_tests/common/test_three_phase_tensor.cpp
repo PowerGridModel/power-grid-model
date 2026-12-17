@@ -544,7 +544,6 @@ TEST_CASE("Three phase tensor - complex division at the range limits") {
     // mixed: bad coefficients next to a normal one, which must stay exact. Only what IEEE and both Annex G and Smith's
     // algorithm (MSVC STL) give is checked: non-finite for x / 0, NaN and inf inputs and 0 / 0; 0 for finite / inf.
     constexpr double inf = std::numeric_limits<double>::infinity();
-    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
     Vector const n{DoubleComplex{1.0, 1.0}, DoubleComplex{2.0, -1.0}, DoubleComplex{1.0, 1.0}};
     Vector const by_bad = n / Vector{DoubleComplex{}, DoubleComplex{1.0, 1.0}, DoubleComplex{inf, 0.0}};
     CHECK(!finite(by_bad(0)));
