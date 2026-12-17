@@ -15,7 +15,6 @@
 #include "../common/three_phase_tensor.hpp"
 #include "base.hpp"
 #include "component.hpp"
-#include "transformer.hpp"
 #include "transformer_utils.hpp"
 
 #include <algorithm>
@@ -32,6 +31,7 @@ class ThreeWindingTransformer : public Branch3 {
   private:
     struct ArmParams {
         DoubleComplex z_series;
+        DoubleComplex y_shunt;
         double k;
         double uk;
         double sn;
@@ -328,6 +328,12 @@ class ThreeWindingTransformer : public Branch3 {
             calculate_z_pu(z_grounding_3_, u3_rated_),
         };
 
+        double const base_y = base_power_3p / u1_rated_ / u1_rated_;
+        double const y_shunt_abs = i0_ * sn_1_ / u1 / u1 / base_y;
+        double const g_shunt = p0_ / u1 / u1 / base_y;
+        double const b_shunt_squared = y_shunt_abs * y_shunt_abs - g_shunt * g_shunt;
+        DoubleComplex const y_shunt{g_shunt, b_shunt_squared > 0.0 ? -std::sqrt(b_shunt_squared) : 0.0};
+
         std::array<ArmParams, 3> result;
         for (size_t i = 0; i != result.size(); ++i) {
             double const z_abs = cabs(uk[i]) * u1 * u1 / sn[i];
@@ -338,7 +344,12 @@ class ThreeWindingTransformer : public Branch3 {
                 (DoubleComplex{z_real, uk_sign * (z_imag_squared > 0.0 ? std::sqrt(z_imag_squared) : 0.0)} *
                  base_power_3p / (u1_rated_ * u1_rated_));
             double const k = (voltage[i] / u1) / (rated_voltage[i] / u1_rated_);
-            result[i] = {.z_series = z_series, .k = k, .uk = uk[i], .sn = sn[i], .z_grounding = grounding[i] / k / k};
+            result[i] = {.z_series = z_series,
+                         .y_shunt = i == 0 ? y_shunt : DoubleComplex{},
+                         .k = k,
+                         .uk = uk[i],
+                         .sn = sn[i],
+                         .z_grounding = grounding[i] / k / k};
         }
         return result;
     }
@@ -350,136 +361,38 @@ class ThreeWindingTransformer : public Branch3 {
         return z / base_z;
     }
 
-    /*
-    A three winding transformer can be modelled as three two winding transformers, between the three nodes and the
-    dummy node:
-        - T1: node 1 -> dummy node
-        - T2: node 2 -> dummy node
-        - T3: node 3 -> dummy node
+    BranchCalcParam<symmetric_t> positive_sequence_arm_param(ArmParams const& arm, bool connected,
+                                                             double phase_shift) const {
+        DoubleComplex const y_series = 1.0 / arm.z_series;
+        DoubleComplex const tap_ratio = arm.k * std::exp(1.0i * phase_shift);
+        BranchCalcParam<symmetric_t> result{};
+        if (!connected) {
+            if (cabs(arm.y_shunt) >= numerical_tolerance) {
+                result.ytt() = 0.5 * arm.y_shunt + 1.0 / (arm.z_series + 2.0 / arm.y_shunt);
+            }
+            return result;
+        }
+        result.ytt() = y_series + 0.5 * arm.y_shunt;
+        result.yff() = result.ytt() / arm.k / arm.k;
+        result.yft() = -y_series / conj(tap_ratio);
+        result.ytf() = -y_series / tap_ratio;
+        return result;
+    }
 
-    The three two winding transformers look as follows:
-
-                                node_2
-                                 /
-                                T2
-                               /
-    node_1 -- T1 -- dummy_node
-                               \
-                                T3
-                                 \
-                                node_3
-
-    - Each two winding transformer has a dummy id (2) and dummy nodes (0 and 1).
-    - The from status is the actual status of the threewinding transformer with teh corresponding node,
-      the to status is always true.
-    - The voltage at the dummy node is the same as on node 1
-    - i0 and p0 are only applicable to T1
-    - T1 will always be YNyn0 transformer
-    - The voltage levels will be calculated in advance, so tap_pos/min/max/nom/size can all be set to zero
-    - uk and pk are calculated in advance, so uk_min/max and pk_min/max can be set to nan
-    */
-    std::array<Transformer, 3> convert_to_two_winding_transformers() const {
-        // off nominal tap ratio
-        auto const [u1, u2, u3] = tapped_voltages();
-
-        auto const [uk_T1, uk_T2, uk_T3] = calculate_uk();
-        auto const [pk_T1, pk_T2, pk_T3] = calculate_pk();
-
-        TransformerInput const transformer_input_T1{.id = 2,
-                                                    .from_node = 0,
-                                                    .to_node = 1,
-                                                    .from_status = status_to_int(status_1()),
-                                                    .to_status = 1,
-                                                    .u1 = u1,
-                                                    .u2 = u1,
-                                                    .sn = sn_1_,
-                                                    .uk = uk_T1,
-                                                    .pk = pk_T1,
-                                                    .i0 = i0_,
-                                                    .p0 = p0_,
-                                                    .i0_zero_sequence = 0.0,
-                                                    .p0_zero_sequence = 0.0,
-                                                    .winding_from = WindingType::wye_n,
-                                                    .winding_to = WindingType::wye_n,
-                                                    .clock = 0,
-                                                    .tap_side = BranchSide::from,
-                                                    .tap_pos = 0,
-                                                    .tap_min = 0,
-                                                    .tap_max = 0,
-                                                    .tap_nom = 0,
-                                                    .tap_size = 0.0,
-                                                    .uk_min = nan,
-                                                    .uk_max = nan,
-                                                    .pk_min = nan,
-                                                    .pk_max = nan,
-                                                    .r_grounding_from = z_grounding_1_.real(),
-                                                    .x_grounding_from = z_grounding_1_.imag(),
-                                                    .r_grounding_to = 0,
-                                                    .x_grounding_to = 0};
-        TransformerInput const transformer_input_T2{.id = 2,
-                                                    .from_node = 0,
-                                                    .to_node = 1,
-                                                    .from_status = status_to_int(status_2()),
-                                                    .to_status = 1,
-                                                    .u1 = u2,
-                                                    .u2 = u1,
-                                                    .sn = sn_2_,
-                                                    .uk = uk_T2,
-                                                    .pk = pk_T2,
-                                                    .i0 = 0.0,
-                                                    .p0 = 0.0,
-                                                    .winding_from = winding_2_,
-                                                    .winding_to = winding_1_,
-                                                    .clock = static_cast<IntS>(12 - clock_12_), // reversed
-                                                    .tap_side = BranchSide::from,
-                                                    .tap_pos = 0,
-                                                    .tap_min = 0,
-                                                    .tap_max = 0,
-                                                    .tap_nom = 0,
-                                                    .tap_size = 0.0,
-                                                    .uk_min = nan,
-                                                    .uk_max = nan,
-                                                    .pk_min = nan,
-                                                    .pk_max = nan,
-                                                    .r_grounding_from = z_grounding_2_.real(),
-                                                    .x_grounding_from = z_grounding_2_.imag(),
-                                                    .r_grounding_to = 0,
-                                                    .x_grounding_to = 0};
-        TransformerInput const transformer_input_T3{.id = 2,
-                                                    .from_node = 0,
-                                                    .to_node = 1,
-                                                    .from_status = status_to_int(status_3()),
-                                                    .to_status = 1,
-                                                    .u1 = u3,
-                                                    .u2 = u1,
-                                                    .sn = sn_3_,
-                                                    .uk = uk_T3,
-                                                    .pk = pk_T3,
-                                                    .i0 = 0.0,
-                                                    .p0 = 0.0,
-                                                    .winding_from = winding_3_,
-                                                    .winding_to = winding_1_,
-                                                    .clock = static_cast<IntS>(12 - clock_13_), // reversed
-                                                    .tap_side = BranchSide::from,
-                                                    .tap_pos = 0,
-                                                    .tap_min = 0,
-                                                    .tap_max = 0,
-                                                    .tap_nom = 0,
-                                                    .tap_size = 0.0,
-                                                    .uk_min = nan,
-                                                    .uk_max = nan,
-                                                    .pk_min = nan,
-                                                    .pk_max = nan,
-                                                    .r_grounding_from = z_grounding_3_.real(),
-                                                    .x_grounding_from = z_grounding_3_.imag(),
-                                                    .r_grounding_to = 0,
-                                                    .x_grounding_to = 0};
-
-        Transformer const T1{transformer_input_T1, u1_rated_, u1_rated_};
-        Transformer const T2{transformer_input_T2, u2_rated_, u1_rated_};
-        Transformer const T3{transformer_input_T3, u3_rated_, u1_rated_};
-
-        return {T1, T2, T3};
+    std::array<BranchCalcParam<symmetric_t>, 3> positive_sequence_arm_params(bool negative) const {
+        std::array<ArmParams, 3> const arm = arm_params();
+        std::array<bool, 3> const connected{status_1(), status_2(), status_3()};
+        std::array<double, 3> phase_shift{0.0, -clock_12_ * deg_30, -clock_13_ * deg_30};
+        if (negative) {
+            for (double& phase : phase_shift) {
+                phase = -phase;
+            }
+        }
+        std::array<BranchCalcParam<symmetric_t>, 3> result{};
+        for (size_t i = 0; i != result.size(); ++i) {
+            result[i] = positive_sequence_arm_param(arm[i], connected[i], phase_shift[i]);
+        }
+        return result;
     }
 
     DoubleComplex zero_sequence_core_admittance() const {
@@ -562,24 +475,20 @@ class ThreeWindingTransformer : public Branch3 {
 
     // calculate branch parameters
     std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const final {
-        std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
-        std::array<BranchCalcParam<symmetric_t>, 3> transformer_params{};
-        for (size_t i = 0; i < transformer_array.size(); i++) {
-            transformer_params[i] = transformer_array[i].calc_param<symmetric_t>();
-        }
-        return transformer_params;
+        return positive_sequence_arm_params(false);
     }
     std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const final {
-        std::array<Transformer, 3> const transformer_array = convert_to_two_winding_transformers();
         std::array<BranchCalcParam<asymmetric_t>, 3> result{};
+        std::array<BranchCalcParam<symmetric_t>, 3> const positive = positive_sequence_arm_params(false);
+        std::array<BranchCalcParam<symmetric_t>, 3> const negative = positive_sequence_arm_params(true);
         std::array<BranchCalcParam<symmetric_t>, 3> const zero_sequence = zero_sequence_arm_param();
         ComplexTensor<asymmetric_t> const sym_matrix = get_sym_matrix();
         ComplexTensor<asymmetric_t> const sym_matrix_inv = get_sym_matrix_inv();
-        for (size_t i = 0; i < transformer_array.size(); i++) {
-            BranchCalcParam<asymmetric_t> const transformer_param = transformer_array[i].calc_param<asymmetric_t>();
-            for (size_t value = 0; value != transformer_param.value.size(); ++value) {
-                ComplexTensor<asymmetric_t> y012 = dot(sym_matrix_inv, transformer_param.value[value], sym_matrix);
-                y012(0, 0) = zero_sequence[i].value[value];
+        for (size_t i = 0; i != result.size(); ++i) {
+            for (size_t value = 0; value != result[i].value.size(); ++value) {
+                ComplexTensor<asymmetric_t> y012{};
+                y012 << zero_sequence[i].value[value], 0.0, 0.0, 0.0, positive[i].value[value], 0.0, 0.0, 0.0,
+                    negative[i].value[value];
                 result[i].value[value] = dot(sym_matrix, y012, sym_matrix_inv);
             }
         }

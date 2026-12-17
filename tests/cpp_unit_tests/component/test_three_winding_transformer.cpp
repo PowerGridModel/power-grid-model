@@ -318,6 +318,21 @@ TEST_CASE("Test three winding transformer") {
             }
         }
     }
+    for (size_t trafo = 0; trafo < trafos_vec.size(); ++trafo) {
+        auto const actual_params = vec[trafo].calc_param<asymmetric_t>();
+        ComplexTensor<asymmetric_t> const matrix = get_sym_matrix();
+        ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
+        for (size_t i = 0; i != actual_params.size(); ++i) {
+            auto const reference_params = trafos_vec[trafo][i].calc_param<asymmetric_t>();
+            for (size_t value = 0; value != actual_params[i].value.size(); ++value) {
+                auto const actual_012 = dot(inverse, actual_params[i].value[value], matrix);
+                auto const reference_012 = dot(inverse, reference_params.value[value], matrix);
+                CHECK(cabs(actual_012(1, 1) - reference_012(1, 1)) < numerical_tolerance);
+                CHECK(cabs(actual_012(2, 2) - reference_012(2, 2)) < numerical_tolerance);
+            }
+        }
+    }
+
     // Check phase shift
     std::array<double, 3> test_shift = vec[0].phase_shift();
     std::array<double, 3> shift = {0.0, -1 * deg_30, -1 * deg_30};
