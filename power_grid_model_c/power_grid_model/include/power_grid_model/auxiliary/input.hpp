@@ -244,6 +244,8 @@ struct ThreeWindingTransformerInput {
     double pk_23{nan};  // short circuit and open testing parameters
     double i0{nan};  // short circuit and open testing parameters
     double p0{nan};  // short circuit and open testing parameters
+    double i0_zero_sequence{nan};  // short circuit and open testing parameters
+    double p0_zero_sequence{nan};  // short circuit and open testing parameters
     WindingType winding_1{static_cast<WindingType>(na_IntS)};  // winding type at each side
     WindingType winding_2{static_cast<WindingType>(na_IntS)};  // winding type at each side
     WindingType winding_3{static_cast<WindingType>(na_IntS)};  // winding type at each side

@@ -252,7 +252,18 @@
         },
         {
           "data_type": "double",
-          "names": ["uk_12", "uk_13", "uk_23", "pk_12", "pk_13", "pk_23", "i0", "p0"],
+          "names": [
+            "uk_12",
+            "uk_13",
+            "uk_23",
+            "pk_12",
+            "pk_13",
+            "pk_23",
+            "i0",
+            "p0",
+            "i0_zero_sequence",
+            "p0_zero_sequence"
+          ],
           "description": "short circuit and open testing parameters"
         },
         {

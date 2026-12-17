@@ -228,7 +228,7 @@ struct get_attributes_list<TransformerInput> {
 
 template<>
 struct get_attributes_list<ThreeWindingTransformerInput> {
-    static constexpr std::array<MetaAttribute, 50> value{
+    static constexpr std::array<MetaAttribute, 52> value{
             // all attributes including base class
             
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::id>(offsetof(ThreeWindingTransformerInput, id), "id"),
@@ -252,6 +252,8 @@ struct get_attributes_list<ThreeWindingTransformerInput> {
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::pk_23>(offsetof(ThreeWindingTransformerInput, pk_23), "pk_23"),
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::i0>(offsetof(ThreeWindingTransformerInput, i0), "i0"),
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::p0>(offsetof(ThreeWindingTransformerInput, p0), "p0"),
+            meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::i0_zero_sequence>(offsetof(ThreeWindingTransformerInput, i0_zero_sequence), "i0_zero_sequence"),
+            meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::p0_zero_sequence>(offsetof(ThreeWindingTransformerInput, p0_zero_sequence), "p0_zero_sequence"),
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::winding_1>(offsetof(ThreeWindingTransformerInput, winding_1), "winding_1"),
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::winding_2>(offsetof(ThreeWindingTransformerInput, winding_2), "winding_2"),
             meta_data_gen::get_meta_attribute<&ThreeWindingTransformerInput::winding_3>(offsetof(ThreeWindingTransformerInput, winding_3), "winding_3"),

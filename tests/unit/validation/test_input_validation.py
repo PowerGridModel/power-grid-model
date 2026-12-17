@@ -173,6 +173,8 @@ def original_data() -> dict[CT, np.ndarray]:
     three_winding_transformer[AT.pk_23] = [-120, 1, 40, 30]
     three_winding_transformer[AT.i0] = [-0.5, 1.8, 0.3, 0.6]
     three_winding_transformer[AT.p0] = [-100, 410, 60, 40]
+    three_winding_transformer[AT.i0_zero_sequence] = [-0.5, np.inf, 0.1, np.nan]
+    three_winding_transformer[AT.p0_zero_sequence] = [-100, np.nan, 30, 100]
     three_winding_transformer[AT.winding_1] = [15, -1, 0, 2]
     three_winding_transformer[AT.winding_2] = [19, -2, 1, 3]
     three_winding_transformer[AT.winding_3] = [-2, 13, 2, 2]
@@ -922,6 +924,21 @@ def test_validate_three_winding_transformer(input_data, validation_function):
     assert NotGreaterOrEqualError(CT.three_winding_transformer, AT.i0, [29], f"{AT.p0}/{AT.sn_1}") in validation_errors
     assert NotLessThanError(CT.three_winding_transformer, AT.i0, [28], 1) in validation_errors
     assert NotGreaterOrEqualError(CT.three_winding_transformer, AT.p0, [1], 0) in validation_errors
+    assert NotGreaterOrEqualError(CT.three_winding_transformer, AT.i0_zero_sequence, [1], 0) in validation_errors
+    assert InfinityError(CT.three_winding_transformer, AT.i0_zero_sequence, [28]) in validation_errors
+    assert (
+        NotGreaterOrEqualError(
+            CT.three_winding_transformer,
+            AT.i0_zero_sequence,
+            [29],
+            f"{AT.p0_zero_sequence}/{AT.sn_1}",
+        )
+        in validation_errors
+    )
+    assert (
+        NotGreaterOrEqualError(CT.three_winding_transformer, AT.p0_zero_sequence, [1], 0)
+        in validation_errors
+    )
     assert NotBetweenOrAtError(CT.three_winding_transformer, AT.clock_13, [1, 28], (-12, 12)) in validation_errors
     assert (
         NotBetweenOrAtError(

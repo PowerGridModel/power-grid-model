@@ -52,6 +52,12 @@ class ThreeWindingTransformer : public Branch3 {
           pk_23_{three_winding_transformer_input.pk_23},
           i0_{three_winding_transformer_input.i0},
           p0_{three_winding_transformer_input.p0},
+          i0_zero_sequence_{is_nan(three_winding_transformer_input.i0_zero_sequence)
+                                ? i0_
+                                : three_winding_transformer_input.i0_zero_sequence},
+          p0_zero_sequence_{is_nan(three_winding_transformer_input.p0_zero_sequence)
+                                ? p0_
+                                : three_winding_transformer_input.p0_zero_sequence},
           winding_1_{three_winding_transformer_input.winding_1},
           winding_2_{three_winding_transformer_input.winding_2},
           winding_3_{three_winding_transformer_input.winding_3},
@@ -137,6 +143,8 @@ class ThreeWindingTransformer : public Branch3 {
     constexpr IntS tap_nom() const { return tap_nom_; }
     constexpr IntS clock_12() const { return clock_12_; }
     constexpr IntS clock_13() const { return clock_13_; }
+    constexpr double i0_zero_sequence() const { return i0_zero_sequence_; }
+    constexpr double p0_zero_sequence() const { return p0_zero_sequence_; }
 
     // setter
     constexpr bool set_tap(IntS new_tap) {
@@ -182,6 +190,8 @@ class ThreeWindingTransformer : public Branch3 {
     double pk_23_;
     double i0_;
     double p0_;
+    double i0_zero_sequence_;
+    double p0_zero_sequence_;
     WindingType winding_1_;
     WindingType winding_2_;
     WindingType winding_3_;
@@ -332,6 +342,8 @@ class ThreeWindingTransformer : public Branch3 {
                                                     .pk = pk_T1,
                                                     .i0 = i0_,
                                                     .p0 = p0_,
+                                                    .i0_zero_sequence = 0.0,
+                                                    .p0_zero_sequence = 0.0,
                                                     .winding_from = WindingType::wye_n,
                                                     .winding_to = WindingType::wye_n,
                                                     .clock = 0,

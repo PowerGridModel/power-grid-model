@@ -865,6 +865,15 @@ def validate_branch3(data: SingleDataset, component: CT) -> list[ValidationError
 
 def validate_three_winding_transformer(data: SingleDataset) -> list[ValidationError]:  # noqa: PLR0915
     errors = validate_branch3(data, CT.three_winding_transformer)
+    zero_sequence_data = dict(data)
+    zero_sequence_data[CT.three_winding_transformer] = data[CT.three_winding_transformer].copy()
+    zero_sequence_transformer = zero_sequence_data[CT.three_winding_transformer]
+    for optional, fallback in (
+        (AT.i0_zero_sequence, AT.i0),
+        (AT.p0_zero_sequence, AT.p0),
+    ):
+        missing = np.isnan(zero_sequence_transformer[optional])
+        zero_sequence_transformer[optional][missing] = zero_sequence_transformer[fallback][missing]
     errors += _all_greater_than_zero(data, CT.three_winding_transformer, AT.u1)
     errors += _all_greater_than_zero(data, CT.three_winding_transformer, AT.u2)
     errors += _all_greater_than_zero(data, CT.three_winding_transformer, AT.u3)
@@ -921,6 +930,18 @@ def validate_three_winding_transformer(data: SingleDataset) -> list[ValidationEr
     )
     errors += _all_less_than(data, CT.three_winding_transformer, AT.i0, 1)
     errors += _all_greater_than_or_equal_to_zero(data, CT.three_winding_transformer, AT.p0)
+    errors += _all_greater_than_or_equal_to_zero(
+        zero_sequence_data, CT.three_winding_transformer, AT.i0_zero_sequence
+    )
+    errors += _all_greater_or_equal(
+        zero_sequence_data,
+        CT.three_winding_transformer,
+        AT.i0_zero_sequence,
+        f"{AT.p0_zero_sequence}/{AT.sn_1}",
+    )
+    errors += _all_greater_than_or_equal_to_zero(
+        zero_sequence_data, CT.three_winding_transformer, AT.p0_zero_sequence
+    )
     errors += _all_valid_enum_values(data, CT.three_winding_transformer, AT.winding_1, WindingType)
     errors += _all_valid_enum_values(data, CT.three_winding_transformer, AT.winding_2, WindingType)
     errors += _all_valid_enum_values(data, CT.three_winding_transformer, AT.winding_3, WindingType)

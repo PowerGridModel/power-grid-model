@@ -176,6 +176,8 @@ PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transf
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_pk_23;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_i0;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_p0;
+PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_i0_zero_sequence;
+PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_p0_zero_sequence;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_winding_1;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_winding_2;
 PGM_API extern PGM_MetaAttribute const* const PGM_def_input_three_winding_transformer_winding_3;
