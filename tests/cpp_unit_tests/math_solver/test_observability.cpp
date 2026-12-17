@@ -58,6 +58,7 @@ TEST_CASE("Observable voltage sensor - basic integration test") {
     topo.slack_bus = 0;
     topo.phase_shift = {0.0, 0.0, 0.0};
     topo.branch_bus_idx = {{0, 1}, {1, 2}, {1, 1}};
+    topo.branch3_core_bus_idx = {1};
     topo.sources_per_bus = {from_dense, {0}, 3};
     topo.shunts_per_bus = {from_dense, {}, 3};
     topo.load_gens_per_bus = {from_dense, {}, 3};
@@ -74,6 +75,7 @@ TEST_CASE("Observable voltage sensor - basic integration test") {
     MathModelParam<symmetric_t> param;
     param.source_param = {SourceCalcParam{.y1 = 1.0, .y0 = 1.0}};
     param.branch_param = {{1.0, -1.0, -1.0, 1.0}, {1.0, -1.0, -1.0, 1.0}, {2.0, 4.0, 4.0, 2.0}};
+    param.branch3_core_param = {1.0};
 
     StateEstimationInput<symmetric_t> se_input;
     se_input.source_status = {1};

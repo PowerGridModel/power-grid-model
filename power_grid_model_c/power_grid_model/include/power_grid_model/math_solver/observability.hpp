@@ -105,7 +105,8 @@ scan_network_sensors(MeasuredValues<sym> const& measured_values, MathModelTopolo
                  element_index != y_bus_structure.y_bus_entry_indptr[ybus_index + 1]; ++element_index) {
                 auto const& element = y_bus_structure.y_bus_element[element_index];
                 // shunt should not be considered
-                if (element.element_type == YBusElementType::shunt) {
+                if (element.element_type == YBusElementType::shunt ||
+                    element.element_type == YBusElementType::branch3_core) {
                     continue;
                 }
                 // if the branch is fully connected and measured, we consider it as a valid flow sensor

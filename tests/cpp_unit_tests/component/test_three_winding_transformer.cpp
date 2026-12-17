@@ -817,7 +817,6 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
     };
 
     ExpectedZeroSequence result{.arm = {}, .core = core};
-    bool const has_delta = std::ranges::find(winding, WindingType::delta) != winding.end();
     for (size_t i = 0; i != result.arm.size(); ++i) {
         double const z_abs = cabs(uk[i]) * voltage[0] * voltage[0] / sn[i];
         double const z_real = pk[i] * voltage[0] * voltage[0] / sn[i] / sn[i];
@@ -856,9 +855,8 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
             FAIL("Unexpected winding type");
         }
 
-        bool const floating = winding[i] == WindingType::wye || winding[i] == WindingType::zigzag ||
-                              winding[i] == WindingType::delta ||
-                              (winding[i] == WindingType::wye_n && cabs(core) == 0.0 && !has_delta);
+        bool const floating =
+            winding[i] == WindingType::wye || winding[i] == WindingType::zigzag || winding[i] == WindingType::delta;
         if (connected[i] && floating && uk[i] != 0.0) {
             result.arm[i].yff() +=
                 DoubleComplex{0.0, -transformer_low_susceptance_ratio * sn[i] / base_power_3p / cabs(uk[i])};

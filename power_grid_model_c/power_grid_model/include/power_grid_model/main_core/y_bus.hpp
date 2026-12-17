@@ -55,11 +55,10 @@ constexpr void add_to_math_model_params(std::vector<MathModelParamType>& math_mo
     if (math_idx.group == isolated_component) {
         return;
     }
-    // assign parameters, branch3 param consists of three branch parameters
-    auto branch3_param = state.components.template get_item_by_seq<Branch3>(topology_sequence_idx)
-                             .template calc_param<typename MathModelParamType::sym>();
-    auto branch3_core_param = state.components.template get_item_by_seq<Branch3>(topology_sequence_idx)
-                                  .template calc_core_param<typename MathModelParamType::sym>();
+    // assign parameters: three arm parameters plus the internal core parameter
+    auto const& branch3 = state.components.template get_item_by_seq<Branch3>(topology_sequence_idx);
+    auto branch3_param = branch3.template calc_param<typename MathModelParamType::sym>();
+    auto branch3_core_param = branch3.template calc_core_param<typename MathModelParamType::sym>();
 
     auto& model_params = math_model_param[math_idx.group];
     if constexpr (std::derived_from<MathModelParamType, MathModelParamIncrement<typename MathModelParamType::sym>>) {
@@ -69,7 +68,6 @@ constexpr void add_to_math_model_params(std::vector<MathModelParamType>& math_mo
         model_params.branch3_core_param[math_idx.core_pos] = std::move(branch3_core_param);
     }
     for (Idx const branch2 : IdxRange{3}) {
-
         if constexpr (std::derived_from<MathModelParamType,
                                         MathModelParamIncrement<typename MathModelParamType::sym>>) {
             model_params.branch_param.push_back(std::move(branch3_param[branch2]));

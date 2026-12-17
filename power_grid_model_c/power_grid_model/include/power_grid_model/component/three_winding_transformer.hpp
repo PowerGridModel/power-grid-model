@@ -29,7 +29,7 @@ namespace power_grid_model {
 
 class ThreeWindingTransformer : public Branch3 {
   private:
-    struct ArmParams {
+    struct TransformerArmParams {
         DoubleComplex z_series;
         DoubleComplex y_shunt;
         double k;
@@ -313,7 +313,7 @@ class ThreeWindingTransformer : public Branch3 {
         return std::make_tuple(pk_T1, pk_T2, pk_T3);
     }
 
-    std::array<ArmParams, 3> arm_params() const {
+    std::array<TransformerArmParams, 3> calculate_arm_params() const {
         auto const [u1, u2, u3] = tapped_voltages();
         auto const [uk_1, uk_2, uk_3] = calculate_uk();
         auto const [pk_1, pk_2, pk_3] = calculate_pk();
@@ -334,7 +334,7 @@ class ThreeWindingTransformer : public Branch3 {
         double const b_shunt_squared = y_shunt_abs * y_shunt_abs - g_shunt * g_shunt;
         DoubleComplex const y_shunt{g_shunt, b_shunt_squared > 0.0 ? -std::sqrt(b_shunt_squared) : 0.0};
 
-        std::array<ArmParams, 3> result;
+        std::array<TransformerArmParams, 3> result;
         for (size_t i = 0; i != result.size(); ++i) {
             double const z_abs = cabs(uk[i]) * u1 * u1 / sn[i];
             double const z_real = pk[i] * u1 * u1 / sn[i] / sn[i];
@@ -361,8 +361,8 @@ class ThreeWindingTransformer : public Branch3 {
         return z / base_z;
     }
 
-    static BranchCalcParam<symmetric_t> positive_sequence_arm_param(ArmParams const& arm, bool connected,
-                                                                    double phase_shift) {
+    static BranchCalcParam<symmetric_t> calculate_sequence_arm_param(TransformerArmParams const& arm, bool connected,
+                                                                     double phase_shift) {
         DoubleComplex const y_series = 1.0 / arm.z_series;
         DoubleComplex const tap_ratio = arm.k * std::exp(1.0i * phase_shift);
         BranchCalcParam<symmetric_t> result{};
@@ -379,18 +379,14 @@ class ThreeWindingTransformer : public Branch3 {
         return result;
     }
 
-    std::array<BranchCalcParam<symmetric_t>, 3> positive_sequence_arm_params(bool negative) const {
-        std::array<ArmParams, 3> const arm = arm_params();
+    std::array<BranchCalcParam<symmetric_t>, 3> calculate_sequence_arm_params(IntS sequence_sign) const {
+        std::array<TransformerArmParams, 3> const arm = calculate_arm_params();
         std::array<bool, 3> const connected{status_1(), status_2(), status_3()};
-        std::array<double, 3> phase_shift{0.0, -clock_12_ * deg_30, -clock_13_ * deg_30};
-        if (negative) {
-            for (double& phase : phase_shift) {
-                phase = -phase;
-            }
-        }
+        std::array<double, 3> const phase_shift{0.0, sequence_sign * -clock_12_ * deg_30,
+                                                sequence_sign * -clock_13_ * deg_30};
         std::array<BranchCalcParam<symmetric_t>, 3> result{};
         for (size_t i = 0; i != result.size(); ++i) {
-            result[i] = positive_sequence_arm_param(arm[i], connected[i], phase_shift[i]);
+            result[i] = calculate_sequence_arm_param(arm[i], connected[i], phase_shift[i]);
         }
         return result;
     }
@@ -422,7 +418,7 @@ class ThreeWindingTransformer : public Branch3 {
     }
 
     std::array<BranchCalcParam<symmetric_t>, 3> zero_sequence_arm_param() const {
-        std::array<ArmParams, 3> const arm = arm_params();
+        std::array<TransformerArmParams, 3> const arm = calculate_arm_params();
         std::array<WindingType, 3> const winding{winding_1_, winding_2_, winding_3_};
         std::array<bool, 3> const connected{status_1(), status_2(), status_3()};
         std::array<double, 3> const polarity = zero_sequence_polarity();
@@ -458,12 +454,9 @@ class ThreeWindingTransformer : public Branch3 {
             }
         }
 
-        bool const core_has_physical_ground = cabs(zero_sequence_core_admittance()) != 0.0 ||
-                                              std::ranges::find(winding, WindingType::delta) != winding.end();
         for (size_t i = 0; i != result.size(); ++i) {
-            bool const floating_terminal = winding[i] == WindingType::wye || winding[i] == WindingType::zigzag ||
-                                           winding[i] == WindingType::delta ||
-                                           (winding[i] == WindingType::wye_n && !core_has_physical_ground);
+            bool const floating_terminal =
+                winding[i] == WindingType::wye || winding[i] == WindingType::zigzag || winding[i] == WindingType::delta;
             if (connected[i] && floating_terminal && arm[i].uk != 0.0) {
                 double const low_susceptance =
                     -transformer_low_susceptance_ratio * arm[i].sn / base_power_3p / cabs(arm[i].uk);
@@ -475,12 +468,12 @@ class ThreeWindingTransformer : public Branch3 {
 
     // calculate branch parameters
     std::array<BranchCalcParam<symmetric_t>, 3> sym_calc_param() const final {
-        return positive_sequence_arm_params(false);
+        return calculate_sequence_arm_params(IntS{1});
     }
     std::array<BranchCalcParam<asymmetric_t>, 3> asym_calc_param() const final {
         std::array<BranchCalcParam<asymmetric_t>, 3> result{};
-        std::array<BranchCalcParam<symmetric_t>, 3> const positive = positive_sequence_arm_params(false);
-        std::array<BranchCalcParam<symmetric_t>, 3> const negative = positive_sequence_arm_params(true);
+        std::array<BranchCalcParam<symmetric_t>, 3> const positive = calculate_sequence_arm_params(IntS{1});
+        std::array<BranchCalcParam<symmetric_t>, 3> const negative = calculate_sequence_arm_params(IntS{-1});
         std::array<BranchCalcParam<symmetric_t>, 3> const zero_sequence = zero_sequence_arm_param();
         ComplexTensor<asymmetric_t> const sym_matrix = get_sym_matrix();
         ComplexTensor<asymmetric_t> const sym_matrix_inv = get_sym_matrix_inv();
