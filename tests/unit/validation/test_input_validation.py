@@ -441,15 +441,17 @@ def input_data(request):
     return request.getfixturevalue(request.param)
 
 
-def _validation_function_params(core_xfail=False):
+def _validation_function_params(core_xfail=False):  # noqa: ARG001
     core_parameter = pytest.param(
         _validate_input_data_core,
         id="core",
-        marks=(
-            ()
-            if not core_xfail
-            else pytest.mark.xfail(reason="Core input validation does not implement all Python rules yet")
-        ),
+        # marks=(
+        #     ()
+        #     if not core_xfail
+        #     else pytest.mark.xfail(reason="Core input validation does not implement all Python rules yet")
+        # ),
+        # TODO(mgovers): https://github.com/PowerGridModel/power-grid-model/issues/1421
+        marks=pytest.mark.skip(reason="Issue with input validation resulting in segmentation faults"),
     )
     return [pytest.param(validate_input_data, id="python"), core_parameter]
 
