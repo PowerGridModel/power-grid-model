@@ -16,7 +16,6 @@ Collect all measured Values
 #include "../common/grouped_index_vector.hpp"
 #include "../common/three_phase_tensor.hpp"
 
-#include <Eigen/Core>
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -238,7 +237,6 @@ template <symmetry_tag sym> class MeasuredValues {
             one injection power sensor value per bus.
             one power sensor value per shunt (in injection reference direction, note shunt itself is not considered as
         injection element).
-
 
         This function loops through all buses
         For each bus all voltage sensor measurements are combined in a weighted average, which is appended to

@@ -175,10 +175,10 @@ constexpr std::complex<Float> dot(std::complex<Float> const& x, std::complex<Flo
 
 template <scalar_value... T> constexpr auto dot(T const&... x) { return (... * x); }
 
-template <column_vector_or_tensor A, column_vector_or_tensor B>
-    requires(three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B>)
+template <three_phase_tensor::array_like A, three_phase_tensor::array_like B>
+    requires(three_phase_tensor::custom_array<A> || three_phase_tensor::custom_array<B>) &&
+            (A::ColsAtCompileTime == B::RowsAtCompileTime)
 constexpr auto dot(A const& x, B const& y) {
-    static_assert(A::ColsAtCompileTime == B::RowsAtCompileTime);
     using T = std::remove_cvref_t<decltype(x(0, 0) * y(0, 0))>;
     three_phase_tensor::Array<T, A::RowsAtCompileTime, B::ColsAtCompileTime> result;
     for (Idx const c : IdxRange{B::ColsAtCompileTime}) {

@@ -15,8 +15,6 @@
 #include "../common/grouped_index_vector.hpp"
 #include "../common/three_phase_tensor.hpp"
 
-#include <Eigen/Core>
-
 #include <algorithm>
 #include <cassert>
 #include <complex>

@@ -80,7 +80,7 @@ following the steps in the [build guide](./build-guide.md#documentation).
 Symmetric calculations use scalar `double` and `std::complex<double>` values.
 Asymmetric calculations use fixed-size three-element vectors and column-major 3x3 tensors;
 neutral-line calculations also use a 4x4 tensor.
-These types own zero-initialized `std::array` storage, with no dynamic allocation or Eigen dependency.
+These types own zero-initialized `std::array` storage, with no dynamic allocation.
 Diagonal tensors store only their three diagonal coefficients.
 
 Arithmetic operators work coefficient-wise; use `dot` for matrix products.
@@ -96,5 +96,10 @@ there are no separate constexpr math approximations.
 Tests share compile-time and runtime cases, probing constant-evaluation support for library-dependent math.
 Runtime cases always run.
 
-Larger solver blocks and LU factorization continue to use Eigen.
-Explicit adapters map custom storage into Eigen at that boundary; the tensor header itself does not include Eigen.
+The same fixed-size array type holds the larger solver blocks (up to 12x12, e.g. the Newton-Raphson state estimation
+gain blocks).
+Block products in the sparse LU solver go through explicit fused kernels (`add_product`, `subtract_product`) instead of
+temporaries; there are no lazy expression templates.
+Dense LU factorization of the diagonal blocks (`DenseLUFactor`, full pivoting) works directly on these arrays, with a
+fixed-size `Permutation` type.
+The core has no linear algebra library dependency.
