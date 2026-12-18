@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <concepts>
 #include <functional>
 #include <limits>
 #include <type_traits>
@@ -554,6 +555,121 @@ TEST_CASE("Three phase tensor - complex division at the range limits") {
     for (Idx const i : IdxRange{3}) {
         CAPTURE(i);
         CHECK(!finite(bad(i)));
+    }
+}
+
+namespace {
+// deterministic, non-symmetric test coefficients
+template <class T> constexpr T test_value(Idx r, Idx c, double seed) {
+    double const x = std::sin((seed * static_cast<double>(r + 1)) + (0.7 * static_cast<double>(c)));
+    if constexpr (std::same_as<T, DoubleComplex>) {
+        return T{x, std::cos((0.3 * static_cast<double>(r)) - (seed * static_cast<double>(c + 2)))};
+    } else {
+        return x;
+    }
+}
+template <class T, int rows, int cols> constexpr auto test_array(double seed) {
+    return three_phase_tensor::Array<T, rows, cols>{three_phase_tensor::generate_tag,
+                                                    [seed](Idx r, Idx c) { return test_value<T>(r, c, seed); }};
+}
+template <class T, int rows, int cols>
+bool all_close(three_phase_tensor::Array<T, rows, cols> const& x, three_phase_tensor::Array<T, rows, cols> const& y) {
+    return std::ranges::all_of(IdxRange{x.size()}, [&](Idx i) { return std::abs(x(i) - y(i)) < 1e-12; });
+}
+
+template <class T, int n> void check_fused_products() {
+    using three_phase_tensor::Array;
+    auto const lhs = test_array<T, n, n>(0.3);
+    auto const rhs = test_array<T, n, n>(1.1);
+    auto const vector = test_array<T, n, 1>(2.3);
+    auto const base = test_array<T, n, n>(-0.4);
+    auto const base_vector = test_array<T, n, 1>(-1.9);
+
+    auto matrix = base;
+    three_phase_tensor::subtract_product(matrix, lhs, rhs);
+    CHECK(all_close(matrix, Array<T, n, n>{base - dot(lhs, rhs)}));
+    three_phase_tensor::add_product(matrix, lhs, rhs);
+    CHECK(all_close(matrix, base));
+
+    auto column = base_vector;
+    three_phase_tensor::subtract_product(column, lhs, vector);
+    CHECK(all_close(column, Array<T, n, 1>{base_vector - dot(lhs, vector)}));
+
+    // the reference product, element by element
+    Array<T, n, n> const product = dot(lhs, rhs);
+    for (Idx const r : IdxRange{n}) {
+        for (Idx const c : IdxRange{n}) {
+            T expected{};
+            for (Idx const k : IdxRange{n}) {
+                expected += lhs(r, k) * rhs(k, c);
+            }
+            CHECK(std::abs(product(r, c) - expected) < 1e-12);
+        }
+    }
+
+    // into a view
+    auto target = base;
+    three_phase_tensor::subtract_product(target.template block<n, 1>(0, 1), lhs, vector);
+    auto expected = base;
+    Array<T, n, 1> const expected_column{expected.col(1)};
+    expected.col(1) = Array<T, n, 1>{expected_column - dot(lhs, vector)};
+    CHECK(all_close(target, expected));
+}
+} // namespace
+
+TEST_CASE_TEMPLATE("Fixed array - identity, views and fused products", T, double, DoubleComplex) {
+    using three_phase_tensor::Array;
+
+    SUBCASE("Identity and generate") {
+        auto const identity = Array<T, 4, 4>::Identity();
+        for (Idx const r : IdxRange{4}) {
+            for (Idx const c : IdxRange{4}) {
+                CHECK(identity(r, c) == (r == c ? T{1.0} : T{}));
+            }
+        }
+        auto const generated = test_array<T, 3, 2>(0.5);
+        CHECK(generated(2, 1) == test_value<T>(2, 1, 0.5));
+    }
+
+    SUBCASE("Row, column and block views") {
+        auto matrix = test_array<T, 6, 6>(0.9);
+        auto const original = matrix;
+        auto block = matrix.template block<2, 3>(1, 2);
+        CHECK(block(1, 2) == original(2, 4));
+        block(0, 0) = T{7.0};
+        CHECK(matrix(1, 2) == T{7.0});
+
+        auto row = matrix.row(4);
+        CHECK(row(0, 5) == original(4, 5));
+        row = T{3.0};
+        CHECK(matrix(4, 0) == T{3.0});
+        CHECK(matrix(4, 5) == T{3.0});
+        CHECK(matrix(3, 5) == original(3, 5));
+
+        // hermitian transpose of one block into another
+        auto square = test_array<T, 4, 4>(1.3);
+        auto const square_original = square;
+        square.template block<2, 2>(0, 2) = hermitian_transpose(square.template block<2, 2>(2, 0));
+        CHECK(square(0, 3) == conj(square_original(3, 0)));
+        CHECK(square(1, 2) == conj(square_original(2, 1)));
+        CHECK(square(2, 0) == square_original(2, 0));
+    }
+
+    SUBCASE("Rectangular dot") {
+        auto const lhs = test_array<T, 2, 3>(0.2);
+        auto const rhs = test_array<T, 3, 4>(0.8);
+        auto const product = dot(lhs, rhs);
+        static_assert(std::same_as<std::remove_cvref_t<decltype(product)>, Array<T, 2, 4>>);
+        CHECK(std::abs(product(1, 3) - ((lhs(1, 0) * rhs(0, 3)) + (lhs(1, 1) * rhs(1, 3)) + (lhs(1, 2) * rhs(2, 3)))) <
+              1e-12);
+    }
+
+    SUBCASE("Fused products") {
+        check_fused_products<T, 2>();
+        check_fused_products<T, 3>();
+        check_fused_products<T, 4>();
+        check_fused_products<T, 6>();
+        check_fused_products<T, 12>();
     }
 }
 

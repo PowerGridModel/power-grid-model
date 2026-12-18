@@ -55,6 +55,7 @@ constexpr DoubleComplex divide_unchecked(DoubleComplex const& x, DoubleComplex c
     double const xi = x.imag() * inv_scale;
     return {((xr * yr) + (xi * yi)) * inv_norm, ((xi * yr) - (xr * yi)) * inv_norm};
 }
+constexpr double divide_unchecked(double x, double y) { return x / y; }
 // divide_unchecked, with a fallback to std::complex division if its result is not finite. Scalar use (inv) only:
 // arrays check once per array in operator/.
 constexpr DoubleComplex divide(DoubleComplex const& x, DoubleComplex const& y) {
@@ -79,6 +80,11 @@ struct transform_t {
     explicit transform_t() = default;
 };
 inline constexpr transform_t transform_tag{};
+// tag of the Array constructor that sets every coefficient (r, c) to f(r, c)
+struct generate_t {
+    explicit generate_t() = default;
+};
+inline constexpr generate_t generate_tag{};
 template <class T, int Rows, int Cols, int Stride> class ArrayView;
 
 // Owning arrays have their own storage: they never partially overlap another array.
@@ -144,7 +150,6 @@ template <class T, int Rows, int Cols> class ArrayOperations {
     using custom_array_tag = void;
     static constexpr int RowsAtCompileTime = Rows;
     static constexpr int ColsAtCompileTime = Cols;
-    static constexpr int Options = 0; // Column-major Eigen interoperability.
 
     static constexpr Idx size() { return Idx{Rows} * Cols; }
     // self is a forwarding reference: views are often temporaries that are written through
@@ -289,11 +294,21 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<T, R
   public:
     constexpr Array() = default;
     static constexpr Array Zero() { return {}; }
+    static constexpr Array Identity()
+        requires(Rows == Cols)
+    {
+        return Array{generate_tag, [](Idx r, Idx c) { return r == c ? T{1.0} : T{}; }};
+    }
     // f applied to every coefficient of a, in storage (column-major) order; used by transform()
     template <array_like A, class F>
         requires(A::RowsAtCompileTime == Rows && A::ColsAtCompileTime == Cols)
     constexpr Array(transform_t /* tag */, A const& a, F const& f)
         : Array{transform_tag, a, f, std::make_index_sequence<static_cast<std::size_t>(Rows) * Cols>{}} {}
+    // f(r, c) for every coefficient, in storage (column-major) order
+    template <class F>
+        requires std::convertible_to<std::invoke_result_t<F const&, Idx, Idx>, T>
+    constexpr Array(generate_t /* tag */, F const& f)
+        : Array{generate_tag, f, std::make_index_sequence<static_cast<std::size_t>(Rows) * Cols>{}} {}
     // a complex 3-phase vector from one value: the symmetric phasor (value, value * a^2, value * a)
     explicit constexpr Array(T const& value)
         requires(Rows == 3 && Cols == 1 && std::same_as<T, DoubleComplex>)
@@ -362,11 +377,24 @@ template <class T, int Rows, int Cols> class Array : public ArrayOperations<T, R
         assert(c >= 0 && c < Cols);
         return ArrayView<T, Rows, 1, Rows>{values_.data() + c * Rows};
     }
+    constexpr auto row(Idx r) & {
+        assert(r >= 0 && r < Rows);
+        return ArrayView<T, 1, Cols, Rows>{values_.data() + r};
+    }
+    // R x C sub-block with top-left coefficient (r, c)
+    template <int R, int C> constexpr auto block(Idx r, Idx c) & {
+        static_assert(R <= Rows && C <= Cols);
+        assert(r >= 0 && r + R <= Rows && c >= 0 && c + C <= Cols);
+        return ArrayView<T, R, C, Rows>{values_.data() + c * Rows + r};
+    }
 
   private:
     template <array_like A, class F, std::size_t... i>
     constexpr Array(transform_t /* tag */, A const& a, F const& f, std::index_sequence<i...> /* indices */)
         : values_{f(a(static_cast<Idx>(i % Rows), static_cast<Idx>(i / Rows)))...} {}
+    template <class F, std::size_t... i>
+    constexpr Array(generate_t /* tag */, F const& f, std::index_sequence<i...> /* indices */)
+        : values_{static_cast<T>(f(static_cast<Idx>(i % Rows), static_cast<Idx>(i / Rows)))...} {}
 
     std::array<T, static_cast<std::size_t>(Rows) * Cols> values_{};
 };
@@ -505,6 +533,83 @@ template <custom_array A> constexpr auto sin(A const& a) {
 }
 template <custom_array A> constexpr auto arg(A const& a) {
     return transform(a, [](auto const& x) { return std::arg(x); });
+}
+
+// Fused block products: result += lhs * rhs or result -= lhs * rhs, without a temporary product array.
+// Per result column, the products are summed in local doubles (complex: real and imaginary parts interleaved), so they
+// stay in packed registers. result must not overlap lhs or rhs.
+namespace detail {
+template <bool subtract, class Result, class LHS, class RHS>
+constexpr void update_product(Result& result, LHS const& lhs, RHS const& rhs) {
+    using T = Result::Scalar;
+    static_assert(std::same_as<T, typename LHS::Scalar> && std::same_as<T, typename RHS::Scalar>);
+    static_assert(Result::RowsAtCompileTime == LHS::RowsAtCompileTime &&
+                  Result::ColsAtCompileTime == RHS::ColsAtCompileTime &&
+                  LHS::ColsAtCompileTime == RHS::RowsAtCompileTime);
+    constexpr Idx rows = Result::RowsAtCompileTime;
+    constexpr bool is_complex = std::same_as<T, DoubleComplex>;
+    constexpr Idx width = is_complex ? 2 : 1;
+
+    // the rows are unrolled at compile time, so that the sums stay in registers also without loop unrolling (-O2)
+    for (Idx const c : IdxRange{Result::ColsAtCompileTime}) {
+        // set by the first product (k = 0), not zero-initialised
+        std::array<double, static_cast<std::size_t>(width * rows)>
+            sum; // NOLINT(cppcoreguidelines-pro-type-member-init)
+        // first product sets the sum, the others add to it (peeled: no per-coefficient select)
+        auto const accumulate = [&lhs, &rhs, &sum, c]<bool first>(Idx k) {
+            if constexpr (is_complex) {
+                double const b_real = rhs(k, c).real();
+                double const b_imag = rhs(k, c).imag();
+                unrolled_for<rows>([&lhs, &sum, k, b_real, b_imag]<Idx r> {
+                    double const a_real = lhs(r, k).real();
+                    double const a_imag = lhs(r, k).imag();
+                    double const real = (a_real * b_real) - (a_imag * b_imag);
+                    double const imag = (a_real * b_imag) + (a_imag * b_real);
+                    std::get<2 * r>(sum) = first ? real : std::get<2 * r>(sum) + real;
+                    std::get<(2 * r) + 1>(sum) = first ? imag : std::get<(2 * r) + 1>(sum) + imag;
+                });
+            } else {
+                double const b = rhs(k, c);
+                unrolled_for<rows>([&lhs, &sum, k, b]<Idx r> {
+                    double const product = lhs(r, k) * b;
+                    std::get<r>(sum) = first ? product : std::get<r>(sum) + product;
+                });
+            }
+        };
+        accumulate.template operator()<true>(0);
+        for (Idx const k : IdxRange{1, LHS::ColsAtCompileTime}) {
+            accumulate.template operator()<false>(k);
+        }
+        unrolled_for<rows>([&result, &sum, c]<Idx r> {
+            T value{};
+            if constexpr (is_complex) {
+                value = T{std::get<2 * r>(sum), std::get<(2 * r) + 1>(sum)};
+            } else {
+                value = std::get<r>(sum);
+            }
+            if constexpr (subtract) {
+                result(r, c) -= value;
+            } else {
+                result(r, c) += value;
+            }
+        });
+    }
+}
+} // namespace detail
+
+// result += lhs * rhs (matrix product)
+template <class Result, custom_array LHS, custom_array RHS>
+    requires custom_array<std::remove_cvref_t<Result>>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): written through, also for view temporaries
+constexpr void add_product(Result&& result, LHS const& lhs, RHS const& rhs) {
+    detail::update_product<false>(result, lhs, rhs);
+}
+// result -= lhs * rhs (matrix product)
+template <class Result, custom_array LHS, custom_array RHS>
+    requires custom_array<std::remove_cvref_t<Result>>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward): written through, also for view temporaries
+constexpr void subtract_product(Result&& result, LHS const& lhs, RHS const& rhs) {
+    detail::update_product<true>(result, lhs, rhs);
 }
 
 } // namespace power_grid_model::three_phase_tensor

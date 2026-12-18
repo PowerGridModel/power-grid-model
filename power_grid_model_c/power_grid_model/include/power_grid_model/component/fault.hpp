@@ -16,8 +16,6 @@
 #include "../common/exception.hpp"
 #include "../common/three_phase_tensor.hpp"
 
-#include <Eigen/Core>
-
 #include <algorithm>
 #include <array>
 #include <cassert>

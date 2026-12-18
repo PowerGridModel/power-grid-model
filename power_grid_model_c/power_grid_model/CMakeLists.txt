@@ -7,7 +7,6 @@ add_library(power_grid_model INTERFACE)
 target_link_libraries(
     power_grid_model
     INTERFACE
-        Eigen3::Eigen
         Boost::headers
         msgpack-cxx
         nlohmann_json::nlohmann_json
@@ -30,9 +29,6 @@ target_sources(
             BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include/"
             FILES "${pgm_public_headers}"
 )
-
-# only use MPL version of eigen
-target_compile_definitions(power_grid_model INTERFACE "EIGEN_MPL2_ONLY=1")
 
 target_compile_options(
     power_grid_model

@@ -81,5 +81,5 @@ FormatStyle: file
 CheckOptions:
   bugprone-unchecked-optional-access.IgnoreValueCalls: true # this configuration is only available starting clang-tidy-22.1.0
                                                             # until that is available, we will have to ignore the warning
-  misc-include-cleaner.IgnoreHeaders: 'Eigen/.*;nlohmann/.*;msgpack/.*;boost/.*'
+  misc-include-cleaner.IgnoreHeaders: 'nlohmann/.*;msgpack/.*;boost/.*'
 ...
