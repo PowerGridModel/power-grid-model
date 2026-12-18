@@ -30,11 +30,11 @@ inline ValidationReport validate_input_with_registry(ConstDataset const& dataset
 
     for (auto const& component_rules : registry) {
         std::string_view const component_name = component_rules.component;
-        if (!should_validate_component(dataset, component_rules.component)) {
+        if (!should_validate_component(dataset, component_name)) {
             continue;
         }
         for (auto const& rule : component_rules.input_rules) {
-            rule.apply(component_name, context, issues);
+            rule.apply(component_name, context, issues, na_Idx);
         }
     }
 
