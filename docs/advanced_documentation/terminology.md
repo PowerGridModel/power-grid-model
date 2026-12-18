@@ -288,7 +288,8 @@ consistent, except catching those edge cases that are easy to catch, like taking
 The behavior of the program varies between implementations, and the conforming implementation is not required to
 document the effects of each behavior.
 Examples are the internal implementation, features that are still under development/experimental and the contents of the
-output of failing scenarios if exceptions were thrown and `continue_on_batch_error=True`.
+output of failing scenarios if exceptions were thrown and `continue_on_batch_error=True`, unless
+`fallback_fill_nans=True`, which fills that output with NaN values.
 
 Encountering unspecified behavior is considered a problem with the user input.
 
