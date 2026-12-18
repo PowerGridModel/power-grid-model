@@ -428,7 +428,8 @@ constexpr auto divide_unchecked(A const& a, B const& b) {
     return transform(a, b, [](DoubleComplex const& x, DoubleComplex const& y) { return divide_unchecked(x, y); });
 }
 // Complex: the fast quotient of all coefficients and one range check for the whole array; if that fails (rare), and
-// for real operands, the scalar divide per coefficient (complex: std::complex division where the fast one is not finite).
+// for real operands, the scalar divide per coefficient (complex: std::complex division where the fast one is not
+// finite).
 template <class A, class B>
     requires array_operands<A, B>
 constexpr auto operator/(A const& a, B const& b) {
