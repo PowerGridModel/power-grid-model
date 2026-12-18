@@ -28,8 +28,6 @@ TEST_CASE("Test link") {
     Edge& branch = link;
     double const base_i_from = base_power_1p / (10.0e3 / sqrt3);
     double const base_i_to = base_power_1p / (50.0e3 / sqrt3);
-    ComplexValue<asymmetric_t> const uaf{1.0};
-    ComplexValue<asymmetric_t> const uat{0.9};
 
     // Short circuit results
     DoubleComplex const if_sc{1.0, 1.0};
