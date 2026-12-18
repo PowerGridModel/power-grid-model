@@ -18,6 +18,11 @@
 #include <utility>
 #include <vector>
 
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || defined(_M_FP_FAST)
+#error                                                                                                                 \
+    "power-grid-model needs IEEE semantics: NaN marks missing values (no -ffast-math, -ffinite-math-only or /fp:fast)"
+#endif
+
 namespace power_grid_model {
 
 // id type
