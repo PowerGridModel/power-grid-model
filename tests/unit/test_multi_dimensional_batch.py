@@ -203,3 +203,18 @@ def test_multi_dimensional_batch_reports_all_diverged_scenarios(outer_p, expecte
     pgm.calculate_power_flow(update_data=update_data, continue_on_batch_error=True)
 
     assert (pgm.batch_error.failed_scenarios.tolist() if pgm.batch_error else []) == expected_failed
+
+
+def test_multi_dimensional_batch_fallback_fill_nans():
+    pgm = _diverging_load_model()
+    # the first and the last outer scenario diverge
+    update_data = [_load_p_specified_batch([50e6, 1e6, 50e6]), _u_ref_batch([1.0, 1.0])]
+
+    result = pgm.calculate_power_flow(update_data=update_data, continue_on_batch_error=True, fallback_fill_nans=True)
+
+    assert pgm.batch_error is not None
+    failed = pgm.batch_error.failed_scenarios
+    assert failed.tolist() == [0, 1, 4, 5]
+    assert np.all(np.isnan(result[CT.node][AT.u_pu][failed]))
+    assert np.all(result[CT.node][AT.id][failed] == np.iinfo(np.int32).min)
+    assert not np.any(np.isnan(result[CT.node][AT.u_pu][pgm.batch_error.succeeded_scenarios]))

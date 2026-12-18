@@ -371,6 +371,41 @@ def test_batch_calculation_error_continue(model: PowerGridModel, update_batch, s
         )
 
 
+def test_batch_calculation_error_continue_fallback_fill_nans(model: PowerGridModel, update_batch, sym_output_batch):
+    # wrong id
+    update_batch[CT.sym_load]["data"][AT.id][1] = 5
+    result = model.calculate_power_flow(update_data=update_batch, continue_on_batch_error=True, fallback_fill_nans=True)
+    error = model.batch_error
+    assert error is not None
+    np.testing.assert_array_equal(error.failed_scenarios, [1])
+    # failed scenario is filled with the empty value of every attribute of every component
+    for component, data in result.items():
+        expected = initialize_array(DT.sym_output, component, data.shape[1])
+        for attribute in data.dtype.names:
+            np.testing.assert_array_equal(data[1][attribute], expected[attribute])
+    # succeeded scenario is unchanged
+    result = {CT.node: result[CT.node][error.succeeded_scenarios, :]}
+    expected_result = {CT.node: sym_output_batch[CT.node][error.succeeded_scenarios, :]}
+    compare_result(result, expected_result, rtol=0.0, atol=1e-8)
+
+
+def test_batch_calculation_error_continue_fallback_fill_nans_columnar(model: PowerGridModel, update_batch):
+    # wrong id
+    update_batch[CT.sym_load]["data"][AT.id][1] = 5
+    result = model.calculate_power_flow(
+        update_data=update_batch,
+        output_component_types={CT.node: [AT.u_pu, AT.u_angle]},
+        continue_on_batch_error=True,
+        fallback_fill_nans=True,
+    )
+    error = model.batch_error
+    assert error is not None
+    np.testing.assert_array_equal(error.failed_scenarios, [1])
+    assert np.all(np.isnan(result[CT.node][AT.u_pu][1]))
+    assert np.all(np.isnan(result[CT.node][AT.u_angle][1]))
+    np.testing.assert_allclose(result[CT.node][AT.u_pu][0], [0.4], atol=1e-8)
+
+
 def test_empty_input():
     node = initialize_array(DT.input, CT.node, 0)
     line = initialize_array(DT.input, CT.line, 0)
