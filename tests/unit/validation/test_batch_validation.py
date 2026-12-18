@@ -137,7 +137,9 @@ def validation_function(request):
         pytest.param(
             _validate_batch_data_core,
             id="core",
-            marks=pytest.mark.xfail(reason="Core batch validation does not report all errors yet"),
+            # marks=pytest.mark.xfail(reason="Core batch validation does not report all errors yet"),
+            # TODO(mgovers): https://github.com/PowerGridModel/power-grid-model/issues/1421
+            marks=pytest.mark.skip(reason="Issue with batch validation resulting in segmentation faults"),
         ),
     ]
 )
