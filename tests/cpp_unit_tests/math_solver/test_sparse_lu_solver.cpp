@@ -6,6 +6,7 @@
 #include <power_grid_model/math_solver/sparse_lu_solver.hpp>
 
 #include <power_grid_model/common/common.hpp>
+#include <power_grid_model/common/eigen_adapters.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/common/typing.hpp>
@@ -23,37 +24,45 @@ namespace power_grid_model::math_solver {
 TEST_CASE_TEMPLATE("Custom tensor solver boundary", Scalar, double, DoubleComplex) {
     using PhaseTensor = three_phase_tensor::Tensor<Scalar>;
     using PhaseVector = three_phase_tensor::Vector<Scalar>;
-    Block<Scalar, asymmetric_t, true, 2> block;
     PhaseTensor matrix;
     matrix << 0.0, 2.0, 1.0, 3.0, 1.0, 0.0, 1.0, 0.0, 4.0;
-    block.template get_val<1, 1>() = matrix;
-    block.template get_val<0, 1>() = hermitian_transpose(matrix);
-    add_diag(block.template get_val<1, 1>(), PhaseVector{Scalar{2.0}});
-    CHECK(block(3, 4) == Scalar{2.0});
-    CHECK(block(4, 3) == Scalar{3.0});
-    CHECK(block(3, 3) == Scalar{2.0});
-    CHECK(block(0, 4) == Scalar{3.0});
-    CHECK(block(0, 0) == Scalar{});
 
-    auto mapped = eigen_matrix(matrix);
-    mapped(0, 0) = Scalar{1.0};
-    CHECK(matrix(0, 0) == Scalar{1.0});
-    assign_eigen(matrix, eigen_matrix(matrix).transpose().array());
-    CHECK(matrix(0, 1) == Scalar{3.0});
-    CHECK(matrix(1, 0) == Scalar{2.0});
-    PhaseTensor const& const_matrix = matrix;
-    static_assert(std::is_const_v<std::remove_pointer_t<decltype(eigen_matrix(const_matrix).data())>>);
-    PhaseVector const expected{Scalar{1.0}, Scalar{2.0}, Scalar{3.0}};
-    std::vector<PhaseVector> const rhs{dot(matrix, expected)};
-    std::vector<PhaseTensor> data{matrix};
-    IdxVector const row_indptr{0, 1};
-    IdxVector const columns{0};
-    IdxVector const diagonal{0};
-    SparseLUSolver<PhaseTensor, PhaseVector, PhaseVector> solver{row_indptr, columns, diagonal};
-    typename decltype(solver)::BlockPermArray permutations(1);
-    std::vector<PhaseVector> solution(1);
-    solver.prefactorize_and_solve(data, permutations, rhs, solution);
-    CHECK((cabs(solution[0] - expected) < numerical_tolerance).all());
+    SUBCASE("Block sub-views") {
+        Block<Scalar, asymmetric_t, true, 2> block;
+        block.template get_val<1, 1>() = matrix;
+        block.template get_val<0, 1>() = hermitian_transpose(matrix);
+        add_diag(block.template get_val<1, 1>(), PhaseVector{Scalar{2.0}});
+        CHECK(block(3, 4) == Scalar{2.0});
+        CHECK(block(4, 3) == Scalar{3.0});
+        CHECK(block(3, 3) == Scalar{2.0});
+        CHECK(block(0, 4) == Scalar{3.0});
+        CHECK(block(0, 0) == Scalar{});
+    }
+
+    SUBCASE("Eigen mapping") {
+        auto mapped = eigen_matrix(matrix);
+        mapped(0, 0) = Scalar{1.0};
+        CHECK(matrix(0, 0) == Scalar{1.0});
+        assign_eigen(matrix, eigen_matrix(matrix).transpose().array());
+        CHECK(matrix(0, 1) == Scalar{3.0});
+        CHECK(matrix(1, 0) == Scalar{2.0});
+        PhaseTensor const& const_matrix = matrix;
+        static_assert(std::is_const_v<std::remove_pointer_t<decltype(eigen_matrix(const_matrix).data())>>);
+    }
+
+    SUBCASE("Solve") {
+        PhaseVector const expected{Scalar{1.0}, Scalar{2.0}, Scalar{3.0}};
+        std::vector<PhaseVector> const rhs{dot(matrix, expected)};
+        std::vector<PhaseTensor> data{matrix};
+        IdxVector const row_indptr{0, 1};
+        IdxVector const columns{0};
+        IdxVector const diagonal{0};
+        SparseLUSolver<PhaseTensor, PhaseVector, PhaseVector> solver{row_indptr, columns, diagonal};
+        typename decltype(solver)::BlockPermArray permutations(1);
+        std::vector<PhaseVector> solution(1);
+        solver.prefactorize_and_solve(data, permutations, rhs, solution);
+        CHECK((cabs(solution[0] - expected) < numerical_tolerance).all());
+    }
 }
 
 TEST_CASE_TEMPLATE("Custom tensor solver refinement", Scalar, double, DoubleComplex) {

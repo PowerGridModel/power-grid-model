@@ -98,4 +98,3 @@ Runtime cases always run.
 
 Larger solver blocks and LU factorization continue to use Eigen.
 Explicit adapters map custom storage into Eigen at that boundary; the tensor header itself does not include Eigen.
-The `assign_eigen` adapter evaluates Eigen expressions once before copying, including aliased permutations.

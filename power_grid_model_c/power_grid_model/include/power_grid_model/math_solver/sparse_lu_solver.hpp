@@ -237,12 +237,12 @@ concept scalar_value_lu = scalar_value<Tensor> && std::same_as<Tensor, RHSVector
 // TODO(mgovers) improve this concept
 template <class Derived> int check_array_base(Eigen::ArrayBase<Derived> const& /* array_base */) { return 0; }
 template <class ArrayLike>
-concept eigen_array =
+concept block_array =
     three_phase_tensor::custom_array<ArrayLike> || std::same_as<decltype(check_array_base(ArrayLike{})), int>;
 
 template <class LHSArrayLike, class RHSArrayLike>
 concept matrix_multiplicable =
-    eigen_array<LHSArrayLike> && eigen_array<RHSArrayLike> &&
+    block_array<LHSArrayLike> && block_array<RHSArrayLike> &&
     (static_cast<Idx>(LHSArrayLike::ColsAtCompileTime) == static_cast<Idx>(RHSArrayLike::RowsAtCompileTime));
 
 template <class Tensor, class RHSVector, class XVector>
@@ -585,9 +585,9 @@ template <class Tensor, class RHSVector, class XVector> class SparseLUSolver {
         auto const& rhs = rhs_.value();
         auto const& residual = residual_.value();
         auto const& dx = dx_.value();
-        using RealBlock = std::conditional_t<three_phase_tensor::custom_array<Tensor>,
-                                             three_phase_tensor::Array<double, block_size, 1>,
-                                             Eigen::Array<double, block_size, 1>>;
+        using RealBlock =
+            std::conditional_t<three_phase_tensor::custom_array<Tensor>,
+                               three_phase_tensor::Array<double, block_size, 1>, Eigen::Array<double, block_size, 1>>;
         using RealValueType = std::conditional_t<is_block, RealBlock, double>;
         std::vector<RealValueType> all_denominators(size_);
         double max_denominator{};

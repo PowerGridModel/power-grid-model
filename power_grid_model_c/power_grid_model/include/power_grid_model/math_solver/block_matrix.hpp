@@ -8,7 +8,7 @@
 // the name of block matrix getter can be overwritten by sub matrix
 
 #include "../common/common.hpp"
-#include "../common/eigen_adapters.hpp"
+#include "../common/counting_iterator.hpp"
 #include "../common/three_phase_tensor.hpp"
 
 #include <Eigen/Core>
@@ -42,8 +42,8 @@ class Block : public block_trait<T, sym, is_tensor, n_sub_block>::ArrayType {
     }
     template <three_phase_tensor::custom_array A> Block& operator=(A const& other) {
         static_assert(A::RowsAtCompileTime == block_traits::n_row && A::ColsAtCompileTime == block_traits::n_col);
-        for (int c = 0; c != block_traits::n_col; ++c) {
-            for (int r = 0; r != block_traits::n_row; ++r) {
+        for (Idx const c : IdxRange{block_traits::n_col}) {
+            for (Idx const r : IdxRange{block_traits::n_row}) {
                 (*this)(r, c) = other(r, c);
             }
         }
