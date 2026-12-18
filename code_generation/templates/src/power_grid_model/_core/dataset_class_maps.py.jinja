@@ -78,6 +78,17 @@ class AttributeType(StrEnum, metaclass=_MetaEnum):
     def __repr__(self):
         return self.value
 
+# TODO(mgovers): v2: remove
+_DEPRECATED_DATASET_COMPONENTS: dict[DatasetType, frozenset[ComponentType]] = {
+{%- for dataset_type, deprecated_components in deprecated_map.items() if deprecated_components %}
+    DatasetType.{{ dataset_type }}: frozenset({
+{%- for component in deprecated_components %}
+        ComponentType.{{ component }},
+{%- endfor %}
+    }),
+{%- endfor %}
+}
+
 type DatasetTypeLike = DatasetType | str
 DatasetTypeVar = TypeVar("DatasetTypeVar", bound=DatasetTypeLike)  # helper used for type deduction
 

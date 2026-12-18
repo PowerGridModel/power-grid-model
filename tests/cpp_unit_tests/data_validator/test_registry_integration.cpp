@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <power_grid_model/validation/registration.hpp>
+#include <power_grid_model/validation/registry.hpp>
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
@@ -12,39 +13,55 @@
 
 #include <doctest/doctest.h>
 
+#include <ranges>
 #include <set>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 TEST_CASE("Default validation registry") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
-    SUBCASE("references valid fields") {
+    SUBCASE("all components are registered") {
         auto const& input_meta = meta_data.get_dataset("input");
         auto const& registry = default_registry();
-        std::set<std::string_view> registered_components;
-        std::set<std::tuple<std::string_view, bool, RuleCode, std::string_view>> registered_fields;
+
+        auto const all_components =
+            input_meta.components |
+            std::views::transform([](auto const& component) -> std::string_view { return component.name; }) |
+            std::ranges::to<std::set>();
+        auto const registered_components = registry |
+                                           std::views::transform([](auto const& component_rules) -> std::string_view {
+                                               return component_rules.component;
+                                           }) |
+                                           std::ranges::to<std::set>();
+        CHECK(registered_components == all_components);
+    }
+
+    SUBCASE("Full registry checks") {
+        auto const& input_meta = meta_data.get_dataset("input");
+        auto const& registry = default_registry();
+        std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
 
         for (auto const& component_rules : registry) {
-            registered_components.insert(component_rules.component);
             auto const& component = input_meta.get_component(component_rules.component);
-            auto check_rules = [&component, &component_rules, &registered_fields](auto const& rules, bool is_batch) {
+            auto check_rules = [&component, &component_rules, &registered_rules](auto const& rules, bool is_batch) {
                 for (auto const& rule : rules) {
                     CHECK(static_cast<bool>(rule.apply));
                     REQUIRE_FALSE(rule.fields.empty());
                     for (auto const& field : rule.fields) {
+                        // Check if the field exists in the component
                         CHECK(component.has_attribute(field));
-                        CHECK(registered_fields.emplace(component_rules.component, is_batch, rule.code, field).second);
                     }
+                    // Check for duplicate rules based on component, fields, input/batch, code
+                    CHECK(registered_rules.emplace(component_rules.component, is_batch, rule.code, rule.fields).second);
                 }
             };
             check_rules(component_rules.input_rules, false);
             check_rules(component_rules.batch_rules, true);
         }
-
-        CHECK(registered_components == (std::set<std::string_view>{"line", "node"}));
     }
 
     SUBCASE("rule adapters accept empty component buffers") {

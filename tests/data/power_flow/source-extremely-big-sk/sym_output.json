@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "type": "sym_output",
+  "is_batch": false,
+  "attributes": {},
+  "data": {
+    "node": [
+      {"id": 1, "energized": 1, "u_pu": 1, "u": 30},
+      {"id": 2, "energized": 1, "u_pu": 0.9, "u": 27}
+    ],
+    "line": [
+      {"id": 4, "energized": 1, "q_from": 30, "q_to": -27}
+    ],
+    "sym_load": [
+      {"id": 8, "energized": 1, "q": 27}
+    ]
+  }
+}

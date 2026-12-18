@@ -10,7 +10,7 @@ The power-grid-model repository provides an input/update data validator.
 For performance reasons, the input/update data is not automatically validated.
 However, it would be advisable to validate your data before constructing a PowerGridModel instance.
 An alternative approach would be to validate only when an exception is raised, but be aware that not all data errors
-will raise exceptions, most of them wil just yield invalid results without warning.
+will raise exceptions, most of them will just yield invalid results without warning.
 The main validation functions and classes can be included from `power_grid_model.validation`.
 
 ```{seealso}

@@ -13,10 +13,11 @@ import copy
 import warnings
 from collections.abc import Sized as ABCSized
 from itertools import chain
-from typing import Literal
+from typing import Literal, overload
 
 import numpy as np
 
+from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
 from power_grid_model._core.dataset_definitions import (
     AttributeType as AT,
     ComponentType as CT,
@@ -30,7 +31,7 @@ from power_grid_model._core.utils import (
     convert_batch_dataset_to_batch_list as _convert_batch_dataset_to_batch_list,
     get_comp_size as _get_comp_size,
 )
-from power_grid_model.data_types import BatchDataset, Dataset, SingleDataset
+from power_grid_model.data_types import BatchDatasetLike, Dataset, SingleDataset, SingleDatasetLike
 from power_grid_model.enum import (
     AngleMeasurementType,
     Branch3Side,
@@ -83,8 +84,17 @@ from power_grid_model.validation.errors import (
 from power_grid_model.validation.utils import _update_input_data
 
 
+@overload  # TODO(mgovers): v2: make this the only remaining overload
 def validate_input_data(
-    input_data: SingleDataset, calculation_type: CalculationType | None = None, symmetric: bool = True
+    *, input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
+) -> list[ValidationError] | None: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def validate_input_data(
+    input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
+) -> list[ValidationError] | None: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def validate_input_data(
+    *, input_data: SingleDatasetLike, calculation_type: CalculationType | None = None, symmetric: bool = True
 ) -> list[ValidationError] | None:
     """
     Validates the entire input dataset:
@@ -105,15 +115,15 @@ def validate_input_data(
     Raises:
         Error: KeyError | TypeError | ValueError: if the data structure is invalid.
     """
-    input_data = _map_to_component_types(input_data)
+    mapped_input_data = _map_to_component_types(input_data)
 
     # Convert to row based if in columnar or mixed format format
-    row_input_data = _compatibility_convert_row_columnar_dataset(input_data, None, DatasetType.input)
+    row_input_data = _compatibility_convert_row_columnar_dataset(mapped_input_data, None, DatasetType.input)
 
     # A deep copy is made of the input data, since default values will be added in the validation process
     input_data_copy = copy.deepcopy(row_input_data)
 
-    assert_valid_data_structure(input_data_copy, DatasetType.input)
+    assert_valid_data_structure(data=input_data_copy, data_type=DatasetType.input)
 
     errors: list[ValidationError] = []
     errors += validate_required_values(input_data_copy, calculation_type, symmetric)
@@ -122,9 +132,26 @@ def validate_input_data(
     return errors or None
 
 
+@overload  # TODO(mgovers): v2: make this the only remaining overload
 def validate_batch_data(
-    input_data: SingleDataset,
-    update_data: BatchDataset,
+    *,
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
+    calculation_type: CalculationType | None = None,
+    symmetric: bool = True,
+) -> dict[int, list[ValidationError]] | None: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def validate_batch_data(
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
+    calculation_type: CalculationType | None = None,
+    symmetric: bool = True,
+) -> dict[int, list[ValidationError]] | None: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def validate_batch_data(
+    *,
+    input_data: SingleDatasetLike,
+    update_data: BatchDatasetLike,
     calculation_type: CalculationType | None = None,
     symmetric: bool = True,
 ) -> dict[int, list[ValidationError]] | None:
@@ -155,11 +182,11 @@ def validate_batch_data(
     Raises:
         Error: KeyError | TypeError | ValueError: if the data structure is invalid.
     """
-    input_data = _map_to_component_types(input_data)
-    update_data = _map_to_component_types(update_data)
+    mapped_input_data = _map_to_component_types(input_data)
+    mapped_update_data = _map_to_component_types(update_data)
 
     # Convert to row based if in columnar or mixed format
-    row_input_data = _compatibility_convert_row_columnar_dataset(input_data, None, DatasetType.input)
+    row_input_data = _compatibility_convert_row_columnar_dataset(mapped_input_data, None, DatasetType.input)
 
     # A deep copy is made of the input data, since default values will be added in the validation process
     input_data_copy = copy.deepcopy(row_input_data)
@@ -167,7 +194,7 @@ def validate_batch_data(
 
     input_errors: list[ValidationError] = list(validate_unique_ids_across_components(input_data_copy))
 
-    batch_data = _convert_batch_dataset_to_batch_list(update_data, DatasetType.update)
+    batch_data = _convert_batch_dataset_to_batch_list(mapped_update_data, DatasetType.update)
 
     errors = {}
     for batch, batch_update_data in enumerate(batch_data):
@@ -194,7 +221,12 @@ def validate_batch_data(
     return errors or None
 
 
-def assert_valid_data_structure(data: Dataset, data_type: DatasetType) -> None:
+@overload  # TODO(mgovers): v2: make this the only remaining overload
+def assert_valid_data_structure(*, data: Dataset, data_type: DatasetType) -> None: ...
+@overload  # TODO(mgovers): v2: remove this legacy overload
+def assert_valid_data_structure(data: Dataset, data_type: DatasetType) -> None: ...
+@_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
+def assert_valid_data_structure(*, data: Dataset, data_type: DatasetType) -> None:
     """
     Checks if all component names are valid and if the data inside the component matches the required Numpy
     structured array as defined in the Power Grid Model meta data.
@@ -612,7 +644,7 @@ def validate_values(data: SingleDataset, calculation_type: CalculationType | Non
         errors += validate_no_mixed_sensors_on_same_terminal(data)
 
     if calculation_type == CalculationType.short_circuit and CT.source in data:
-        errors += _all_less_or_equal(data, CT.source, AT.sk, 10e50)
+        errors += _all_less_or_equal(data, CT.source, AT.sk, 1e50)
 
     if calculation_type in (None, CalculationType.short_circuit) and CT.fault in data:
         errors += validate_fault(data)
@@ -1276,6 +1308,8 @@ def validate_generic_voltage_sensor(data: SingleDataset, component: CT) -> list[
 def validate_generic_power_sensor(data: SingleDataset, component: CT) -> list[ValidationError]:
     errors = validate_base(data, component)
     errors += _all_greater_than_zero(data, component, AT.power_sigma)
+    errors += _all_greater_than_zero(data, component, AT.p_sigma)
+    errors += _all_greater_than_zero(data, component, AT.q_sigma)
     errors += _all_valid_enum_values(data, component, AT.measured_terminal_type, MeasuredTerminalType)
     errors += _all_valid_ids(
         data,

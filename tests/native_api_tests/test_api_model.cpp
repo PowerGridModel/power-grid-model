@@ -246,6 +246,20 @@ TEST_CASE("API Model") {
         Model const model_dummy{std::move(model)};
         model = Model{model_dummy};
     }
+    SUBCASE("Deprecated power flow output components") {
+        // fault is deprecated in sym_output; sensors are only deprecated for power flow
+        for (auto const* component : {"fault", "sym_voltage_sensor"}) {
+            CAPTURE(component);
+            DatasetMutable output_dataset{"sym_output", false, 1};
+            output_dataset.add_buffer(component, 0, 0, nullptr, static_cast<RawDataPtr>(nullptr));
+
+            options.set_experimental_features(PGM_experimental_features_disabled);
+            CHECK_NOTHROW(model.calculate(options, output_dataset));
+
+            options.set_experimental_features(PGM_experimental_features_enabled);
+            CHECK_THROWS_WITH_AS(model.calculate(options, output_dataset), doctest::Contains("v2"), PowerGridError);
+        }
+    }
     SUBCASE("Single power flow") {
         // Common checker used for all single power flow test subcases
         auto check_common_node_results = [&]() {

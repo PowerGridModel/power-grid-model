@@ -27,7 +27,7 @@ def test_power_grid_components(dataset: DatasetType):
 def test_power_grid_component_attributes():
     attributes = set()
     for dataset in DatasetType:
-        for component in ComponentType:
-            attributes.update(power_grid_meta_data[dataset][component].dtype_dict["names"])
+        for component_meta in power_grid_meta_data[dataset].values():
+            attributes.update(component_meta.dtype_dict["names"])
     pgm_attributes = list(sorted(attributes))
     assert_data_type(pgm_attributes, AttributeType)

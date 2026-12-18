@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: MPL-2.0
 
+import warnings
+from contextlib import suppress
 from copy import copy, deepcopy
 
 import numpy as np
@@ -12,6 +14,7 @@ from power_grid_model import (
     AttributeType as AT,
     BranchSide,
     CalculationInitialization,
+    CalculationType,
     ComponentAttributeFilterOptions,
     ComponentType as CT,
     DatasetType as DT,
@@ -19,12 +22,14 @@ from power_grid_model import (
     MeasuredTerminalType,
     PowerGridModel,
     initialize_array,
+    power_grid_meta_data,
 )
+from power_grid_model._core.power_grid_model import _EXCLUDED_OUTPUT_COMPONENTS
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
 from power_grid_model.utils import get_dataset_scenario
-from power_grid_model.validation import assert_valid_input_data
+from power_grid_model.validation import assert_valid_input_data, validate_batch_data, validate_input_data
 
 from .utils import compare_result
 
@@ -154,6 +159,47 @@ def empty_model():
     return PowerGridModel({})
 
 
+def test_deprecated_dataset_components():
+    with pytest.warns(DeprecationWarning, match="v2") as record:
+        initialize_array(DT.sym_output, CT.fault, 1)
+    assert [w.filename for w in record] == [__file__]
+    with pytest.warns(DeprecationWarning, match="v2") as record:
+        power_grid_meta_data[DT.sc_output]["sym_voltage_sensor"]
+    assert [w.filename for w in record] == [__file__]
+    with pytest.warns(DeprecationWarning, match="v2"):
+        power_grid_meta_data[DT.sc_output].get(CT.asym_power_sensor)
+    for component in [CT.transformer_tap_regulator, CT.voltage_regulator]:
+        with pytest.warns(DeprecationWarning, match="v2"):
+            power_grid_meta_data[DT.sc_output][component]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        initialize_array(DT.sc_output, CT.fault, 1)
+        initialize_array(DT.sym_output, CT.sym_voltage_sensor, 1)
+        list(power_grid_meta_data[DT.sc_output].items())
+        assert CT.fault in power_grid_meta_data[DT.sym_output]
+        assert power_grid_meta_data[DT.sym_output].get("unknown") is None
+
+
+@pytest.mark.parametrize(
+    ("calculation_type", "component"),
+    [
+        (calculation_type, component)
+        for calculation_type, components in _EXCLUDED_OUTPUT_COMPONENTS.items()
+        for component in sorted(components)
+    ],
+)
+def test_deprecated_requested_output(model: PowerGridModel, calculation_type: CalculationType, component: CT):
+    name = f"calculate_{calculation_type.name}"
+    # the calculation itself may still fail afterwards, e.g. unobservable state estimation
+    with pytest.warns(DeprecationWarning, match="v2") as record, suppress(KeyError, PowerGridError):
+        getattr(model, name)(output_component_types={component: None})
+    assert record[0].filename == __file__
+
+    with pytest.raises(KeyError, match="v2"):
+        getattr(model, f"_{name}")(output_component_types=[component], experimental_features="enabled")
+
+
 def test_simple_power_flow(model: PowerGridModel, sym_output):
     result = model.calculate_power_flow()
     compare_result(result, sym_output, rtol=0.0, atol=1e-8)
@@ -224,12 +270,12 @@ def test_deepcopy_model(model: PowerGridModel, empty_model: PowerGridModel, sym_
 
 def test_repr_and_str(model: PowerGridModel, empty_model: PowerGridModel):
     repr_empty_model_expected = "PowerGridModel (0 components)\n"
-    assert repr_empty_model_expected == repr(empty_model)
-    assert repr_empty_model_expected == str(empty_model)
+    assert repr(empty_model) == repr_empty_model_expected
+    assert str(empty_model) == repr_empty_model_expected
 
     repr_model_expected = "PowerGridModel (3 components)\n  - node: 1\n  - source: 1\n  - sym_load: 1\n"
-    assert repr_model_expected == repr(model)
-    assert repr_model_expected == str(model)
+    assert repr(model) == repr_model_expected
+    assert str(model) == repr_model_expected
 
 
 def test_get_indexer(model: PowerGridModel):
@@ -242,6 +288,35 @@ def test_get_indexer(model: PowerGridModel):
 def test_batch_power_flow(model: PowerGridModel, update_batch: BatchDataset, sym_output_batch):
     result = model.calculate_power_flow(update_data=update_batch)
     compare_result(result, sym_output_batch, rtol=0.0, atol=1e-8)
+
+
+def test_results_fit_plain_numpy_annotations(model: PowerGridModel, update_batch_row: BatchDataset) -> None:
+    # Users annotate results with plain numpy arrays. dict is invariant, so returning labelled arrays would make
+    # these assignments fail static type checking; mypy checks this test.
+    single: dict[CT, np.ndarray] = model.calculate_power_flow()
+    columnar: dict[CT, dict[str, np.ndarray]] = model.calculate_power_flow(
+        output_component_types=ComponentAttributeFilterOptions.relevant
+    )
+    batch: dict[CT, np.ndarray] = model.calculate_power_flow(update_data=update_batch_row)
+
+    assert isinstance(single[CT.node], np.ndarray)
+    assert isinstance(columnar[CT.node][AT.u], np.ndarray)
+    assert batch[CT.node].shape == (2, 1)
+
+
+def test_inputs_accept_plain_numpy_annotations(input_row, update_batch_row) -> None:
+    # Users pass plain numpy data. The public entry points take the *Like dataset types, so these calls must keep
+    # passing static type checking; mypy checks this test.
+    plain_input: dict[CT, np.ndarray] = dict(input_row)
+    plain_update: dict[CT, np.ndarray] = dict(update_batch_row)
+
+    model = PowerGridModel(plain_input)
+    batch = model.calculate_power_flow(update_data=plain_update)
+    model.update(update_data=get_dataset_scenario(plain_update, 0))
+
+    assert batch[CT.node].shape == (2, 1)
+    assert validate_input_data(input_data=plain_input) is None
+    assert validate_batch_data(input_data=plain_input, update_data=plain_update) is None
 
 
 def test_construction_error(input):
