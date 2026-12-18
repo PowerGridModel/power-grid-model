@@ -308,7 +308,12 @@ template <rk2_tensor Matrix> class DenseLUFactor {
                     });
                 }
                 if constexpr (factor == TriangularFactor::upper) {
-                    // multiply by the reciprocal: no division (and its range check) per coefficient
+                    // Multiply by the reciprocal: no division per coefficient. Precondition: a normal diagonal, as
+                    // factorize_block_in_place guarantees (it throws otherwise), so the reciprocal is finite. The
+                    // product then overflows only where the modulus of the quotient is at or within rounding of the
+                    // double range (complex: also if its parts are finite). Not supported: the factorization squares
+                    // moduli (pivot search), so values are meant to stay far below that.
+                    assert(is_normal(lu_matrix(c, c)));
                     Scalar const inverse_diagonal = three_phase_tensor::divide(Scalar{1.0}, lu_matrix(c, c));
                     unrolled_for<rows>([&x, inverse_diagonal]<Idx r> {
                         std::get<r>(x) = three_phase_tensor::multiply(std::get<r>(x), inverse_diagonal);
