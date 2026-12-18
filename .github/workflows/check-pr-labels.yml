@@ -27,6 +27,7 @@ concurrency:
 jobs:
   check-pr-labels:
     runs-on: ubuntu-latest
+    # !cancelled(): run every check after a failed one, so all problems are reported at once
     steps:
       - name: Checkout
         if: github.event_name == 'pull_request'
@@ -41,14 +42,13 @@ jobs:
           assignees: ${{ join(github.event.pull_request.assignees.*.login, ',') }}
 
       - name: fail-if-title-not-compliant
-        # also report a bad title when the assignee check failed
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: ./.github/actions/check-pr-title
         with:
           title: ${{ github.event.pull_request.title }}
 
       - name: fail-if-no-label
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
           if [ "$(jq '.pull_request.labels | length' "$GITHUB_EVENT_PATH")" -eq 0 ]; then
             echo "This pull request has no labels. Please add at least one label."
@@ -56,19 +56,19 @@ jobs:
           fi
       
       - name: do-not-merge
-        if: contains(github.event.pull_request.labels.*.name, 'do-not-merge')
+        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'do-not-merge') }}
         run: |
           echo "This pull request should not be merged (do-not-merge)"
           exit 1
 
       - name: merge-target-first
-        if: contains(github.event.pull_request.labels.*.name, 'merge-target-first')
+        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'merge-target-first') }}
         run: |
           echo "The target branch of this PR should be merged first (merge-target-first)"
           exit 2
 
       - name: needs-unit-tests
-        if: contains(github.event.pull_request.labels.*.name, 'needs-unit-tests')
+        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'needs-unit-tests') }}
         run: |
           echo "This pull request needs (more) unit tests before it may be merged (needs-unit-tests)"
           exit 3
