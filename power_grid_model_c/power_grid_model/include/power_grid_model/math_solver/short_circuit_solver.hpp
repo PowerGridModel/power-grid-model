@@ -346,7 +346,7 @@ template <symmetry_tag sym> class ShortCircuitSolver {
                     }
                     if constexpr (!is_symmetric_v<sym>) {
                         if (fault_type == single_phase_to_ground) {
-                            i_fault(phase_1) += i_source_bus[phase_1] / infinite_admittance_fault_counter_bus;
+                            i_fault(phase_1) += i_source_inject[phase_1] / infinite_admittance_fault_counter_bus;
                         } else if (fault_type == two_phase) {
                             i_fault(phase_1) += i_source_inject[phase_1] / infinite_admittance_fault_counter_bus;
                             // i_inj_1 + i_inj_2 = i_ref_1 + i_ref_2
@@ -357,8 +357,8 @@ template <symmetry_tag sym> class ShortCircuitSolver {
                             //           = i_inj_1 - i_ref_1 = i_fault_2_p - i_ref_1
                             i_fault(phase_2) -= i_source_inject[phase_1] / infinite_admittance_fault_counter_bus;
                         } else if (fault_type == two_phase_to_ground) {
-                            i_fault(phase_1) += i_source_bus[phase_1];
-                            i_fault(phase_2) += i_source_bus[phase_2];
+                            i_fault(phase_1) += i_source_inject[phase_1] / infinite_admittance_fault_counter_bus;
+                            i_fault(phase_2) += i_source_inject[phase_2] / infinite_admittance_fault_counter_bus;
                         } else {
                             assert((fault_type == three_phase));
                             continue;
@@ -368,7 +368,8 @@ template <symmetry_tag sym> class ShortCircuitSolver {
                     // compensate for 2 phase to ground fault with impedance
                     assert(!std::isinf(y_fault.imag()));
                     if constexpr (!is_symmetric_v<sym>) {
-                        if ((fault_type == two_phase_to_ground) && (infinite_admittance_fault_counter_bus == 0.0)) {
+                        if ((fault_type == two_phase_to_ground) &&
+                            (infinite_admittance_fault_counter[bus_number] == 0)) {
                             auto const finite_admittance_fault_counter_bus = static_cast<double>(faults.size());
                             // i_inj_1 + i_inj_2 = i_ref_1 + i_ref_2 - u_12 * y_fault
                             // i_fault_2_p = i_inj_1 + u_12 * y_fault
