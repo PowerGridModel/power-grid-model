@@ -12,6 +12,9 @@ on:
       - synchronize
       - labeled
       - unlabeled
+      - edited
+      - assigned
+      - unassigned
   # run pipeline on merge queue
   merge_group:
   # run this workflow manually from the Actions tab
@@ -25,7 +28,25 @@ jobs:
   check-pr-labels:
     runs-on: ubuntu-latest
     steps:
-      
+      - name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: fail-if-no-assignee
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/check-pr-assignee
+        with:
+          assignees: ${{ join(github.event.pull_request.assignees.*.login, ',') }}
+
+      - name: fail-if-title-not-compliant
+        # also report a bad title when the assignee check failed
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: ./.github/actions/check-pr-title
+        with:
+          title: ${{ github.event.pull_request.title }}
+
       - name: fail-if-no-label
         if: github.event_name == 'pull_request'
         run: |
