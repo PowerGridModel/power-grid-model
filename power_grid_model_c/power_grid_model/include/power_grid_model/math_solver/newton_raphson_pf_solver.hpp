@@ -339,17 +339,23 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     }
 
     // Calculate the Jacobian and deviation
-    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
-                                ComplexValueVector<sym> const& u) {
+    void prepare_matrix_and_rhs(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) {
         build_jacobian_and_rhs(y_bus, input, u, false);
 
         if (limit_check_countdown_ > do_limit_check) {
             --limit_check_countdown_;
         }
-        const bool buses_switched = (limit_check_countdown_ == do_limit_check) && enforce_q_limits(input);
+        const bool buses_switched = (limit_check_countdown_ == do_limit_check) && enforce_q_limits(y_bus, input, u);
         if (buses_switched) {
-            // rebuild jacobian and del_pq after PV -> PQ switching
-            build_jacobian_and_rhs(y_bus, input, u, true);
+            // Allow the new active set to settle before checking limits again. This avoids chattering when
+            // a bus switches between PV and PQ close to a Q limit.
+            limit_check_countdown_ = limit_check_at_iteration;
+            // rebuild the Jacobian and mismatch after a PV/PQ switch
+            // Restoring a voltage also changes neighbouring rows and their mismatches.
+            build_jacobian_and_rhs(y_bus, input, u, false);
+            for (auto& control : bus_control_) {
+                control.q_limit.recalc_after_limit_violation = false;
+            }
         }
         apply_pv_constraints(y_bus);
     }
@@ -378,7 +384,6 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
 
         if (max_dev <= err_tol && (limit_check_countdown_ > do_limit_check) && !cache_run) {
             // force a limit check if it did not happen yet, but the solution has already converged
-            limit_check_countdown_ = do_limit_check;
             return std::numeric_limits<double>::infinity();
         }
         return max_dev;
@@ -483,9 +488,14 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     void set_reference_voltage_for_pv_buses(ComplexValueVector<sym>& u) {
         for (Idx i = 0; i != this->n_bus_; ++i) {
             if (bus_control_[i].type == BusType::pv) {
-                u[i] = bus_control_[i].u_ref * phase_shift(u[i]);
+                set_reference_voltage_for_pv_bus(i, u);
             }
         }
+    }
+
+    void set_reference_voltage_for_pv_bus(Idx bus, ComplexValueVector<sym>& u) {
+        u[bus] = bus_control_[bus].u_ref * phase_shift(u[bus]);
+        x_[bus].v() = cabs(u[bus]);
     }
 
     /// @brief power_flow_ij = (ui @* conj(uj))  .* conj(yij)
@@ -639,12 +649,87 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         return LimitViolation::none;
     }
 
-    bool enforce_q_limits(PowerFlowInput<sym> const& input) {
+    // Evaluate the total regulating Q at the proposed PV voltage, using the current
+    // voltages at other buses. The bus limit applies to the sum over phases.
+    RealValue<sym> required_q_at_reference(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
+                                           ComplexValueVector<sym> const& u, Idx bus, IdxRange const& load_gens,
+                                           ComplexValue<sym> const& u_ref) const {
+        RealValue<sym> q{};
+        auto const& indptr = y_bus.row_indptr_lu();
+        auto const& indices = y_bus.col_indices_lu();
+        auto const& map = y_bus.map_lu_y_bus();
+        auto const& admittance = y_bus.admittance();
+        for (Idx k = indptr[bus]; k != indptr[bus + 1]; ++k) {
+            if (map[k] == -1) {
+                continue;
+            }
+            Idx const j = indices[k];
+            q += sum_row(calculate_hnml(admittance[map[k]], u_ref, j == bus ? u_ref : u[j]).h());
+        }
+        for (Idx const source : this->sources_per_bus_.get().get_element_range(bus)) {
+            auto const y_ref = y_bus.math_model_param().source_param[source].template y_ref<sym>();
+            ComplexValue<sym> const source_ref{input.source[source]};
+            q += sum_row(calculate_hnml(y_ref, u_ref, u_ref).h() + calculate_hnml(-y_ref, u_ref, source_ref).h());
+        }
+        for (Idx const load_gen : load_gens) {
+            // Clamped devices are the regulating devices whose required Q we seek.
+            if (!is_nan(clamped_regulators_per_load_gen_[load_gen])) {
+                continue;
+            }
+            RealValue<sym> factor{1.0};
+            switch (this->load_gen_type_.get()[load_gen]) {
+            case LoadGenType::const_y:
+                factor = cabs(u_ref) * cabs(u_ref);
+                break;
+            case LoadGenType::const_i:
+                factor = cabs(u_ref);
+                break;
+            default:
+                break;
+            }
+            q -= imag(input.s_injection[load_gen]) * factor;
+        }
+        return q;
+    }
+
+    bool enforce_q_limits(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, ComplexValueVector<sym>& u) {
         bool switched = false;
         auto const& regulators_per_load_gen = voltage_regulators_per_load_gen_.get();
 
         for (auto const& [bus, load_gens] : enumerated_zip_sequence(this->load_gens_per_bus_.get())) {
-            if (bus_control_[bus].type != BusType::pv || !bus_control_[bus].q_limit.has_q_limits) {
+            auto& q_limit = bus_control_[bus].q_limit;
+            if (bus_control_[bus].type == BusType::pq && q_limit.has_q_limits &&
+                q_limit.limit_violated != LimitViolation::none) {
+                RealValue<sym> const voltage_deviation = cabs(u[bus]) - std::abs(bus_control_[bus].u_ref);
+                bool const voltage_would_return_to_pv = (q_limit.limit_violated == LimitViolation::lower &&
+                                                         max_val(-voltage_deviation) > numerical_tolerance) ||
+                                                        (q_limit.limit_violated == LimitViolation::upper &&
+                                                         max_val(voltage_deviation) > numerical_tolerance);
+                bool const should_return_to_pv = [&] {
+                    if constexpr (!is_symmetric_v<sym>) {
+                        if (voltage_would_return_to_pv) {
+                            ComplexValue<sym> const u_ref = bus_control_[bus].u_ref * phase_shift(u[bus]);
+                            auto const q_required = required_q_at_reference(y_bus, input, u, bus, load_gens, u_ref);
+                            return violated_limit(q_required, q_limit.bus_q_min, q_limit.bus_q_max) ==
+                                   LimitViolation::none;
+                        }
+                    }
+                    return voltage_would_return_to_pv;
+                }();
+                if (should_return_to_pv) {
+                    for (Idx const load_gen : load_gens) {
+                        clamped_regulators_per_load_gen_[load_gen] = RealValue<sym>{nan};
+                    }
+                    q_limit.limit_violated = LimitViolation::none;
+                    q_limit.recalc_after_limit_violation = true;
+                    bus_control_[bus].type = BusType::pv;
+                    set_reference_voltage_for_pv_bus(bus, u);
+                    switched = true;
+                }
+                continue;
+            }
+
+            if (bus_control_[bus].type != BusType::pv || !q_limit.has_q_limits) {
                 continue;
             }
 
@@ -727,11 +812,8 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
                         }
                     }
                 }
-                // TODO(frie-soptim): don't forget to reset regulators if the bus is switched back to PV in the future
-                // clamped_regulators_per_load_gen_[load_gen] = RealValue<sym>{nan};
-
-                bus_control_[bus].q_limit.limit_violated = limit;
-                bus_control_[bus].q_limit.recalc_after_limit_violation = true;
+                q_limit.limit_violated = limit;
+                q_limit.recalc_after_limit_violation = true;
                 bus_control_[bus].type = BusType::pq;
                 switched = true;
             }
@@ -758,8 +840,8 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
             // reference voltage after the linear solver, but the "wrong" angle remains. And, importantly,
             // the "wrong" voltages at PQ buses remain as well. All this might then lead to a situation
             // that triggers a q-limit violation and a (potentially unnecessary) bus type switch.
-            // TODO(frie-soptim): this might "fix itself" when the switch back to PV is implemented, but
-            // the solver would then still need more iterations to converge.
+            // If this triggers a Q-limit violation, the active-set loop can switch the bus back to PV after
+            // the voltage settles, but the inaccurate angle and PQ voltage guesses still require extra iterations.
             ComplexValue<sym> const& s =
                 is_regulated ? ComplexValue<sym>{RealValue<sym>{real(s_input)}, RealValue<sym>{0.0}} : s_input;
 
