@@ -18,9 +18,13 @@ from power_grid_model import (
     ComponentAttributeFilterOptions,
     ComponentType as CT,
     DatasetType as DT,
+    FaultPhase,
+    FaultType,
     LoadGenType,
     MeasuredTerminalType,
     PowerGridModel,
+    ShortCircuitVoltageScaling,
+    WindingType,
     initialize_array,
     power_grid_meta_data,
 )
@@ -650,3 +654,104 @@ def test_irrelevant_components__short_circuit(input_data__irrelevant_components_
     assert CT.transformer_tap_regulator not in result
     assert CT.sym_voltage_sensor not in result
     assert CT.sym_current_sensor not in result
+
+
+@pytest.mark.parametrize("i0_zero_sequence", [0.002, 0.50, 0.95])
+def test_short_circuit_ynyn_transformer_ngr_zero_sequence_t_model(i0_zero_sequence: float):
+    u1 = 110e3
+    u2 = 20e3
+    sn = 40e6
+    uk = 0.12
+    pk = 160e3
+    i0 = 0.002
+    p0 = 25e3
+    source_sk = 5e9
+    source_rx = 0.1
+    ngr_rated_current = 500.0
+    ngr_r = u2 / np.sqrt(3.0) / ngr_rated_current
+    c_max = 1.1
+
+    nodes = initialize_array(DT.input, CT.node, 2)
+    nodes[AT.id] = [1, 2]
+    nodes[AT.u_rated] = [u1, u2]
+
+    source = initialize_array(DT.input, CT.source, 1)
+    source[AT.id] = [10]
+    source[AT.node] = [1]
+    source[AT.status] = [1]
+    source[AT.u_ref] = [1.0]
+    source[AT.sk] = [source_sk]
+    source[AT.rx_ratio] = [source_rx]
+    source[AT.z01_ratio] = [1.0]
+
+    transformer = initialize_array(DT.input, CT.transformer, 1)
+    transformer[AT.id] = [20]
+    transformer[AT.from_node] = [1]
+    transformer[AT.to_node] = [2]
+    transformer[AT.from_status] = [1]
+    transformer[AT.to_status] = [1]
+    transformer[AT.u1] = [u1]
+    transformer[AT.u2] = [u2]
+    transformer[AT.sn] = [sn]
+    transformer[AT.uk] = [uk]
+    transformer[AT.pk] = [pk]
+    transformer[AT.i0] = [i0]
+    transformer[AT.p0] = [p0]
+    transformer[AT.i0_zero_sequence] = [i0_zero_sequence]
+    transformer[AT.winding_from] = [WindingType.wye_n]
+    transformer[AT.winding_to] = [WindingType.wye_n]
+    transformer[AT.clock] = [0]
+    transformer[AT.tap_side] = [BranchSide.from_side]
+    transformer[AT.tap_pos] = [0]
+    transformer[AT.tap_min] = [0]
+    transformer[AT.tap_max] = [0]
+    transformer[AT.tap_nom] = [0]
+    transformer[AT.tap_size] = [0.0]
+    transformer[AT.r_grounding_from] = [0.0]
+    transformer[AT.x_grounding_from] = [0.0]
+    transformer[AT.r_grounding_to] = [ngr_r]
+    transformer[AT.x_grounding_to] = [0.0]
+
+    fault = initialize_array(DT.input, CT.fault, 1)
+    fault[AT.id] = [30]
+    fault[AT.status] = [1]
+    fault[AT.fault_type] = [FaultType.single_phase_to_ground]
+    fault[AT.fault_phase] = [FaultPhase.a]
+    fault[AT.fault_object] = [2]
+
+    model = PowerGridModel({CT.node: nodes, CT.source: source, CT.transformer: transformer, CT.fault: fault})
+    result = model.calculate_short_circuit(short_circuit_voltage_scaling=ShortCircuitVoltageScaling.maximum)
+    pgm_i_f = float(result[CT.fault][AT.i_f][0, 0])
+
+    # Exact sequence-domain Thevenin impedances seen from node 2 (20 kV base)
+    z_tr_abs = uk * u2**2 / sn
+    r_tr = pk * u2**2 / sn**2
+    z1_tr = complex(r_tr, np.sqrt(z_tr_abs**2 - r_tr**2))
+
+    y1_abs = i0 * sn / u2**2
+    g1 = p0 / u2**2
+    y1_shunt = complex(g1, -np.sqrt(y1_abs**2 - g1**2))
+
+    z_src_abs = c_max * u2**2 / source_sk
+    x_src = z_src_abs / np.sqrt(1.0 + source_rx**2)
+    z1_src = complex(source_rx * x_src, x_src)
+
+    # Positive/negative sequence pi-model of transformer behind scaled source impedance
+    e_src = c_max * u2 / np.sqrt(3.0)
+    z1_left = 1.0 / (1.0 / z1_src + 0.5 * y1_shunt)
+    e1_left = e_src * z1_left / z1_src
+    z1_thevenin = 1.0 / (1.0 / (z1_left + z1_tr) + 0.5 * y1_shunt)
+    e1_thevenin = e1_left * z1_thevenin / (z1_left + z1_tr)
+
+    # Zero-sequence T-model of YNyn transformer with to-side NGR
+    p0_zero = p0 + pk * (i0_zero_sequence**2 - i0**2)
+    y0_abs = i0_zero_sequence * sn / u2**2
+    g0 = p0_zero / u2**2
+    y0_mag = complex(g0, -np.sqrt(y0_abs**2 - g0**2))
+    z0_core_to_ground = 1.0 / (y0_mag + 1.0 / (z1_src + 0.5 * z1_tr))
+    z0_thevenin = 0.5 * z1_tr + 3.0 * ngr_r + z0_core_to_ground
+
+    expected_i_f = abs(3.0 * e1_thevenin / (2.0 * z1_thevenin + z0_thevenin))
+    max_ngr_limited_current = 600.0
+    np.testing.assert_allclose(pgm_i_f, expected_i_f, rtol=1e-12, atol=1e-9)
+    assert pgm_i_f < max_ngr_limited_current

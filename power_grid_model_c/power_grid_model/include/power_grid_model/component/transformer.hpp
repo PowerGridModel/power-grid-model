@@ -239,6 +239,37 @@ class Transformer : public Branch {
         return TransformerParams{.y_series = y_series, .y_shunt = y_shunt, .y0_shunt = y0_shunt, .k = k};
     }
 
+    // Construct the exact zero-sequence two-port pi-equivalent of a YNyn transformer from its T-equivalent
+    // (half leakage + neutral grounding impedance on each terminal arm around the magnetizing shunt y0_shunt)
+    // so that zero-sequence magnetizing current flows through, rather than bypassing, the neutral grounding.
+    BranchCalcParam<symmetric_t> calc_param_y0_ynyn(DoubleComplex const& y_series, DoubleComplex const& y0_shunt,
+                                                    double k) const {
+        double const phase_shift_0 = (clock_ == 2 || clock_ == 6 || clock_ == 10) ? 6.0 * deg_30 : 0.0;
+        DoubleComplex const tap_ratio_0 = k * std::exp(1.0i * phase_shift_0);
+        DoubleComplex const z0_half_leakage = 0.5 / y_series;
+        DoubleComplex const z0_from = z0_half_leakage + 3.0 * z_grounding_from_ / (k * k);
+        DoubleComplex const z0_to = z0_half_leakage + 3.0 * z_grounding_to_;
+
+        BranchCalcParam<symmetric_t> param0{};
+        if (!edge_status()) {
+            if (cabs(y0_shunt) >= numerical_tolerance) {
+                if (from_status()) {
+                    param0.yff() = (y0_shunt / (1.0 + z0_from * y0_shunt)) / (k * k);
+                } else if (to_status()) {
+                    param0.ytt() = y0_shunt / (1.0 + z0_to * y0_shunt);
+                }
+            }
+            return param0;
+        }
+
+        DoubleComplex const denom = z0_from + z0_to + z0_from * z0_to * y0_shunt;
+        param0.yff() = ((1.0 + z0_to * y0_shunt) / denom) / (k * k);
+        param0.ytt() = (1.0 + z0_from * y0_shunt) / denom;
+        param0.yft() = (-1.0 / conj(tap_ratio_0)) / denom;
+        param0.ytf() = (-1.0 / tap_ratio_0) / denom;
+        return param0;
+    }
+
     // branch param
     BranchCalcParam<symmetric_t> sym_calc_param() const final {
         auto const [y_series, y_shunt, y0_shunt, k] = transformer_params();
@@ -254,14 +285,7 @@ class Transformer : public Branch {
         BranchCalcParam<symmetric_t> param0{};
         // YNyn
         if (winding_from_ == WindingType::wye_n && winding_to_ == WindingType::wye_n) {
-            double phase_shift_0 = 0.0;
-            // flip sign for reverse connected
-            if (clock_ == 2 || clock_ == 6 || clock_ == 10) {
-                phase_shift_0 = 6.0 * deg_30;
-            }
-            DoubleComplex const z0_series = 1.0 / y_series + 3.0 * (z_grounding_to_ + z_grounding_from_ / k / k);
-            DoubleComplex const y0_series = 1.0 / z0_series;
-            param0 = calc_param_y_sym(y0_series, y0_shunt, k * std::exp(1.0i * phase_shift_0));
+            param0 = calc_param_y0_ynyn(y_series, y0_shunt, k);
         }
         // YN*
         else if (winding_from_ == WindingType::wye_n && from_status()) {
