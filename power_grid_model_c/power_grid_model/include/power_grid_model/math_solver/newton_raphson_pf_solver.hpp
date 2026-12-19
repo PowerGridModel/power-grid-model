@@ -701,18 +701,21 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
             if (bus_control_[bus].type == BusType::pq && q_limit.has_q_limits &&
                 q_limit.limit_violated != LimitViolation::none) {
                 RealValue<sym> const voltage_deviation = cabs(u[bus]) - std::abs(bus_control_[bus].u_ref);
-                bool should_return_to_pv = (q_limit.limit_violated == LimitViolation::lower &&
-                                            max_val(-voltage_deviation) > numerical_tolerance) ||
-                                           (q_limit.limit_violated == LimitViolation::upper &&
-                                            max_val(voltage_deviation) > numerical_tolerance);
-                if constexpr (!is_symmetric_v<sym>) {
-                    if (should_return_to_pv) {
-                        ComplexValue<sym> const u_ref = bus_control_[bus].u_ref * phase_shift(u[bus]);
-                        auto const q_required = required_q_at_reference(y_bus, input, u, bus, load_gens, u_ref);
-                        should_return_to_pv =
-                            violated_limit(q_required, q_limit.bus_q_min, q_limit.bus_q_max) == LimitViolation::none;
+                bool const voltage_would_return_to_pv = (q_limit.limit_violated == LimitViolation::lower &&
+                                                         max_val(-voltage_deviation) > numerical_tolerance) ||
+                                                        (q_limit.limit_violated == LimitViolation::upper &&
+                                                         max_val(voltage_deviation) > numerical_tolerance);
+                bool const should_return_to_pv = [&] {
+                    if constexpr (!is_symmetric_v<sym>) {
+                        if (voltage_would_return_to_pv) {
+                            ComplexValue<sym> const u_ref = bus_control_[bus].u_ref * phase_shift(u[bus]);
+                            auto const q_required = required_q_at_reference(y_bus, input, u, bus, load_gens, u_ref);
+                            return violated_limit(q_required, q_limit.bus_q_min, q_limit.bus_q_max) ==
+                                   LimitViolation::none;
+                        }
                     }
-                }
+                    return voltage_would_return_to_pv;
+                }();
                 if (should_return_to_pv) {
                     for (Idx const load_gen : load_gens) {
                         clamped_regulators_per_load_gen_[load_gen] = RealValue<sym>{nan};
