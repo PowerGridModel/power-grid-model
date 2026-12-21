@@ -161,7 +161,7 @@ inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, Ru
 
         auto const update_ids = detail::get_ids_span<UpdateComponentType>(component_span);
         bool const has_explicit_ids =
-            !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+            !(update_ids.empty() || std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); }));
         if (has_explicit_ids) {
             return apply_to_ids(update_ids);
         }
