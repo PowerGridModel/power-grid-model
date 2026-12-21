@@ -616,6 +616,8 @@ An example of usage of three-winding transformer is given in
 | `pk_23`         | `double`                                                    | watt (W)         | short circuit (copper) loss across side 2-3                                                               |                        &#10004;                         | &#10060; |                                 `>= 0`                                 |
 | `i0`            | `double`                                                    | -                | relative no-load (magnetizing) current with respect to side 1                                             |                        &#10004;                         | &#10060; |                         `>= p0 / sn` and `< 1`                         |
 | `p0`            | `double`                                                    | watt (W)         | no-load (iron / magnetizing) loss                                                                         |                        &#10004;                         | &#10060; |                                 `>= 0`                                 |
+| `i0_zero_sequence` | `double`                                                 | -                | zero-sequence relative no-load (magnetizing) current with respect to side 1                               |                  &#10060; default `i0`                   | &#10060; |                  `>= p0_zero_sequence / sn_1`                   |
+| `p0_zero_sequence` | `double`                                                 | watt (W)         | zero-sequence no-load (iron / magnetizing) loss                                                            |                  &#10060; default `p0`                   | &#10060; |                                 `>= 0`                                 |
 | `winding_1`     | {py:class}`WindingType <power_grid_model.enum.WindingType>` | -                | side 1 winding type                                                                                       |                        &#10004;                         | &#10060; |                                                                        |
 | `winding_2`     | {py:class}`WindingType <power_grid_model.enum.WindingType>` | -                | side 2 winding type                                                                                       |                        &#10004;                         | &#10060; |                                                                        |
 | `winding_3`     | {py:class}`WindingType <power_grid_model.enum.WindingType>` | -                | side 3 winding type                                                                                       |                        &#10004;                         | &#10060; |                                                                        |
@@ -659,6 +661,67 @@ The values between windings (for e.g., `uk_12` or `pk_23`) are converted from de
 values.
 The calculation of series and shunt admittance from `uk`, `pk`, `i0` and `p0` is same as mentioned in
 [transformer](#transformer).
+
+For $S_{ij}=\min(S_{n,i},S_{n,j})$, the pairwise data are first converted to a
+common side-1 power base:
+
+$$
+\begin{aligned}
+u'_{k,ij}
+&=u_{k,ij}\frac{S_{n,1}}{S_{ij}}, &
+p'_{k,ij}
+&=p_{k,ij}\left(\frac{S_{n,1}}{S_{ij}}\right)^2.
+\end{aligned}
+$$
+
+The star-arm values on that base are
+
+$$
+\begin{aligned}
+u'_{k,1}
+&=\tfrac{1}{2}(u'_{k,12}+u'_{k,13}-u'_{k,23}), \\
+u'_{k,2}
+&=\tfrac{1}{2}(u'_{k,12}+u'_{k,23}-u'_{k,13}), \\
+u'_{k,3}
+&=\tfrac{1}{2}(u'_{k,13}+u'_{k,23}-u'_{k,12}),
+\end{aligned}
+\qquad
+\begin{aligned}
+p'_{k,1}
+&=\tfrac{1}{2}(p'_{k,12}+p'_{k,13}-p'_{k,23}), \\
+p'_{k,2}
+&=\tfrac{1}{2}(p'_{k,12}+p'_{k,23}-p'_{k,13}), \\
+p'_{k,3}
+&=\tfrac{1}{2}(p'_{k,13}+p'_{k,23}-p'_{k,12}).
+\end{aligned}
+$$
+
+These values are converted back to the rated-power base of each synthetic
+transformer arm:
+
+$$
+u_{k,i}=u'_{k,i}\frac{S_{n,i}}{S_{n,1}},
+\qquad
+p_{k,i}=p'_{k,i}\left(\frac{S_{n,i}}{S_{n,1}}\right)^2.
+$$
+
+The positive- and negative-sequence arm equations continue to use the
+established synthetic two-winding implementation. In zero sequence, the three
+physical winding types are represented directly at the retained internal node.
+The component-level zero-sequence magnetizing admittance, derived from
+`i0_zero_sequence` and `p0_zero_sequence`, is connected to that node exactly
+once and is not associated with side 1 or another particular winding.
+
+Until separate zero-sequence leakage data are available, each arm uses
+$Z_{k,0,i}=Z_{k,1,i}$ as an explicit approximation. No per-winding
+zero-sequence impedance, positive-to-zero impedance ratio, or pairwise
+zero-sequence short-circuit attribute is currently part of the data model.
+
+Tap adjustment is applied to the pairwise $u_k$ and $p_k$ values before the
+delta-to-star conversion and to the voltage/ratio of the selected winding.
+See [Transformer zero-sequence electrical modelling](electrical_modelling.md#three-winding-transformer)
+for the detailed positive-, negative-, and zero-sequence equations, including
+the arm status table.
 
 ## Appliance
 
