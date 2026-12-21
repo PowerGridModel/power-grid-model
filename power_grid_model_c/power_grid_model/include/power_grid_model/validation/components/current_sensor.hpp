@@ -23,32 +23,46 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
     return ComponentRules{
         .component = component,
         .input_rules =
-            {make_unary_rule<&CurrentSensorInput<sym>::measured_object>("measured_object", rules::is_required),
-             make_unary_rule<&PowerSensorInput<sym>::measured_terminal_type>("measured_terminal_type",
-                                                                             rules::is_required),
-             make_unary_rule<&CurrentSensorInput<sym>::measured_terminal_type>("measured_terminal_type",
-                                                                               rules::is_enum<MeasuredTerminalType>),
-             make_unary_rule<&CurrentSensorInput<sym>::angle_measurement_type>("angle_measurement_type",
-                                                                               rules::is_required),
-             make_unary_rule<&CurrentSensorInput<sym>::angle_measurement_type>("angle_measurement_type",
-                                                                               rules::is_enum<AngleMeasurementType>),
-             make_unary_rule<&CurrentSensorInput<sym>::i_sigma>("i_sigma", rules::is_required, only_state_estimation),
-             make_unary_rule<&CurrentSensorInput<sym>::i_sigma>("i_sigma", rules::is_greater_than_zero),
-             make_unary_rule<&CurrentSensorInput<sym>::i_angle_sigma>("i_angle_sigma", rules::is_required,
-                                                                      only_state_estimation),
-             make_unary_rule<&CurrentSensorInput<sym>::i_angle_sigma>("i_angle_sigma", rules::is_greater_than_zero),
-             make_unary_rule<&CurrentSensorInput<sym>::i_measured>("i_measured", rules::is_required,
-                                                                   only_state_estimation),
-             make_unary_rule<&CurrentSensorInput<sym>::i_measured>("i_measured", rules::is_finite),
-             make_unary_rule<&CurrentSensorInput<sym>::i_angle_measured>("i_angle_measured", rules::is_required,
-                                                                         only_state_estimation),
-             make_unary_rule<&CurrentSensorInput<sym>::i_angle_measured>("i_angle_measured", rules::is_finite)},
+            {make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::measured_object)>("measured_object"),
+                             rules::is_required),
+             make_unary_rule(
+                 typed_field<decltype(CurrentSensorInput<sym>::measured_terminal_type)>("measured_terminal_type"),
+                 rules::is_required),
+             make_unary_rule(
+                 typed_field<decltype(CurrentSensorInput<sym>::measured_terminal_type)>("measured_terminal_type"),
+                 rules::is_enum<MeasuredTerminalType>),
+             make_unary_rule(
+                 typed_field<decltype(CurrentSensorInput<sym>::angle_measurement_type)>("angle_measurement_type"),
+                 rules::is_required),
+             make_unary_rule(
+                 typed_field<decltype(CurrentSensorInput<sym>::angle_measurement_type)>("angle_measurement_type"),
+                 rules::is_enum<AngleMeasurementType>),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_sigma)>("i_sigma"), rules::is_required,
+                             only_state_estimation),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_sigma)>("i_sigma"),
+                             rules::is_greater_than_zero),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_sigma)>("i_angle_sigma"),
+                             rules::is_required, only_state_estimation),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_sigma)>("i_angle_sigma"),
+                             rules::is_greater_than_zero),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_measured)>("i_measured"),
+                             rules::is_required, only_state_estimation),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_measured)>("i_measured"),
+                             rules::is_finite),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_measured)>("i_angle_measured"),
+                             rules::is_required, only_state_estimation),
+             make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_measured)>("i_angle_measured"),
+                             rules::is_finite)},
         .batch_rules = {
-            make_update_unary_rule<&CurrentSensorUpdate<sym>::i_sigma>("i_sigma", rules::is_greater_than_zero),
-            make_update_unary_rule<&CurrentSensorUpdate<sym>::i_angle_sigma>("i_angle_sigma",
-                                                                             rules::is_greater_than_zero),
-            make_update_unary_rule<&CurrentSensorUpdate<sym>::i_measured>("i_measured", rules::is_finite),
-            make_update_unary_rule<&CurrentSensorUpdate<sym>::i_angle_measured>("i_angle_measured", rules::is_finite)}};
+            make_update_unary_rule(typed_field<decltype(CurrentSensorUpdate<sym>::i_sigma)>("i_sigma"),
+                                   rules::is_greater_than_zero),
+            make_update_unary_rule(typed_field<decltype(CurrentSensorUpdate<sym>::i_angle_sigma)>("i_angle_sigma"),
+                                   rules::is_greater_than_zero),
+            make_update_unary_rule(typed_field<decltype(CurrentSensorUpdate<sym>::i_measured)>("i_measured"),
+                                   rules::is_finite),
+            make_update_unary_rule(
+                typed_field<decltype(CurrentSensorUpdate<sym>::i_angle_measured)>("i_angle_measured"),
+                rules::is_finite)}};
 }
 } // namespace detail
 

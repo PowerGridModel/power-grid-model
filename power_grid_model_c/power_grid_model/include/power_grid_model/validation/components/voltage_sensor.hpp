@@ -22,19 +22,30 @@ template <symmetry_tag sym> inline ComponentRules voltage_sensor_rule_table(std:
     return ComponentRules{
         .component = component,
         .input_rules =
-            {make_unary_rule<&VoltageSensorInput<sym>::measured_object>("measured_object", rules::is_required),
-             make_unary_rule<&VoltageSensorInput<sym>::u_sigma>("u_sigma", rules::is_required, only_state_estimation),
-             make_unary_rule<&VoltageSensorInput<sym>::u_sigma>("u_sigma", rules::is_greater_than_zero),
-             make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_required,
-                                                                   only_state_estimation),
-             make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_finite),
-             make_unary_rule<&VoltageSensorInput<sym>::u_measured>("u_measured", rules::is_greater_than_zero),
-             make_unary_rule<&VoltageSensorInput<sym>::u_angle_measured>("u_angle_measured", rules::is_finite)},
+            {make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::measured_object)>("measured_object"),
+                             rules::is_required),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_sigma)>("u_sigma"), rules::is_required,
+                             only_state_estimation),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_sigma)>("u_sigma"),
+                             rules::is_greater_than_zero),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_measured)>("u_measured"),
+                             rules::is_required, only_state_estimation),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_measured)>("u_measured"),
+                             rules::is_finite),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_measured)>("u_measured"),
+                             rules::is_greater_than_zero),
+             make_unary_rule(typed_field<decltype(VoltageSensorInput<sym>::u_angle_measured)>("u_angle_measured"),
+                             rules::is_finite)},
         .batch_rules = {
-            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_sigma>("u_sigma", rules::is_greater_than_zero),
-            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_measured>("u_measured", rules::is_finite),
-            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_measured>("u_measured", rules::is_greater_than_zero),
-            make_update_unary_rule<&VoltageSensorUpdate<sym>::u_angle_measured>("u_angle_measured", rules::is_finite)}};
+            make_update_unary_rule(typed_field<decltype(VoltageSensorUpdate<sym>::u_sigma)>("u_sigma"),
+                                   rules::is_greater_than_zero),
+            make_update_unary_rule(typed_field<decltype(VoltageSensorUpdate<sym>::u_measured)>("u_measured"),
+                                   rules::is_finite),
+            make_update_unary_rule(typed_field<decltype(VoltageSensorUpdate<sym>::u_measured)>("u_measured"),
+                                   rules::is_greater_than_zero),
+            make_update_unary_rule(
+                typed_field<decltype(VoltageSensorUpdate<sym>::u_angle_measured)>("u_angle_measured"),
+                rules::is_finite)}};
 }
 } // namespace detail
 
