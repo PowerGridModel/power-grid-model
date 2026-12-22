@@ -28,7 +28,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set PyPI Version
-        uses: PowerGridModel/pgm-version-bump@b1c2d0b365a7b4e231b7dccb64054ce8de20be32 # v0.1.12
+        uses: PowerGridModel/pgm-version-bump@f504e3620e6822b14b8975498473dfab53be09bf # v0.1.13
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -201,7 +201,7 @@ jobs:
           xcode-version: latest-stable
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         # GitHub Actions specific build parameters
         env:
           # pass GitHub runner info into Linux container
