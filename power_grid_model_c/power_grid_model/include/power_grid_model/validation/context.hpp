@@ -24,7 +24,6 @@ struct ComponentElement {
 };
 } // namespace detail
 
-enum class ValidationDatasetType : std::uint8_t { input, input_with_update };
 enum class ConditionalValidationType : std::uint8_t {
     always,
     only_asymmetric,

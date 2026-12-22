@@ -14,6 +14,7 @@
 #include "../auxiliary/dataset.hpp"
 #include "../common/common.hpp"
 
+#include <cassert>
 #include <string_view>
 #include <utility>
 
@@ -21,6 +22,7 @@ namespace power_grid_model::validation::detail {
 inline ValidationReport validate_input_with_registry(ConstDataset const& dataset, DataValidatorOptions const& options,
                                                      ValidationRegistry const& registry) {
     validate_dataset_type(dataset);
+    assert(detail::validate_registry(registry, dataset.dataset()));
 
     ValidationContext context{.input = dataset, .options = options};
     Issues issues;

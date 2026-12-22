@@ -15,6 +15,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <type_traits>
@@ -77,8 +78,61 @@ TEST_CASE("Validation integration") {
         auto const from_status = report.scopes.front().issues.front();
         CHECK(from_status.rule == RuleCode::not_boolean);
         CHECK(from_status.component == "link");
-        CHECK(from_status.field == "from_status");
+        CHECK(from_status.fields == std::vector<std::string>{"from_status"});
         CHECK(from_status.ids == std::vector<ID>{10});
+    }
+
+    SUBCASE("input validation reports line multi-field issues") {
+        std::vector<LineInput> const lines{{.id = 10,
+                                            .from_node = 1,
+                                            .to_node = 2,
+                                            .from_status = 1,
+                                            .to_status = 1,
+                                            .r1 = 0.0,
+                                            .x1 = 0.0,
+                                            .c1 = 1.0,
+                                            .tan1 = 0.0,
+                                            .i_n = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        auto const issue = std::ranges::find_if(
+            issues, [](ValidationIssue const& value) { return value.rule == RuleCode::two_values_zero; });
+        REQUIRE(issue != issues.end());
+        CHECK(issue->fields == std::vector<std::string>{"r1", "x1"});
+        CHECK(issue->ids == std::vector<ID>{10});
+    }
+
+    SUBCASE("input validation reports asymmetric power sigma phase mismatches") {
+        std::vector<AsymPowerSensorInput> const sensors{
+            {.id = 20,
+             .measured_object = 1,
+             .measured_terminal_type = MeasuredTerminalType::node,
+             .power_sigma = power_grid_model::nan,
+             .p_measured = RealValue<asymmetric_t>{1.0},
+             .q_measured = RealValue<asymmetric_t>{2.0},
+             .p_sigma = RealValue<asymmetric_t>{1.0, power_grid_model::nan, 1.0},
+             .q_sigma = RealValue<asymmetric_t>{1.0, power_grid_model::nan, 1.0}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("asym_power_sensor", sensors.size(), sensors.size(), nullptr, sensors.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::asymmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        auto const issue = std::ranges::find_if(
+            issues, [](ValidationIssue const& value) { return value.rule == RuleCode::pq_sigma_pair; });
+        REQUIRE(issue != issues.end());
+        CHECK(issue->fields == std::vector<std::string>{"p_sigma", "q_sigma"});
+        CHECK(issue->ids == std::vector<ID>{20});
     }
 }
 
@@ -109,6 +163,39 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     REQUIRE(report.scopes.front().issues.size() == 1);
     CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
     CHECK(report.scopes.front().issues.front().component == "line");
-    CHECK(report.scopes.front().issues.front().field == "from_status");
+    CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"from_status"});
     CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
+}
+
+TEST_CASE("Batch validation reports effective multi-field values") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    std::vector<SymPowerSensorInput> const sensors{{.id = 20,
+                                                    .measured_object = 1,
+                                                    .measured_terminal_type = MeasuredTerminalType::node,
+                                                    .power_sigma = 1.0,
+                                                    .p_measured = 1.0,
+                                                    .q_measured = 2.0,
+                                                    .p_sigma = power_grid_model::nan,
+                                                    .q_sigma = power_grid_model::nan}};
+    std::vector<SymPowerSensorUpdate> const updates{
+        {.id = 20, .power_sigma = power_grid_model::nan, .p_sigma = 0.5, .q_sigma = power_grid_model::nan}};
+    ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("sym_power_sensor", sensors.size(), sensors.size(), nullptr, sensors.data());
+    ConstDataset update_dataset{true, 1, "update", meta_data};
+    update_dataset.add_buffer("sym_power_sensor", updates.size(), updates.size(), nullptr, updates.data());
+
+    auto const report = validate_batch_data(input_dataset, update_dataset,
+                                            {.calculation_type = CalculationType::state_estimation,
+                                             .calculation_symmetry = CalculationSymmetry::symmetric});
+
+    CHECK_FALSE(report.valid());
+    REQUIRE(report.scopes.size() == 1);
+    auto const& issues = report.scopes.front().issues;
+    auto const issue = std::ranges::find_if(
+        issues, [](ValidationIssue const& value) { return value.rule == RuleCode::pq_sigma_pair; });
+    REQUIRE(issue != issues.end());
+    CHECK(issue->ids == std::vector<ID>{20});
 }

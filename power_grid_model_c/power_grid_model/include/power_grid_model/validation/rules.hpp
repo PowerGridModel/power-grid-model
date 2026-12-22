@@ -34,7 +34,12 @@ enum class RuleCode : std::uint8_t {
     not_in_inclusive_range,
     not_boolean,
     not_valid_enum,
-    not_unique
+    not_unique,
+    not_identical,
+    same_value,
+    two_values_zero,
+    multi_field_validation,
+    pq_sigma_pair
 };
 
 } // namespace power_grid_model::validation
@@ -81,10 +86,10 @@ inline constexpr Required is_required;
 struct Finite {
     static constexpr RuleCode code{RuleCode::infinity};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
-        static_assert(std::floating_point<std::remove_cvref_t<Value>> ||
-                          std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>,
-                      "We are providing the wrong data type.");
+    template <class Value>
+        requires(std::floating_point<std::remove_cvref_t<Value>> ||
+                 std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>)
+    constexpr bool operator()(Value const& value) const {
         return is_inf(value);
     }
 };
@@ -93,13 +98,14 @@ inline constexpr Finite is_finite;
 struct GreaterThanZero {
     static constexpr RuleCode code{RuleCode::not_greater_than_zero};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
+    template <class Value>
+        requires(std::floating_point<std::remove_cvref_t<Value>> ||
+                 std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>)
+    constexpr bool operator()(Value const& value) const {
         if constexpr (std::floating_point<std::remove_cvref_t<Value>>) {
             return value <= Value{0};
-        } else if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
-            return (value <= Value{0}).any();
         } else {
-            static_assert(false, "We are providing the wrong data type.");
+            return (value <= Value{0}).any();
         }
     }
 };
@@ -108,8 +114,9 @@ inline constexpr GreaterThanZero is_greater_than_zero;
 struct LessThanOne {
     static constexpr RuleCode code{RuleCode::not_less_than_one};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
-        static_assert(std::floating_point<std::remove_cvref_t<Value>>, "type conversion is not safe");
+    template <class Value>
+        requires std::floating_point<std::remove_cvref_t<Value>>
+    constexpr bool operator()(Value const& value) const {
         return value >= Value{1};
     }
 };
@@ -120,14 +127,12 @@ template <auto bound>
 struct LessThanOrEqualTo {
     static constexpr RuleCode code{RuleCode::not_less_than_or_equal_to};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
+    template <class Value>
+        requires std::floating_point<std::remove_cvref_t<Value>>
+    constexpr bool operator()(Value const& value) const {
         using Bound = decltype(bound);
-        if constexpr (std::floating_point<Value> && std::floating_point<Bound>) {
-            using CommonType = std::common_type_t<Value, Bound>;
-            return static_cast<CommonType>(value) > static_cast<CommonType>(bound);
-        } else {
-            static_assert(false, "Value and bounds type conversion is not safe");
-        }
+        using CommonType = std::common_type_t<Value, Bound>;
+        return static_cast<CommonType>(value) > static_cast<CommonType>(bound);
     }
 };
 template <auto bound>
@@ -137,7 +142,11 @@ inline constexpr LessThanOrEqualTo<bound> is_less_than_or_equal_to;
 struct GreaterThanOrEqualToZero {
     static constexpr RuleCode code{RuleCode::not_greater_than_or_equal_to_zero};
 
-    template <class Value> constexpr bool operator()(Value const& value) const { return value < Value{0}; }
+    template <class Value>
+        requires(std::integral<std::remove_cvref_t<Value>> || std::floating_point<std::remove_cvref_t<Value>>)
+    constexpr bool operator()(Value const& value) const {
+        return value < Value{0};
+    }
 };
 inline constexpr GreaterThanOrEqualToZero is_greater_than_or_equal_to_zero;
 
@@ -146,13 +155,12 @@ template <std::integral auto lower_bound, std::integral auto upper_bound>
 struct InInclusiveRange {
     static constexpr RuleCode code{RuleCode::not_in_inclusive_range};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
+    template <class Value>
+        requires std::integral<std::remove_cvref_t<Value>>
+    constexpr bool operator()(Value const& value) const {
         using LowerBoundType = decltype(lower_bound);
-        if constexpr (std::integral<Value> && std::integral<LowerBoundType>) {
-            return std::cmp_less(value, lower_bound) || std::cmp_greater(value, upper_bound);
-        } else {
-            static_assert(false, "Value and bounds type conversion is not safe");
-        }
+        static_assert(std::integral<LowerBoundType>);
+        return std::cmp_less(value, lower_bound) || std::cmp_greater(value, upper_bound);
     }
 };
 template <auto lower_bound, auto upper_bound>
@@ -162,7 +170,9 @@ inline constexpr InInclusiveRange<lower_bound, upper_bound> is_in_inclusive_rang
 struct Boolean {
     static constexpr RuleCode code{RuleCode::not_boolean};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
+    template <class Value>
+        requires(std::integral<std::remove_cvref_t<Value>> || std::floating_point<std::remove_cvref_t<Value>>)
+    constexpr bool operator()(Value const& value) const {
         return value != Value{0} && value != Value{1};
     }
 };
@@ -173,9 +183,10 @@ template <typename EnumType>
 struct Enum {
     static constexpr RuleCode code{RuleCode::not_valid_enum};
 
-    template <class Value> constexpr bool operator()(Value const& value) const {
-        static_assert(std::is_same_v<Value, EnumType> || std::is_same_v<Value, std::underlying_type_t<EnumType>>,
-                      "We are providing the wrong data type.");
+    template <class Value>
+        requires(std::same_as<std::remove_cvref_t<Value>, EnumType> ||
+                 std::same_as<std::remove_cvref_t<Value>, std::underlying_type_t<EnumType>>)
+    constexpr bool operator()(Value const& value) const {
         using enum_utils::is_valid;
         return !(is_valid(static_cast<EnumType>(value)) || is_nan(value));
     }
@@ -198,13 +209,96 @@ inline void apply(RuleType const& rule, AttributeSpan const& attribute_span, IdS
 }
 
 struct NotBothZero {
-    template <detail::indexed_sized_view FirstAttributeSpan, detail::indexed_sized_view SecondAttributeSpan,
-              detail::indexed_sized_view IdSpan>
-    void operator()(FirstAttributeSpan const& /*unused*/, SecondAttributeSpan const& /*unused*/,
-                    IdSpan const& /*unused*/, std::string_view /*unused*/, std::string_view /*unused*/,
-                    std::string_view /*unused*/, Issues& /*unused*/) const {
-        throw NotImplementedError{};
+    static constexpr RuleCode code{RuleCode::two_values_zero};
+
+    template <class FirstValue, class SecondValue>
+        requires std::same_as<std::remove_cvref_t<FirstValue>, std::remove_cvref_t<SecondValue>> &&
+                 (std::floating_point<std::remove_cvref_t<FirstValue>> ||
+                  std::same_as<std::remove_cvref_t<FirstValue>, RealValue<asymmetric_t>>)
+    constexpr bool operator()(FirstValue const& first, SecondValue const& second) const {
+        using Value = std::remove_cvref_t<FirstValue>;
+        if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
+            return ((first == Value{0}) && (second == Value{0})).any();
+        } else {
+            return first == Value{0} && second == Value{0};
+        }
     }
 };
+inline constexpr NotBothZero not_both_zero;
+
+struct NotTwoValuesEqual {
+    static constexpr RuleCode code{RuleCode::same_value};
+
+    template <class FirstValue, class SecondValue>
+        requires std::same_as<std::remove_cvref_t<FirstValue>, std::remove_cvref_t<SecondValue>>
+    constexpr bool operator()(FirstValue const& first, SecondValue const& second) const {
+        using Value = std::remove_cvref_t<FirstValue>;
+        if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
+            return (first == second).any();
+        } else {
+            return first == second;
+        }
+    }
+};
+inline constexpr NotTwoValuesEqual not_two_values_equal;
+
+namespace detail {
+
+template <class Value> constexpr bool has_missing_value(Value const& value) {
+    if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
+        return value.isNaN().any();
+    } else {
+        return is_nan(value);
+    }
+}
+
+template <class Value> constexpr bool has_non_missing_value(Value const& value) {
+    if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
+        return (!value.isNaN()).any();
+    } else {
+        return !is_nan(value);
+    }
+}
+
+} // namespace detail
+
+struct NoStrictSubsetMissing {
+    static constexpr RuleCode code{RuleCode::multi_field_validation};
+
+    template <class... Values> constexpr bool operator()(Values const&... values) const {
+        static_assert(sizeof...(Values) >= 2, "At least two fields are required.");
+        return (detail::has_missing_value(values) || ...) && (detail::has_non_missing_value(values) || ...);
+    }
+};
+inline constexpr NoStrictSubsetMissing no_strict_subset_missing;
+
+struct NotAllMissing {
+    static constexpr RuleCode code{RuleCode::multi_field_validation};
+
+    template <class... Values> constexpr bool operator()(Values const&... values) const {
+        static_assert(sizeof...(Values) >= 2, "At least two fields are required.");
+        return (detail::has_missing_value(values) && ...);
+    }
+};
+inline constexpr NotAllMissing not_all_missing;
+
+struct PQSigmaPair {
+    static constexpr RuleCode code{RuleCode::pq_sigma_pair};
+
+    template <class Value>
+        requires(std::floating_point<std::remove_cvref_t<Value>> ||
+                 std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>)
+    constexpr bool operator()(Value const& p_sigma, Value const& q_sigma) const {
+        if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
+            auto const p_missing = p_sigma.isNaN();
+            auto const q_missing = q_sigma.isNaN();
+            return (p_missing != q_missing).any() || (p_missing.any() && !p_missing.all()) ||
+                   (q_missing.any() && !q_missing.all());
+        } else {
+            return is_nan(p_sigma) != is_nan(q_sigma);
+        }
+    }
+};
+inline constexpr PQSigmaPair valid_pq_sigma;
 
 } // namespace power_grid_model::validation::rules

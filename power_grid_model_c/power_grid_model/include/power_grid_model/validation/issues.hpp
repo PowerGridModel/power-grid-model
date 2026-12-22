@@ -6,6 +6,7 @@
 
 #include "../common/common.hpp"
 
+#include <cassert>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -19,8 +20,8 @@ enum class RuleCode : std::uint8_t;
 struct ValidationIssue {
     RuleCode rule;
     std::string component;
-    std::string field;
     std::vector<ID> ids;
+    std::vector<std::string> fields;
 };
 
 using Issues = std::vector<ValidationIssue>;
@@ -38,12 +39,24 @@ struct ValidationReport {
     [[nodiscard]] bool valid() const noexcept { return is_valid; }
 };
 
-inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
-                      std::vector<ID> ids = {}) {
+inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
+                      std::vector<std::string_view> const& fields, std::vector<ID> ids = {}) {
     if (ids.empty()) {
         return;
     }
-    issues.emplace_back(rule, std::string{component}, std::string{field}, std::move(ids));
+    assert(!fields.empty());
+    std::vector<std::string> field_names;
+    field_names.reserve(fields.size());
+    for (std::string_view field : fields) {
+        field_names.emplace_back(field);
+    }
+    issues.push_back(
+        {.rule = rule, .component = std::string{component}, .ids = std::move(ids), .fields = std::move(field_names)});
+}
+
+inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
+                      std::vector<ID> ids = {}) {
+    add_issue(issues, rule, component, std::vector<std::string_view>{field}, std::move(ids));
 }
 
 } // namespace power_grid_model::validation

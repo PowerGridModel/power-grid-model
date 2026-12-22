@@ -767,7 +767,7 @@ struct ConstAttributeView {
     Idx size{};
 
     template <typename UnderlyingType> auto as() const {
-        if (size != 0 && meta_attribute->ctype != ctype_v<UnderlyingType>) {
+        if (meta_attribute != nullptr && meta_attribute->ctype != ctype_v<UnderlyingType>) {
             throw UnreachableHit{"ConstAttributeView::as", "Requested type must match the attribute ctype"};
         }
         return IdxRange{size} | std::views::transform([first = first, stride = stride](Idx idx) {

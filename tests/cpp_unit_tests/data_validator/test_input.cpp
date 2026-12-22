@@ -31,17 +31,17 @@ TEST_CASE("Input validation orchestration") {
         dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
         std::vector<int> calls;
         RuleDefinition first{.code = RuleCode::missing_value,
-                             .fields = {"first"},
+                             .fields = {TestInput::value_name},
                              .apply = [&calls](std::string_view component_name, ValidationContext const& context,
                                                Issues& issues, Idx /*scenario_idx*/) {
                                  calls.push_back(1);
                                  CHECK_FALSE(context.options.calculation_symmetry.has_value());
                                  CHECK_FALSE(context.options.calculation_type.has_value());
-                                 add_issue(issues, RuleCode::missing_value, component_name, "first", {7});
+                                 add_issue(issues, RuleCode::missing_value, component_name, TestInput::value_name, {7});
                              }};
         RuleDefinition second{
             .code = RuleCode::infinity,
-            .fields = {"second"},
+            .fields = {TestInput::other_name},
             .apply = [&calls](std::string_view, ValidationContext const&, Issues&, Idx) { calls.push_back(2); }};
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
@@ -72,7 +72,7 @@ TEST_CASE("Input validation orchestration") {
         REQUIRE(report.scopes.front().issues.size() == 1);
         CHECK(report.scopes.front().issues.front().rule == RuleCode::not_unique);
         CHECK(report.scopes.front().issues.front().component == TestComponent::name);
-        CHECK(report.scopes.front().issues.front().field == TestInput::id_name);
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{TestInput::id_name});
         CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{7});
     }
 
@@ -135,4 +135,42 @@ TEST_CASE("Input validation orchestration") {
         CHECK_THROWS_AS(validate_input_with_registry(update, {}, registry), InvalidArguments);
         CHECK_FALSE(called);
     }
+
+#ifndef NDEBUG
+    SUBCASE("rejects invalid registry metadata before running rules") {
+        std::array<TestInput, 1> const rows{{{.id = 7, .value = 1.0}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        SUBCASE("unknown field") {
+            RuleDefinition rule{.code = RuleCode::missing_value,
+                                .fields = {"unknown"},
+                                .apply = [](std::string_view, ValidationContext const&, Issues&, Idx) {
+                                    FAIL("rule must not be applied");
+                                }};
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
+
+            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), ValidationRuleMetadataError);
+        }
+
+        SUBCASE("incompatible rule CType") {
+            auto const rule = make_unary_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
+
+            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
+        }
+
+        SUBCASE("field CType differs from its declared type") {
+            auto const rule = make_multi_field_rule(
+                std::tuple{typed_field<double>(TestInput::id_name), typed_field<double>(TestInput::value_name)},
+                rules::not_both_zero);
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
+
+            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
+        }
+    }
+#endif
 }

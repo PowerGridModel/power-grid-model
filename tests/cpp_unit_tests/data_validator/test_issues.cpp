@@ -21,6 +21,10 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::infinity)} == "infinity");
         CHECK(std::string_view{to_string(RuleCode::not_greater_than_zero)} == "not_greater_than_zero");
         CHECK(std::string_view{to_string(RuleCode::not_boolean)} == "not_boolean");
+        CHECK(std::string_view{to_string(RuleCode::same_value)} == "same_value");
+        CHECK(std::string_view{to_string(RuleCode::two_values_zero)} == "two_values_zero");
+        CHECK(std::string_view{to_string(RuleCode::multi_field_validation)} == "multi_field_validation");
+        CHECK(std::string_view{to_string(RuleCode::pq_sigma_pair)} == "pq_sigma_pair");
         CHECK_THROWS_AS(to_string(static_cast<RuleCode>(255)), power_grid_model::BadInternalEnumValueError);
     }
 
@@ -30,7 +34,7 @@ TEST_CASE("Validation issues and reports") {
 
         report.scopes.push_back(
             {.scenario = 0,
-             .issues = {{.rule = RuleCode::missing_value, .component = "node", .field = "u_rated", .ids = {1}}}});
+             .issues = {{.rule = RuleCode::missing_value, .component = "node", .ids = {1}, .fields = {"u_rated"}}}});
         CHECK_FALSE(report.valid());
     }
 
@@ -48,7 +52,10 @@ TEST_CASE("Validation issues and reports") {
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().rule == RuleCode::not_boolean);
         CHECK(issues.front().component == "line");
-        CHECK(issues.front().field == "from_status");
+        CHECK(issues.front().fields == std::vector<std::string>{"from_status"});
+
+        CHECK(to_json(issues.front())["field"] == "from_status");
+        CHECK_FALSE(to_json(issues.front()).contains("fields"));
     }
 
     SUBCASE("issues preserve report fields and append order") {
@@ -59,11 +66,25 @@ TEST_CASE("Validation issues and reports") {
         REQUIRE(issues.size() == 2);
         CHECK(issues[0].rule == RuleCode::missing_value);
         CHECK(issues[0].component == "node");
-        CHECK(issues[0].field == "u_rated");
+        CHECK(issues[0].fields == std::vector<std::string>{"u_rated"});
         CHECK(issues[0].ids == std::vector<power_grid_model::ID>{3, 7});
         CHECK(issues[1].rule == RuleCode::infinity);
         CHECK(issues[1].component == "line");
-        CHECK(issues[1].field == "r1");
+        CHECK(issues[1].fields == std::vector<std::string>{"r1"});
         CHECK(issues[1].ids == std::vector<power_grid_model::ID>{9});
+    }
+
+    SUBCASE("multi-field issues serialize fields instead of field") {
+        Issues issues;
+        add_issue(issues, RuleCode::pq_sigma_pair, "sym_power_sensor",
+                  std::vector<std::string_view>{"p_sigma", "q_sigma"}, {2, 5});
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().fields == std::vector<std::string>{"p_sigma", "q_sigma"});
+
+        auto const json = to_json(issues.front());
+        CHECK_FALSE(json.contains("field"));
+        CHECK(json["fields"] == std::vector<std::string>{"p_sigma", "q_sigma"});
+        CHECK(json["ids"] == std::vector<power_grid_model::ID>{2, 5});
     }
 }

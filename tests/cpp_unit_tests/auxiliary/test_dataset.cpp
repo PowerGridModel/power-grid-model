@@ -1333,8 +1333,12 @@ TEST_CASE("Test get_attribute_view") {
             dataset.add_attribute_buffer(A::name, A::InputType::a1_name, a1.data());
             CHECK_THROWS_AS(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>(), UnreachableHit);
         }
-        SUBCASE("Empty view does not check the type") {
+        SUBCASE("Absent component does not check the type") {
             CHECK_NOTHROW(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>());
+        }
+        SUBCASE("Present component with empty attribute checks the type") {
+            dataset.add_buffer(A::name, 0, 0, nullptr, nullptr);
+            CHECK_THROWS_AS(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>(), UnreachableHit);
         }
     }
 }

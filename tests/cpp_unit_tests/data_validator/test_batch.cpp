@@ -39,7 +39,7 @@ TEST_CASE("Batch validation orchestration") {
             .apply = [&calls](std::string_view, ValidationContext const&, Issues&, Idx) { calls.push_back(1); }};
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
-            .fields = {"status"},
+            .fields = {TestUpdate::value_name},
             .apply = [&calls](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
                 calls.push_back(2);
                 CHECK(context.options.calculation_type == CalculationType::state_estimation);
@@ -79,7 +79,7 @@ TEST_CASE("Batch validation orchestration") {
         REQUIRE(report.scopes.front().issues.size() == 1);
         CHECK(report.scopes.front().issues.front().rule == RuleCode::not_unique);
         CHECK(report.scopes.front().issues.front().component == TestComponent::name);
-        CHECK(report.scopes.front().issues.front().field == TestInput::id_name);
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{TestInput::id_name});
         CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{7});
     }
 
@@ -89,7 +89,7 @@ TEST_CASE("Batch validation orchestration") {
         bool called = false;
         RuleDefinition rule{
             .code = RuleCode::not_boolean,
-            .fields = {"status"},
+            .fields = {TestUpdate::value_name},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
         ValidationRegistry const registry{{.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
@@ -108,7 +108,7 @@ TEST_CASE("Batch validation orchestration") {
 
         Idx call_count{};
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {"status"},
+                                  .fields = {TestUpdate::value_name},
                                   .apply = [&call_count](std::string_view component_name, ValidationContext const&,
                                                          Issues& issues, Idx scenario_idx) {
                                       ++call_count;
@@ -146,7 +146,7 @@ TEST_CASE("Batch validation orchestration") {
 
         Idx call_count{};
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {"status"},
+                                  .fields = {TestUpdate::value_name},
                                   .apply = [&call_count](std::string_view component_name, ValidationContext const&,
                                                          Issues& issues, Idx scenario_idx) {
                                       ++call_count;
@@ -186,7 +186,7 @@ TEST_CASE("Batch validation orchestration") {
         bool called = false;
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
-            .fields = {"status"},
+            .fields = {TestUpdate::value_name},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
 
         ValidationRegistry const registry{
@@ -232,7 +232,7 @@ TEST_CASE("Batch validation orchestration") {
         CHECK(report.scopes.front().scenario == 0);
         CHECK(report.scopes.front().issues.size() == 1);
         CHECK(report.scopes.front().issues.front().rule == RuleCode::not_greater_than_zero);
-        CHECK(report.scopes.front().issues.front().field == TestUpdate::value_name);
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{TestUpdate::value_name});
         CHECK(report.scopes.front().issues.front().ids.front() == Idx{3});
     }
 
@@ -248,7 +248,7 @@ TEST_CASE("Batch validation orchestration") {
 
         std::vector<std::string_view> called_components;
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {"status"},
+                                  .fields = {TestUpdate::value_name},
                                   .apply = [&called_components](std::string_view component_name,
                                                                 ValidationContext const&, Issues&,
                                                                 Idx) { called_components.push_back(component_name); }};

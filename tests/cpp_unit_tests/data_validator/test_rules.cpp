@@ -94,11 +94,11 @@ TEST_CASE("Validation rules") {
 
         REQUIRE(issues.size() == 3);
         CHECK(issues[0].rule == RuleCode::missing_value);
-        CHECK(issues[0].field == "floating");
+        CHECK(issues[0].fields == std::vector<std::string>{"floating"});
         CHECK(issues[0].ids == std::vector<ID>{1});
-        CHECK(issues[1].field == "id");
+        CHECK(issues[1].fields == std::vector<std::string>{"id"});
         CHECK(issues[1].ids == std::vector<ID>{1});
-        CHECK(issues[2].field == "status");
+        CHECK(issues[2].fields == std::vector<std::string>{"status"});
         CHECK(issues[2].ids == std::vector<ID>{1});
     }
 
@@ -314,16 +314,60 @@ TEST_CASE("Validation rules") {
         CHECK(issues.front().ids == std::vector<ID>{2});
     }
 
-    SUBCASE("not-yet-implemented range-based rule reports NotImplementedError") {
+    SUBCASE("not-both-zero reports IDs where both values are zero") {
         constexpr auto ids = std::array{ID{1}};
-        constexpr auto first_values = std::array{0.0};
-        constexpr auto second_values = std::array{0.0};
-        static_assert(first_values.size() == ids.size());
-        static_assert(second_values.size() == ids.size());
-
+        constexpr auto first_value = 0.0;
+        constexpr auto second_value = 0.0;
         Issues issues;
 
-        CHECK_THROWS_AS(rules::NotBothZero{}(first_values, second_values, ids, "test", "first", "second", issues),
-                        NotImplementedError);
+        CHECK(rules::not_both_zero(first_value, second_value));
+        add_issue(issues, rules::NotBothZero::code, "test", std::vector<std::string_view>{"first", "second"},
+                  std::vector<ID>{ids.front()});
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().rule == RuleCode::two_values_zero);
+    }
+
+    SUBCASE("multi-field value rules follow phase-wise semantics") {
+        using AsymValue = power_grid_model::RealValue<asymmetric_t>;
+
+        CHECK(rules::not_both_zero(0.0, 0.0));
+        CHECK_FALSE(rules::not_both_zero(0.0, 1.0));
+        CHECK(rules::not_both_zero(AsymValue{0.0, 1.0, 2.0}, AsymValue{0.0, 3.0, 4.0}));
+        CHECK_FALSE(rules::not_both_zero(AsymValue{0.0, 1.0, 2.0}, AsymValue{1.0, 0.0, 4.0}));
+
+        CHECK(rules::not_two_values_equal(ID{4}, ID{4}));
+        CHECK_FALSE(rules::not_two_values_equal(ID{4}, ID{5}));
+        CHECK(rules::not_two_values_equal(AsymValue{1.0, 2.0, 3.0}, AsymValue{1.0, 4.0, 5.0}));
+    }
+
+    SUBCASE("missing-group rules distinguish complete, partial, and absent groups") {
+        CHECK_FALSE(rules::no_strict_subset_missing(1.0, 2.0, 3.0));
+        CHECK_FALSE(
+            rules::no_strict_subset_missing(power_grid_model::nan, power_grid_model::nan, power_grid_model::nan));
+        CHECK(rules::no_strict_subset_missing(1.0, power_grid_model::nan, 3.0));
+
+        CHECK(rules::not_all_missing(power_grid_model::nan, power_grid_model::nan, power_grid_model::nan));
+        CHECK_FALSE(rules::not_all_missing(1.0, power_grid_model::nan, power_grid_model::nan));
+
+        auto const partial = RealValue<asymmetric_t>{1.0, power_grid_model::nan, 3.0};
+        CHECK(rules::no_strict_subset_missing(partial, RealValue<asymmetric_t>{1.0, 2.0, 3.0}));
+        CHECK(rules::not_all_missing(partial,
+                                     RealValue<asymmetric_t>{power_grid_model::nan, 2.0, power_grid_model::nan}));
+    }
+
+    SUBCASE("power sigma pairs require matching presence for every phase") {
+        CHECK_FALSE(rules::valid_pq_sigma(1.0, 2.0));
+        CHECK_FALSE(rules::valid_pq_sigma(power_grid_model::nan, power_grid_model::nan));
+        CHECK(rules::valid_pq_sigma(1.0, power_grid_model::nan));
+
+        using AsymValue = power_grid_model::RealValue<asymmetric_t>;
+        CHECK_FALSE(rules::valid_pq_sigma(AsymValue{1.0, 2.0, 3.0}, AsymValue{4.0, 5.0, 6.0}));
+        CHECK_FALSE(
+            rules::valid_pq_sigma(AsymValue{power_grid_model::nan, power_grid_model::nan, power_grid_model::nan},
+                                  AsymValue{power_grid_model::nan, power_grid_model::nan, power_grid_model::nan}));
+        CHECK(rules::valid_pq_sigma(AsymValue{1.0, power_grid_model::nan, 3.0},
+                                    AsymValue{1.0, power_grid_model::nan, 3.0}));
+        CHECK(rules::valid_pq_sigma(AsymValue{1.0, power_grid_model::nan, 3.0},
+                                    AsymValue{1.0, 2.0, power_grid_model::nan}));
     }
 }

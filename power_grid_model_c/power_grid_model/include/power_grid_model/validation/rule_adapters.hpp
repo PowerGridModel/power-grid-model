@@ -19,54 +19,31 @@
 #include "../common/typing.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
+#include <format>
 #include <functional>
 #include <ranges>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace power_grid_model::validation {
-namespace detail {
 
-template <class> struct member_pointer_traits;
-template <class InputOrUpdateComponentType, class AttributeType>
-struct member_pointer_traits<AttributeType InputOrUpdateComponentType::*> {
-    using struct_type = InputOrUpdateComponentType;
-    using value_type = AttributeType;
+template <class Value> struct TypedField {
+    using value_type = Value;
+    std::string_view name;
+
+    static constexpr CType ctype = meta_data::ctype_v<Value>;
 };
 
-template <class InputOrUpdateComponentType> inline auto get_ids_span(auto const component_span) {
-    auto const ids = meta_data::get_attribute_span(component_span, &InputOrUpdateComponentType::id, "id");
-    // TODO(figueroa1395): Handle validation of the absent IDs correctly
-    // For now a buffer without IDs will result in an empty span
-    if (!ids.empty()) {
-        assert(ids.size() == narrow_cast<std::size_t>(component_span.size()));
-    }
-    return ids;
-}
+template <class Value> constexpr TypedField<Value> typed_field(std::string_view name) { return {.name = name}; }
 
-template <class InputOrUpdateComponentType, class RuleType>
-inline RuleDefinition unary_rule_factory(std::string_view attribute, ValidationDatasetType source,
-                                         functor_c auto callable) {
-    return {.code = RuleType::code,
-            .fields = {attribute},
-            .apply = [source, callable](std::string_view component_name, ValidationContext const& context,
-                                        Issues& issues, Idx scenario_idx) {
-                auto const& dataset =
-                    source == ValidationDatasetType::input ? context.get_input() : context.get_update();
-
-                dataset.template for_each_component<InputOrUpdateComponentType>(
-                    component_name,
-                    [&context, &issues, callable, component_name, scenario_idx](auto const& component_span) {
-                        std::invoke(callable, context, issues, component_span, component_name, scenario_idx);
-                    },
-                    source == ValidationDatasetType::input ? ConstDataset::invalid_index : scenario_idx);
-            }};
-}
+namespace detail {
 
 constexpr bool is_applicable(ConditionalValidationType condition, ValidationContext const& context) {
     // an unspecified option means "all values are possible", so the condition is applicable
@@ -94,82 +71,480 @@ constexpr bool is_applicable(ConditionalValidationType condition, ValidationCont
     }
 }
 
-} // namespace detail
-
-template <auto InputAttribute, class RuleType>
-inline RuleDefinition make_unary_rule(std::string_view attribute_name, RuleType rule,
-                                      ConditionalValidationType condition = ConditionalValidationType::always) {
-    using InputTrait = detail::member_pointer_traits<decltype(InputAttribute)>;
-    using InputComponentType = InputTrait::struct_type;
-    using InputAttributeType = InputTrait::value_type;
-
-    auto const apply_to_component =
-        [attribute_name, rule, condition](ValidationContext const& context, Issues& issues, auto const& component_span,
-                                          std::string_view component_name, Idx /*scenario_idx*/) {
-            if (!detail::is_applicable(condition, context)) {
-                return;
+template <class Value> inline Value apply_update(Value const& input_value, Value const& update_value) {
+    if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
+        Value result{input_value};
+        for (Idx phase{}; phase != 3; ++phase) {
+            if (!is_nan(update_value(phase))) {
+                result(phase) = update_value(phase);
             }
-
-            auto const attribute_span = meta_data::get_attribute_span(component_span, InputAttribute, attribute_name);
-            auto const ids = detail::get_ids_span<InputComponentType>(component_span);
-            assert(attribute_span.empty() || attribute_span.size() == ids.size());
-            if (attribute_span.empty() && ids.size() > 0) {
-                if (std::invoke(rule, meta_data::nan_value<InputAttributeType>())) {
-                    std::vector<ID> invalid_ids(ids.begin(), ids.end());
-                    add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
-                }
-                return;
-            }
-            rules::apply(rule, attribute_span, ids, component_name, attribute_name, issues);
-        };
-
-    return detail::unary_rule_factory<InputComponentType, RuleType>(attribute_name, ValidationDatasetType::input,
-                                                                    apply_to_component);
+        }
+        return result;
+    } else {
+        return is_nan(update_value) ? input_value : update_value;
+    }
 }
 
-template <auto UpdateAttribute, class RuleType>
-inline RuleDefinition make_update_unary_rule(std::string_view attribute_name, RuleType rule,
-                                             ConditionalValidationType condition = ConditionalValidationType::always) {
-    using UpdateTrait = detail::member_pointer_traits<decltype(UpdateAttribute)>;
-    using UpdateComponentType = UpdateTrait::struct_type;
+template <class FieldsTuple, std::size_t... indices>
+inline auto get_attribute_views(ConstDataset const& dataset, std::string_view component_name, FieldsTuple const& fields,
+                                Idx scenario, std::index_sequence<indices...>) {
+    std::array<meta_data::ConstAttributeView, sizeof...(indices)> result;
+    (
+        [&] {
+            auto const& field = std::get<indices>(fields);
+            auto& attribute = result[indices];
+            attribute = meta_data::get_attribute_view(dataset, component_name, field.name, scenario);
+            [[maybe_unused]] auto const values =
+                attribute.template as<typename std::tuple_element_t<indices, FieldsTuple>::value_type>();
+        }(),
+        ...);
+    return result;
+}
 
-    auto const apply_to_component = [attribute_name, rule, condition](
-                                        ValidationContext const& context, Issues& issues, auto const& component_span,
-                                        std::string_view component_name, Idx /*current_scenario*/) {
-        if (!detail::is_applicable(condition, context)) {
-            return;
-        }
+template <class FieldsTuple>
+inline auto get_attribute_views(ConstDataset const& dataset, std::string_view component_name, FieldsTuple const& fields,
+                                Idx scenario) {
+    return get_attribute_views(dataset, component_name, fields, scenario,
+                               std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
+}
 
-        auto const attribute_span = meta_data::get_attribute_span(component_span, UpdateAttribute, attribute_name);
-        if (attribute_span.empty()) {
-            return;
-        }
+template <class Value>
+inline meta_data::ConstAttributeView get_typed_attribute_view(ConstDataset const& dataset,
+                                                              std::string_view component_name,
+                                                              std::string_view field_name, Idx scenario) {
+    auto const attribute = meta_data::get_attribute_view(dataset, component_name, field_name, scenario);
+    [[maybe_unused]] auto const values = attribute.template as<Value>();
+    return attribute;
+}
 
-        auto const apply_to_ids = [&issues, &attribute_span, component_name, attribute_name, &rule](auto const& ids) {
-            assert(attribute_span.size() == ids.size());
-            std::vector<ID> invalid_ids;
-            for (auto const [attribute, id] : std::views::zip(attribute_span, ids)) {
-                if (is_nan(attribute) || is_nan(id)) {
-                    continue;
-                }
-                if (std::invoke(rule, attribute)) {
-                    invalid_ids.push_back(id);
-                }
-            }
-            add_issue(issues, RuleType::code, component_name, attribute_name, std::move(invalid_ids));
-        };
+template <class FieldsTuple, std::size_t... indices>
+inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields, std::index_sequence<indices...>) {
+    return {std::get<indices>(fields).name...};
+}
 
-        auto const update_ids = detail::get_ids_span<UpdateComponentType>(component_span);
-        bool const has_explicit_ids =
-            !(update_ids.empty() || std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); }));
-        if (has_explicit_ids) {
-            return apply_to_ids(update_ids);
-        }
-        return apply_to_ids(meta_data::get_component_ids_view(context.get_input(), component_name));
+template <class FieldsTuple> inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields) {
+    return get_field_names(fields, std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
+}
+
+template <class RuleType, class FieldsTuple, std::size_t... indices>
+inline constexpr bool rule_supports_fields(std::index_sequence<indices...>) {
+    return requires(RuleType const& rule) {
+        {
+            std::invoke(rule, typename std::tuple_element_t<indices, FieldsTuple>::value_type{}...)
+        } -> std::convertible_to<bool>;
     };
+}
 
-    return detail::unary_rule_factory<UpdateComponentType, RuleType>(
-        attribute_name, ValidationDatasetType::input_with_update, apply_to_component);
+template <class Value>
+inline Value get_attribute_value(meta_data::ConstAttributeView const& attribute, std::size_t row) {
+    if (attribute.size == 0) {
+        return meta_data::nan_value<Value>();
+    }
+    assert(row < narrow_cast<std::size_t>(attribute.size));
+    return *reinterpret_cast<Value const*>(attribute.first + narrow_cast<Idx>(row) * attribute.stride);
+}
+
+template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids, std::size_t... indices>
+inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
+                                        Ids const& ids, FieldsTuple const&, RuleType const& rule,
+                                        std::index_sequence<indices...>) {
+    std::vector<ID> invalid_ids;
+    for (std::size_t row{}; row != ids.size(); ++row) {
+        if (std::invoke(rule, get_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+                                  attributes[indices], row)...)) {
+            invalid_ids.push_back(ids[row]);
+        }
+    }
+    return invalid_ids;
+}
+
+template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
+inline auto materialize_effective_values(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
+                                         FieldsTuple const&, std::size_t row_count, std::index_sequence<indices...>) {
+    auto const materialize = [row_count]<class Value>(meta_data::ConstAttributeView const& attribute) {
+        std::vector<Value> values;
+        values.reserve(row_count);
+        for (std::size_t row{}; row != row_count; ++row) {
+            values.push_back(get_attribute_value<Value>(attribute, row));
+        }
+        return values;
+    };
+    return std::tuple{materialize.template operator()<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+        input_attributes[indices])...};
+}
+
+template <class FieldsTuple, std::size_t field_count>
+inline auto get_effective_values(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
+                                 std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
+                                 FieldsTuple const& fields, std::vector<ID> const& input_ids,
+                                 meta_data::ConstAttributeView const& update_ids_view) {
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+    auto result = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
+    if (update_attributes.front().meta_attribute == nullptr) {
+        return result;
+    }
+
+    auto const update_ids = update_ids_view.as<ID>();
+    bool const has_explicit_ids =
+        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+
+    std::size_t update_count = narrow_cast<std::size_t>(update_ids.size());
+    for (auto const& attribute : update_attributes) {
+        if (attribute.size == 0) {
+            continue;
+        }
+        if (update_count == 0) {
+            update_count = narrow_cast<std::size_t>(attribute.size);
+        }
+        assert(narrow_cast<std::size_t>(attribute.size) == update_count);
+    }
+    if (!has_explicit_ids && update_count != input_ids.size()) {
+        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                       update_count, input_ids.size())};
+    }
+
+    std::unordered_map<ID, std::size_t> input_indices;
+    if (has_explicit_ids) {
+        input_indices.reserve(input_ids.size());
+        for (std::size_t row{}; row != input_ids.size(); ++row) {
+            input_indices.emplace(input_ids[row], row);
+        }
+    }
+
+    for (std::size_t update_row{}; update_row != update_count; ++update_row) {
+        std::size_t input_row{};
+        if (has_explicit_ids) {
+            ID const update_id = update_ids[update_row];
+            if (is_nan(update_id)) {
+                continue;
+            }
+            auto const found = input_indices.find(update_id);
+            if (found == input_indices.end()) {
+                continue;
+            }
+            input_row = found->second;
+        } else {
+            input_row = update_row;
+        }
+
+        [&]<std::size_t... field_indices>(std::index_sequence<field_indices...>) {
+            ((std::get<field_indices>(result)[input_row] = apply_update(
+                  std::get<field_indices>(result)[input_row],
+                  get_attribute_value<typename std::tuple_element_t<field_indices, FieldsTuple>::value_type>(
+                      update_attributes[field_indices], update_row))),
+             ...);
+        }(indices);
+    }
+    return result;
+}
+
+template <std::size_t field_count> struct EffectiveRuleData {
+    std::array<meta_data::ConstAttributeView, field_count> update_attributes;
+    std::vector<ID> input_ids;
+    meta_data::ConstAttributeView update_ids;
+};
+
+template <class FieldsTuple, std::size_t field_count = std::tuple_size_v<FieldsTuple>>
+inline EffectiveRuleData<field_count> get_effective_rule_data(ValidationContext const& context,
+                                                              std::string_view component_name,
+                                                              FieldsTuple const& fields, Idx scenario_idx) {
+    auto const update_attributes = get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
+    auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
+    return {.update_attributes = update_attributes,
+            .input_ids = input_ids_view.as<ID>() | std::ranges::to<std::vector<ID>>(),
+            .update_ids = meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx)};
+}
+
+template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
+inline void add_multi_field_issues(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
+                                   Ids const& ids, FieldsTuple const& fields, RuleType const& rule,
+                                   std::string_view component_name, Issues& issues) {
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+    add_issue(issues, RuleType::code, component_name, get_field_names(fields),
+              find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices));
+}
+
+template <class RuleType, class ValuesTuple, std::size_t... indices>
+inline std::vector<ID> find_invalid_effective_ids(ValuesTuple const& values, std::vector<ID> const& ids,
+                                                  RuleType const& rule, std::index_sequence<indices...>) {
+    std::vector<ID> invalid_ids;
+    for (std::size_t row{}; row != ids.size(); ++row) {
+        if (std::invoke(rule, std::get<indices>(values)[row]...)) {
+            invalid_ids.push_back(ids[row]);
+        }
+    }
+    return invalid_ids;
+}
+
+template <class RuleType, class ValuesTuple, class FieldsTuple>
+inline void add_effective_multi_field_issues(ValuesTuple const& values, std::vector<ID> const& ids,
+                                             FieldsTuple const& fields, RuleType const& rule,
+                                             std::string_view component_name, Issues& issues) {
+    constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
+    add_issue(issues, RuleType::code, component_name, get_field_names(fields),
+              find_invalid_effective_ids(values, ids, rule, indices));
+}
+
+} // namespace detail
+
+template <class Value, class RuleType>
+inline RuleDefinition make_unary_rule(TypedField<Value> field, RuleType rule,
+                                      ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(rules::rule_c<RuleType, Value>, "Validation rule must support the typed field.");
+    return {
+        .code = RuleType::code,
+        .fields = {field.name},
+        .apply =
+            [field, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                     Idx /*scenario_idx*/) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+
+                auto const& dataset = context.get_input();
+                auto const ids_view = meta_data::get_attribute_view(dataset, component_name, "id");
+                if (ids_view.meta_attribute == nullptr) {
+                    return;
+                }
+                auto const attribute = detail::get_typed_attribute_view<Value>(dataset, component_name, field.name,
+                                                                               ConstDataset::invalid_index);
+                auto const ids = ids_view.as<ID>();
+                auto const values = attribute.template as<Value>();
+                assert(values.empty() || values.size() == ids.size());
+                if (values.empty() && !ids.empty()) {
+                    if (std::invoke(rule, meta_data::nan_value<Value>())) {
+                        add_issue(issues, RuleType::code, component_name, field.name,
+                                  ids | std::ranges::to<std::vector<ID>>());
+                    }
+                    return;
+                }
+                rules::apply(rule, values, ids, component_name, field.name, issues);
+            },
+    };
+}
+
+template <class Value, class RuleType>
+inline RuleDefinition make_update_unary_rule(TypedField<Value> field, RuleType rule,
+                                             ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(rules::rule_c<RuleType, Value>, "Validation rule must support the typed field.");
+    return {
+        .code = RuleType::code,
+        .fields = {field.name},
+        .apply =
+            [field, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                     Idx scenario_idx) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+
+                auto const& update = context.get_update();
+                auto const attribute =
+                    detail::get_typed_attribute_view<Value>(update, component_name, field.name, scenario_idx);
+                if (attribute.meta_attribute == nullptr || attribute.size == 0) {
+                    return;
+                }
+
+                auto const update_ids =
+                    meta_data::get_attribute_view(update, component_name, "id", scenario_idx).as<ID>();
+                bool const has_explicit_ids =
+                    !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+                auto const input_ids = meta_data::get_component_ids_view(context.get_input(), component_name);
+
+                auto const values = attribute.template as<Value>();
+                auto const apply_to_ids = [&issues, &values, component_name, field, &rule](auto const& ids) {
+                    assert(values.size() == ids.size());
+                    std::vector<ID> invalid_ids;
+                    for (auto const [value, id] : std::views::zip(values, ids)) {
+                        if (is_nan(value) || is_nan(id)) {
+                            continue;
+                        }
+                        if (std::invoke(rule, value)) {
+                            invalid_ids.push_back(id);
+                        }
+                    }
+                    add_issue(issues, RuleType::code, component_name, field.name, std::move(invalid_ids));
+                };
+                if (has_explicit_ids) {
+                    apply_to_ids(update_ids);
+                } else {
+                    apply_to_ids(input_ids);
+                }
+            },
+    };
+}
+
+template <class FieldsTuple, class RuleType>
+inline RuleDefinition make_multi_field_rule(FieldsTuple fields, RuleType rule,
+                                            ConditionalValidationType condition = ConditionalValidationType::always) {
+    constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+    static_assert(field_count >= 2, "At least two fields are required.");
+    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
+                  "Validation rule must support the typed fields.");
+    return {
+        .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                      Idx /*scenario_idx*/) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const& dataset = context.get_input();
+                auto const attributes =
+                    detail::get_attribute_views(dataset, component_name, fields, ConstDataset::invalid_index);
+                if (attributes.front().meta_attribute == nullptr) {
+                    return;
+                }
+                auto const ids_view = meta_data::get_attribute_view(dataset, component_name, "id");
+                auto const ids = ids_view.as<ID>();
+                detail::add_multi_field_issues(attributes, ids, fields, rule, component_name, issues);
+            },
+    };
+}
+
+template <class FieldsTuple, class RuleType>
+inline RuleDefinition
+make_update_multi_field_rule(FieldsTuple fields, RuleType rule,
+                             ConditionalValidationType condition = ConditionalValidationType::always) {
+    constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+    static_assert(field_count >= 2, "At least two fields are required.");
+    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
+                  "Validation rule must support the typed fields.");
+    return {
+        .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                      Idx scenario_idx) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                          ConstDataset::invalid_index);
+                if (input_attributes.front().meta_attribute == nullptr) {
+                    return;
+                }
+
+                auto const update_attributes =
+                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
+                auto const values =
+                    detail::get_effective_values(input_attributes, update_attributes.update_attributes, fields,
+                                                 update_attributes.input_ids, update_attributes.update_ids);
+                detail::add_effective_multi_field_issues(values, update_attributes.input_ids, fields, rule,
+                                                         component_name, issues);
+            },
+    };
+}
+
+namespace detail {
+
+template <class Value, class Status, class Ids>
+inline std::vector<ID> find_non_identical_ids(std::array<meta_data::ConstAttributeView, 2> const& attributes,
+                                              Ids const& ids) {
+    std::vector<ID> enabled_ids;
+    Value first{};
+    bool has_first{false};
+    bool differs{false};
+    for (std::size_t row{}; row != ids.size(); ++row) {
+        if (get_attribute_value<Status>(attributes[1], row) == Status{0}) {
+            continue;
+        }
+        enabled_ids.push_back(ids[row]);
+        Value const value = get_attribute_value<Value>(attributes[0], row);
+        if (!has_first) {
+            first = value;
+            has_first = true;
+        } else if (value != first) {
+            differs = true;
+        }
+    }
+    return differs ? enabled_ids : std::vector<ID>{};
+}
+
+template <class Value, class Status>
+inline std::vector<ID> find_non_identical_ids(std::vector<Value> const& values, std::vector<Status> const& statuses,
+                                              std::vector<ID> const& ids) {
+    std::vector<ID> enabled_ids;
+    Value first{};
+    bool has_first{false};
+    bool differs{false};
+    for (std::size_t row{}; row != ids.size(); ++row) {
+        if (statuses[row] == Status{0}) {
+            continue;
+        }
+        enabled_ids.push_back(ids[row]);
+        if (!has_first) {
+            first = values[row];
+            has_first = true;
+        } else if (values[row] != first) {
+            differs = true;
+        }
+    }
+    return differs ? enabled_ids : std::vector<ID>{};
+}
+
+} // namespace detail
+
+template <class Value, class Status>
+inline RuleDefinition
+make_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> status_field,
+                            ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(requires(Value value) { value != value; }, "Value field must support equality comparison.");
+    static_assert(requires(Status status) { status == Status{0}; }, "Status field must be comparable with zero.");
+    auto const fields = std::tuple{value_field, status_field};
+    return {
+        .code = RuleCode::not_identical,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                Idx /*scenario_idx*/) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                    ConstDataset::invalid_index);
+                if (attributes.front().meta_attribute == nullptr) {
+                    return;
+                }
+                auto const ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
+                auto const ids = ids_view.as<ID>();
+                add_issue(issues, RuleCode::not_identical, component_name, std::get<0>(fields).name,
+                          detail::find_non_identical_ids<Value, Status>(attributes, ids));
+            },
+    };
+}
+
+template <class Value, class Status>
+inline RuleDefinition
+make_update_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> status_field,
+                                   ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(requires(Value value) { value != value; }, "Value field must support equality comparison.");
+    static_assert(requires(Status status) { status == Status{0}; }, "Status field must be comparable with zero.");
+    auto const fields = std::tuple{value_field, status_field};
+    return {
+        .code = RuleCode::not_identical,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                Idx scenario_idx) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                          ConstDataset::invalid_index);
+                if (input_attributes.front().meta_attribute == nullptr) {
+                    return;
+                }
+                auto const update_attributes =
+                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
+                auto const values =
+                    detail::get_effective_values(input_attributes, update_attributes.update_attributes, fields,
+                                                 update_attributes.input_ids, update_attributes.update_ids);
+                add_issue(issues, RuleCode::not_identical, component_name, std::get<0>(fields).name,
+                          detail::find_non_identical_ids(std::get<0>(values), std::get<1>(values),
+                                                         update_attributes.input_ids));
+            },
+    };
 }
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {

@@ -10,6 +10,7 @@
 #include "../common/exception.hpp"
 
 #include <nlohmann/json.hpp>
+#include <cassert>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,16 +30,33 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "not_boolean";
     case not_unique:
         return "not_unique";
+    case not_identical:
+        return "not_identical";
+    case same_value:
+        return "same_value";
+    case two_values_zero:
+        return "two_values_zero";
+    case multi_field_validation:
+        return "multi_field_validation";
+    case pq_sigma_pair:
+        return "pq_sigma_pair";
     default:
         throw BadInternalEnumValueError{"validation::to_string", rule};
     }
 }
 
 inline nlohmann::json to_json(ValidationIssue const& issue) {
-    return {{"rule", std::string{to_string(issue.rule)}},
-            {"component", issue.component},
-            {"field", issue.field},
-            {"ids", issue.ids}};
+    nlohmann::json result{
+        {"rule", std::string{to_string(issue.rule)}}, {"component", issue.component}, {"ids", issue.ids}};
+    assert(!issue.fields.empty());
+    if (issue.fields.size() == 1) {
+        // TODO (nitbharambe): Remove "field" from json.
+        // It is fully routed till report via fields.
+        result["field"] = issue.fields.front();
+    } else {
+        result["fields"] = issue.fields;
+    }
+    return result;
 }
 
 inline nlohmann::json to_json(ValidationScope const& scope) {
