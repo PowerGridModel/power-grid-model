@@ -7,6 +7,7 @@
 #include "../common/common.hpp"
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ struct ValidationIssue {
     std::string component;
     std::vector<ID> ids;
     std::vector<std::string> fields;
+    std::string reference;
 };
 
 using Issues = std::vector<ValidationIssue>;
@@ -50,13 +52,25 @@ inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
     for (std::string_view field : fields) {
         field_names.emplace_back(field);
     }
-    issues.push_back(
-        {.rule = rule, .component = std::string{component}, .ids = std::move(ids), .fields = std::move(field_names)});
+    issues.push_back({.rule = rule,
+                      .component = std::string{component},
+                      .ids = std::move(ids),
+                      .fields = std::move(field_names),
+                      .reference = {}});
 }
 
 inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
                       std::vector<ID> ids = {}) {
     add_issue(issues, rule, component, std::vector<std::string_view>{field}, std::move(ids));
+}
+
+inline void add_comparison_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
+                                 std::string_view reference, std::vector<ID> ids = {}) {
+    std::size_t const previous_size = issues.size();
+    add_issue(issues, rule, component, field, std::move(ids));
+    if (issues.size() != previous_size && !reference.empty()) {
+        issues.back().reference = reference;
+    }
 }
 
 } // namespace power_grid_model::validation

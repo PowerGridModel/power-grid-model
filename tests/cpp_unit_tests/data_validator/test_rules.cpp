@@ -327,6 +327,15 @@ TEST_CASE("Validation rules") {
         CHECK(issues.front().rule == RuleCode::two_values_zero);
     }
 
+    SUBCASE("dynamic greater-or-equal rules compare fields and ratios") {
+        CHECK_FALSE(rules::is_greater_or_equal(3.0, 2.0));
+        CHECK(rules::is_greater_or_equal(1.0, 2.0));
+        CHECK(rules::is_greater_or_equal_ratio(0.01, 2.0, 100.0));
+        CHECK_FALSE(rules::is_greater_or_equal_ratio(0.02, 2.0, 100.0));
+        CHECK_FALSE(rules::is_greater_or_equal(power_grid_model::nan, 2.0));
+        CHECK_FALSE(rules::is_greater_or_equal_ratio(0.01, power_grid_model::nan, 100.0));
+    }
+
     SUBCASE("multi-field value rules follow phase-wise semantics") {
         using AsymValue = power_grid_model::RealValue<asymmetric_t>;
 

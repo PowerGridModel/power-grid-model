@@ -28,6 +28,7 @@ from power_grid_model.enum import CalculationType
 from power_grid_model.validation.errors import (
     InfinityError,
     MissingValueError,
+    NotGreaterOrEqualError,
     NotGreaterThanError,
     NotLessThanError,
     ValidationError,
@@ -49,6 +50,8 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
             return NotLessThanError(component, field, issue_ids, 0)
         case "not_greater_than_zero":
             return NotGreaterThanError(component, field, issue_ids, 0)
+        case "not_greater_or_equal":
+            return NotGreaterOrEqualError(component, field, issue_ids, issue["details"]["ref_value"])
         case _:
             raise ValueError(f"Unsupported validation rule '{rule}'.")
 

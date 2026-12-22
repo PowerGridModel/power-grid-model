@@ -35,6 +35,7 @@ enum class RuleCode : std::uint8_t {
     not_boolean,
     not_valid_enum,
     not_unique,
+    not_greater_or_equal,
     not_identical,
     same_value,
     two_values_zero,
@@ -200,6 +201,35 @@ struct Unique {
 
     constexpr bool operator()(bool is_unique) const { return !is_unique; }
 };
+
+struct GreaterOrEqual {
+    static constexpr RuleCode code{RuleCode::not_greater_or_equal};
+
+    template <class Value, class Reference>
+        requires std::is_arithmetic_v<std::remove_cvref_t<Value>> &&
+                 std::is_arithmetic_v<std::remove_cvref_t<Reference>>
+    constexpr bool operator()(Value const& value, Reference const& reference) const {
+        using CommonType = std::common_type_t<std::remove_cvref_t<Value>, std::remove_cvref_t<Reference>>;
+        return static_cast<CommonType>(value) < static_cast<CommonType>(reference);
+    }
+};
+inline constexpr GreaterOrEqual is_greater_or_equal;
+
+struct GreaterOrEqualRatio {
+    static constexpr RuleCode code{RuleCode::not_greater_or_equal};
+
+    template <class Value, class Numerator, class Denominator>
+        requires std::floating_point<std::remove_cvref_t<Value>> &&
+                 std::floating_point<std::remove_cvref_t<Numerator>> &&
+                 std::floating_point<std::remove_cvref_t<Denominator>>
+    constexpr bool operator()(Value const& value, Numerator const& numerator, Denominator const& denominator) const {
+        using CommonType = std::common_type_t<std::remove_cvref_t<Value>, std::remove_cvref_t<Numerator>,
+                                              std::remove_cvref_t<Denominator>>;
+        return static_cast<CommonType>(value) <
+               static_cast<CommonType>(numerator) / static_cast<CommonType>(denominator);
+    }
+};
+inline constexpr GreaterOrEqualRatio is_greater_or_equal_ratio;
 
 template <class RuleType, detail::indexed_sized_view AttributeSpan, detail::indexed_sized_view IdSpan>
     requires rule_c<RuleType, std::remove_cvref_t<decltype(std::declval<AttributeSpan const&>()[std::size_t{}])>>

@@ -28,14 +28,18 @@ inline ComponentRules const& voltage_regulator_rule_table() {
              make_unary_rule(typed_field<decltype(VoltageRegulatorInput::u_ref)>("u_ref"), rules::is_finite),
              make_unary_rule(typed_field<decltype(VoltageRegulatorInput::u_ref)>("u_ref"), rules::is_greater_than_zero),
              make_unary_rule(typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"), rules::is_finite),
-             make_unary_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"), rules::is_finite)},
+             make_unary_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"), rules::is_finite),
+             make_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
+                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"))},
         .batch_rules = {
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::status)>("status"), rules::is_boolean),
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::u_ref)>("u_ref"), rules::is_finite),
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::u_ref)>("u_ref"),
                                    rules::is_greater_than_zero),
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::q_min)>("q_min"), rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::q_max)>("q_max"), rules::is_finite)}};
+            make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::q_max)>("q_max"), rules::is_finite),
+            make_update_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
+                                              typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"))}};
     return component_rules;
 }
 

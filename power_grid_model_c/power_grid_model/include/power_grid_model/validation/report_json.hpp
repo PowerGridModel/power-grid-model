@@ -30,6 +30,8 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "not_boolean";
     case not_unique:
         return "not_unique";
+    case not_greater_or_equal:
+        return "not_greater_or_equal";
     case not_identical:
         return "not_identical";
     case same_value:
@@ -55,6 +57,9 @@ inline nlohmann::json to_json(ValidationIssue const& issue) {
         result["field"] = issue.fields.front();
     } else {
         result["fields"] = issue.fields;
+    }
+    if (!issue.reference.empty()) {
+        result["details"] = {{"ref_value", issue.reference}};
     }
     return result;
 }

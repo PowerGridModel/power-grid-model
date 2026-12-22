@@ -20,6 +20,7 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::missing_value)} == "missing_value");
         CHECK(std::string_view{to_string(RuleCode::infinity)} == "infinity");
         CHECK(std::string_view{to_string(RuleCode::not_greater_than_zero)} == "not_greater_than_zero");
+        CHECK(std::string_view{to_string(RuleCode::not_greater_or_equal)} == "not_greater_or_equal");
         CHECK(std::string_view{to_string(RuleCode::not_boolean)} == "not_boolean");
         CHECK(std::string_view{to_string(RuleCode::same_value)} == "same_value");
         CHECK(std::string_view{to_string(RuleCode::two_values_zero)} == "two_values_zero");
@@ -32,9 +33,12 @@ TEST_CASE("Validation issues and reports") {
         ValidationReport report;
         CHECK_FALSE(report.valid());
 
-        report.scopes.push_back(
-            {.scenario = 0,
-             .issues = {{.rule = RuleCode::missing_value, .component = "node", .ids = {1}, .fields = {"u_rated"}}}});
+        report.scopes.push_back({.scenario = 0,
+                                 .issues = {{.rule = RuleCode::missing_value,
+                                             .component = "node",
+                                             .ids = {1},
+                                             .fields = {"u_rated"},
+                                             .reference = {}}}});
         CHECK_FALSE(report.valid());
     }
 
@@ -72,6 +76,16 @@ TEST_CASE("Validation issues and reports") {
         CHECK(issues[1].component == "line");
         CHECK(issues[1].fields == std::vector<std::string>{"r1"});
         CHECK(issues[1].ids == std::vector<power_grid_model::ID>{9});
+    }
+
+    SUBCASE("comparison issues serialize reference metadata") {
+        Issues issues;
+        add_comparison_issue(issues, RuleCode::not_greater_or_equal, "transformer", "uk", "pk/sn", {8});
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().fields == std::vector<std::string>{"uk"});
+        CHECK(issues.front().reference == "pk/sn");
+        CHECK(to_json(issues.front())["details"]["ref_value"] == "pk/sn");
     }
 
     SUBCASE("multi-field issues serialize fields instead of field") {

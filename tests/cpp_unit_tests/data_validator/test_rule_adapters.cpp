@@ -565,6 +565,20 @@ TEST_CASE("Multi-field rule adapter behavior") {
         CHECK(issues.front().ids == std::vector<ID>{71});
     }
 
+    SUBCASE("comparison rules report the tested field and reference") {
+        auto const rule = make_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                     typed_field<decltype(TestInput::value)>(TestInput::value_name));
+
+        Issues issues;
+        rule.apply(TestComponent::name, context, issues, na_Idx);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().rule == RuleCode::not_greater_or_equal);
+        CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name});
+        CHECK(issues.front().reference == TestInput::value_name);
+        CHECK(issues.front().ids == std::vector<ID>{44});
+    }
+
     SUBCASE("enabled-identical reports all enabled IDs") {
         std::array<TestInput, 3> const rows_with_status{{{.id = 10, .other = 1.0, .value = 2.0},
                                                          {.id = 11, .other = 1.0, .value = 3.0},
@@ -627,6 +641,49 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues issues;
 
         CHECK_THROWS_AS(rule.apply(TestComponent::name, update_context, issues, 0), DatasetError);
+    }
+
+    SUBCASE("update comparison rules use effective input values") {
+        std::array<TestInput, 2> const input_rows{
+            {{.id = 51, .other = 1.0, .value = 2.0}, {.id = 52, .other = 1.0, .value = 2.0}}};
+        std::array<TestUpdate, 2> const update_rows{
+            {{.id = 51, .other = 3.0, .value = power_grid_model::nan},
+             {.id = 52, .other = power_grid_model::nan, .value = power_grid_model::nan}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+        ValidationContext update_context{.input = input, .update = update};
+        auto const rule =
+            make_update_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                              typed_field<decltype(TestInput::value)>(TestInput::value_name));
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().ids == std::vector<ID>{52});
+        CHECK(issues.front().reference == TestInput::value_name);
+    }
+
+    SUBCASE("update comparison rules support a missing leading update column") {
+        std::array<TestInput, 2> const input_rows{
+            {{.id = 51, .other = 1.0, .value = 2.0}, {.id = 52, .other = 2.0, .value = 3.0}}};
+        std::array<double, 2> const update_value{1.0, 2.0};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_value.size(), update_value.size(), nullptr, nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
+        ValidationContext update_context{.input = input, .update = update};
+        auto const rule =
+            make_update_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                              typed_field<decltype(TestInput::value)>(TestInput::value_name));
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        CHECK(issues.empty());
     }
 
     SUBCASE("enabled-identical update rules aggregate effective input rows") {

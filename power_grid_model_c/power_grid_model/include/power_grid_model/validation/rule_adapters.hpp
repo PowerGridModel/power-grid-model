@@ -180,7 +180,8 @@ inline auto get_effective_values(std::array<meta_data::ConstAttributeView, field
                                  meta_data::ConstAttributeView const& update_ids_view) {
     constexpr auto indices = std::make_index_sequence<field_count>{};
     auto result = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
-    if (update_attributes.front().meta_attribute == nullptr) {
+    if (std::ranges::all_of(update_attributes,
+                            [](auto const& attribute) { return attribute.meta_attribute == nullptr; })) {
         return result;
     }
 
@@ -283,6 +284,25 @@ inline void add_effective_multi_field_issues(ValuesTuple const& values, std::vec
     constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
     add_issue(issues, RuleType::code, component_name, get_field_names(fields),
               find_invalid_effective_ids(values, ids, rule, indices));
+}
+
+template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
+inline void add_comparison_issues(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
+                                  Ids const& ids, FieldsTuple const& fields, RuleType const& rule,
+                                  std::string_view component_name, std::string_view field, std::string_view reference,
+                                  Issues& issues) {
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+    add_comparison_issue(issues, RuleType::code, component_name, field, reference,
+                         find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices));
+}
+
+template <class RuleType, class ValuesTuple, class FieldsTuple>
+inline void add_effective_comparison_issues(ValuesTuple const& values, std::vector<ID> const& ids, FieldsTuple const&,
+                                            RuleType const& rule, std::string_view component_name,
+                                            std::string_view field, std::string_view reference, Issues& issues) {
+    constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
+    add_comparison_issue(issues, RuleType::code, component_name, field, reference,
+                         find_invalid_effective_ids(values, ids, rule, indices));
 }
 
 } // namespace detail
@@ -434,6 +454,87 @@ make_update_multi_field_rule(FieldsTuple fields, RuleType rule,
                                                          component_name, issues);
             },
     };
+}
+
+template <class FieldsTuple, class Value, class RuleType>
+inline RuleDefinition make_comparison_rule(FieldsTuple fields, TypedField<Value> tested_field, RuleType rule,
+                                           std::string reference,
+                                           ConditionalValidationType condition = ConditionalValidationType::always) {
+    constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
+                  "Comparison rule must support the typed fields.");
+    return {
+        .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, tested_field, rule, reference, condition](std::string_view component_name,
+                                                               ValidationContext const& context, Issues& issues,
+                                                               Idx /*scenario_idx*/) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                    ConstDataset::invalid_index);
+                auto const ids = meta_data::get_attribute_view(context.get_input(), component_name, "id").as<ID>();
+                detail::add_comparison_issues(attributes, ids, fields, rule, component_name, tested_field.name,
+                                              reference, issues);
+            },
+    };
+}
+
+template <class FieldsTuple, class Value, class RuleType>
+inline RuleDefinition
+make_update_comparison_rule(FieldsTuple fields, TypedField<Value> tested_field, RuleType rule, std::string reference,
+                            ConditionalValidationType condition = ConditionalValidationType::always) {
+    constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
+                  "Comparison rule must support the typed fields.");
+    return {
+        .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
+        .apply =
+            [fields, tested_field, rule, reference, condition](
+                std::string_view component_name, ValidationContext const& context, Issues& issues, Idx scenario_idx) {
+                if (!detail::is_applicable(condition, context)) {
+                    return;
+                }
+                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                          ConstDataset::invalid_index);
+                auto const effective_data =
+                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
+                auto const values =
+                    detail::get_effective_values(input_attributes, effective_data.update_attributes, fields,
+                                                 effective_data.input_ids, effective_data.update_ids);
+                detail::add_effective_comparison_issues(values, effective_data.input_ids, fields, rule, component_name,
+                                                        tested_field.name, reference, issues);
+            },
+    };
+}
+
+template <class Value>
+inline RuleDefinition
+make_greater_or_equal_rule(TypedField<Value> tested_field, TypedField<Value> reference_field,
+                           ConditionalValidationType condition = ConditionalValidationType::always) {
+    return make_comparison_rule(std::tuple{tested_field, reference_field}, tested_field, rules::is_greater_or_equal,
+                                std::string{reference_field.name}, condition);
+}
+
+template <class Value>
+inline RuleDefinition
+make_update_greater_or_equal_rule(TypedField<Value> tested_field, TypedField<Value> reference_field,
+                                  ConditionalValidationType condition = ConditionalValidationType::always) {
+    return make_update_comparison_rule(std::tuple{tested_field, reference_field}, tested_field,
+                                       rules::is_greater_or_equal, std::string{reference_field.name}, condition);
+}
+
+template <class Value>
+inline RuleDefinition
+make_greater_or_equal_ratio_rule(TypedField<Value> tested_field, TypedField<Value> numerator,
+                                 TypedField<Value> denominator,
+                                 ConditionalValidationType condition = ConditionalValidationType::always) {
+    return make_comparison_rule(std::tuple{tested_field, numerator, denominator}, tested_field,
+                                rules::is_greater_or_equal_ratio,
+                                std::format("{}/{}", numerator.name, denominator.name), condition);
 }
 
 namespace detail {

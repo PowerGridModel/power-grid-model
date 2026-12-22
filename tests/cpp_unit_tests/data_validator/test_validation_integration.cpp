@@ -134,6 +134,113 @@ TEST_CASE("Validation integration") {
         CHECK(issue->fields == std::vector<std::string>{"p_sigma", "q_sigma"});
         CHECK(issue->ids == std::vector<ID>{20});
     }
+
+    SUBCASE("input validation reports dynamic transformer ratios") {
+        std::vector<TransformerInput> const transformers{{.id = 30,
+                                                          .from_node = 1,
+                                                          .to_node = 2,
+                                                          .from_status = 1,
+                                                          .to_status = 1,
+                                                          .u1 = 10e3,
+                                                          .u2 = 10e3,
+                                                          .sn = 100.0,
+                                                          .uk = 0.01,
+                                                          .pk = 2.0,
+                                                          .i0 = 0.001,
+                                                          .p0 = 0.2,
+                                                          .winding_from = WindingType::wye,
+                                                          .winding_to = WindingType::wye,
+                                                          .clock = 0,
+                                                          .tap_side = BranchSide::from,
+                                                          .tap_min = -2,
+                                                          .tap_max = 2,
+                                                          .tap_size = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        std::vector<std::string> references;
+        for (auto const& issue : report.scopes.front().issues) {
+            if (issue.rule == RuleCode::not_greater_or_equal) {
+                references.push_back(issue.reference);
+            }
+        }
+        std::ranges::sort(references);
+        CHECK(references == std::vector<std::string>{"p0/sn", "pk/sn"});
+    }
+
+    SUBCASE("input validation reports three-winding ratio references") {
+        std::vector<ThreeWindingTransformerInput> const transformers{{.id = 31,
+                                                                      .node_1 = 1,
+                                                                      .node_2 = 2,
+                                                                      .node_3 = 3,
+                                                                      .status_1 = 1,
+                                                                      .status_2 = 1,
+                                                                      .status_3 = 1,
+                                                                      .u1 = 10e3,
+                                                                      .u2 = 10e3,
+                                                                      .u3 = 10e3,
+                                                                      .sn_1 = 100.0,
+                                                                      .sn_2 = 100.0,
+                                                                      .sn_3 = 200.0,
+                                                                      .uk_12 = 0.01,
+                                                                      .uk_13 = 0.1,
+                                                                      .uk_23 = 0.1,
+                                                                      .pk_12 = 2.0,
+                                                                      .pk_13 = 1.0,
+                                                                      .pk_23 = 1.0,
+                                                                      .i0 = 0.01,
+                                                                      .p0 = 0.0,
+                                                                      .winding_1 = WindingType::wye,
+                                                                      .winding_2 = WindingType::wye,
+                                                                      .winding_3 = WindingType::wye,
+                                                                      .clock_12 = 0,
+                                                                      .clock_13 = 0,
+                                                                      .tap_side = Branch3Side::side_1,
+                                                                      .tap_min = -2,
+                                                                      .tap_max = 2,
+                                                                      .tap_size = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("three_winding_transformer", transformers.size(), transformers.size(), nullptr,
+                                 transformers.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        std::vector<std::string> references;
+        for (auto const& issue : report.scopes.front().issues) {
+            if (issue.rule == RuleCode::not_greater_or_equal) {
+                references.push_back(issue.reference);
+            }
+        }
+        std::ranges::sort(references);
+        CHECK(references == std::vector<std::string>{"pk_12/sn_1", "pk_12/sn_2"});
+    }
+
+    SUBCASE("input validation reports voltage regulator limit ordering") {
+        std::vector<VoltageRegulatorInput> const regulators{
+            {.id = 32, .regulated_object = 1, .status = 1, .u_ref = 1.0, .q_min = 2.0, .q_max = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::not_greater_or_equal;
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        CHECK(issue->fields == std::vector<std::string>{"q_max"});
+        CHECK(issue->reference == "q_min");
+    }
 }
 
 TEST_CASE("Batch validation reports invalid update scenario values") {
@@ -198,4 +305,33 @@ TEST_CASE("Batch validation reports effective multi-field values") {
         issues, [](ValidationIssue const& value) { return value.rule == RuleCode::pq_sigma_pair; });
     REQUIRE(issue != issues.end());
     CHECK(issue->ids == std::vector<ID>{20});
+}
+
+TEST_CASE("Batch validation reports effective dynamic comparisons") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    std::vector<VoltageRegulatorInput> const regulators{
+        {.id = 40, .regulated_object = 1, .status = 1, .u_ref = 1.0, .q_min = 2.0, .q_max = 3.0}};
+    std::vector<VoltageRegulatorUpdate> const updates{{.id = 40, .q_min = 4.0, .q_max = 3.0},
+                                                      {.id = 40, .q_min = 1.0, .q_max = 3.0}};
+    ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+    ConstDataset update_dataset{true, 2, "update", meta_data};
+    update_dataset.add_buffer("voltage_regulator", 1, updates.size(), nullptr, updates.data());
+
+    auto const report = validate_batch_data(
+        input_dataset, update_dataset,
+        {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
+
+    CHECK_FALSE(report.valid());
+    REQUIRE(report.scopes.size() == 1);
+    CHECK(report.scopes.front().scenario == 0);
+    auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+        return value.rule == RuleCode::not_greater_or_equal;
+    });
+    REQUIRE(issue != report.scopes.front().issues.end());
+    CHECK(issue->fields == std::vector<std::string>{"q_max"});
+    CHECK(issue->reference == "q_min");
 }
