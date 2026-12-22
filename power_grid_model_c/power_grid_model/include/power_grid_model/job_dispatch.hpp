@@ -168,12 +168,19 @@ class JobDispatch {
     //    specified threading < 0
     //    use hardware threads, but it is either unknown (0) or only has one thread (1)
     //    specified threading = 1
+    //    or WebAssembly is built without thread support (threads cannot be spawned)
     static Idx n_threads(Idx n_scenarios, Idx threading) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        (void)n_scenarios;
+        (void)threading;
+        return 1; // sequential
+#else
         auto const hardware_thread = static_cast<Idx>(std::jthread::hardware_concurrency());
         if (threading < 0 || threading == 1 || (threading == 0 && hardware_thread < 2)) {
             return 1; // sequential
         }
         return std::min(threading == 0 ? hardware_thread : threading, n_scenarios);
+#endif
     }
 
     template <typename... Args, typename RunFn, typename SetupFn, typename WinddownFn, typename HandleExceptionFn,
