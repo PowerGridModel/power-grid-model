@@ -60,17 +60,17 @@ dev = [
 code-generation = ["dataclasses_json", "jinja2"]
 
 doc = [
-    "sphinx",
-    "breathe<5",
-    "myst_nb",
-    "sphinx_rtd_theme",
-    "readthedocs-sphinx-search",
-    "sphinxcontrib-mermaid>=1.0.0",
-    "sphinxcontrib-tikz",
-    "numpydoc",
-    "pandas",
-    "gitpython",
-    "pylint",
+    "sphinx>=9.2.0; python_version >= '3.13'",
+    "breathe<5; python_version >= '3.13'",
+    "myst_nb; python_version >= '3.13'",
+    "sphinx_rtd_theme; python_version >= '3.13'",
+    "readthedocs-sphinx-search; python_version >= '3.13'",
+    "sphinxcontrib-mermaid>=1.0.0; python_version >= '3.13'",
+    "sphinxcontrib-tikz; python_version >= '3.13'",
+    "numpydoc; python_version >= '3.13'",
+    "pandas; python_version >= '3.13'",
+    "gitpython; python_version >= '3.13'",
+    "pylint; python_version >= '3.13'",
 ]
 
 [project.urls]
