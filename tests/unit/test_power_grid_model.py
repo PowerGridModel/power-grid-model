@@ -5,6 +5,7 @@
 import warnings
 from contextlib import suppress
 from copy import copy, deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -28,7 +29,7 @@ from power_grid_model._core.power_grid_model import _EXCLUDED_OUTPUT_COMPONENTS
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
-from power_grid_model.utils import get_dataset_scenario
+from power_grid_model.utils import get_dataset_scenario, json_deserialize_from_file
 from power_grid_model.validation import assert_valid_input_data, validate_batch_data, validate_input_data
 
 from .utils import compare_result
@@ -203,6 +204,88 @@ def test_deprecated_requested_output(model: PowerGridModel, calculation_type: Ca
 def test_simple_power_flow(model: PowerGridModel, sym_output):
     result = model.calculate_power_flow()
     compare_result(result, sym_output, rtol=0.0, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("generator_id", "q_min", "q_max"),
+    [
+        pytest.param(30001, -5e6, 15e6, id="return-from-q-min"),
+        pytest.param(30024, float("nan"), 10e6, id="return-from-q-max"),
+    ],
+)
+def test_newton_raphson_q_limit_reactivates_voltage_regulator(generator_id: int, q_min: float, q_max: float):
+    input_data = json_deserialize_from_file(
+        file_path=Path(__file__).parents[1] / "data" / "power_flow" / "ieee118" / "input.json"
+    )
+    regulators = input_data[CT.voltage_regulator]
+    regulator_index = np.flatnonzero(regulators[AT.regulated_object] == generator_id)[0]
+    regulators[AT.q_min][regulator_index] = q_min
+    regulators[AT.q_max][regulator_index] = q_max
+
+    result = PowerGridModel(input_data).calculate_power_flow(calculation_method="newton_raphson", error_tolerance=1e-8)
+
+    generators = result[CT.sym_gen]
+    nodes = result[CT.node]
+    regulator_results = result[CT.voltage_regulator]
+    generator_index = np.flatnonzero(generators[AT.id] == generator_id)[0]
+    generator_input_index = np.flatnonzero(input_data[CT.sym_gen][AT.id] == generator_id)[0]
+    node_id = input_data[CT.sym_gen][AT.node][generator_input_index]
+    node_index = np.flatnonzero(nodes[AT.id] == node_id)[0]
+    regulator_id = regulators[AT.id][regulator_index]
+    regulator_output_index = np.flatnonzero(regulator_results[AT.id] == regulator_id)[0]
+
+    assert regulator_results[AT.limit_violated][regulator_output_index] == 0
+    assert nodes[AT.u_pu][node_index] == pytest.approx(regulators[AT.u_ref][regulator_index], abs=1e-8)
+    generator_q = generators[AT.q][generator_index]
+    assert np.isnan(q_min) or generator_q >= q_min
+    assert generator_q <= q_max
+
+
+@pytest.mark.parametrize("direction", [1, -1], ids=["upper", "lower"])
+@pytest.mark.parametrize("limited", [True, False], ids=["limited", "feasible"])
+def test_newton_raphson_asymmetric_q_limit_does_not_release_on_one_phase(direction: int, limited: bool):
+    nodes = initialize_array(DT.input, CT.node, 2)
+    nodes[AT.id] = [1, 2]
+    nodes[AT.u_rated] = 110e3
+    line = initialize_array(DT.input, CT.line, 1)
+    line[AT.id], line[AT.from_node], line[AT.to_node] = 3, 1, 2
+    line[AT.from_status], line[AT.to_status] = 1, 1
+    line[AT.r1], line[AT.r0] = 0.0, 0.0
+    line[AT.x1], line[AT.x0] = (110e3**2 / 1e6,) * 2
+    line[AT.c1], line[AT.c0], line[AT.tan1], line[AT.tan0] = 0.0, 0.0, 0.0, 0.0
+    source = initialize_array(DT.input, CT.source, 1)
+    source[AT.id], source[AT.node], source[AT.status] = 4, 1, 1
+    source[AT.u_ref], source[AT.sk], source[AT.rx_ratio] = 1.0, 1e10, 0.1
+    load = initialize_array(DT.input, CT.asym_load, 1)
+    load[AT.id], load[AT.node], load[AT.status], load[AT.type] = 5, 2, 1, 0
+    load[AT.p_specified], load[AT.q_specified] = [0.0, 0.0, 0.0], [direction * 100e3, direction * 100e3, 0.0]
+    gen = initialize_array(DT.input, CT.asym_gen, 1)
+    gen[AT.id], gen[AT.node], gen[AT.status], gen[AT.type] = 6, 2, 1, 0
+    gen[AT.p_specified], gen[AT.q_specified] = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+    regulator = initialize_array(DT.input, CT.voltage_regulator, 1)
+    regulator[AT.id], regulator[AT.status], regulator[AT.regulated_object] = 7, 1, 6
+    limit = 400e3 / 3 if limited else 1e6
+    regulator[AT.u_ref] = 1.0
+    regulator[AT.q_min], regulator[AT.q_max] = (-limit, 1e6) if direction < 0 else (-1e6, limit)
+    data = {
+        CT.node: nodes,
+        CT.line: line,
+        CT.source: source,
+        CT.asym_load: load,
+        CT.asym_gen: gen,
+        CT.voltage_regulator: regulator,
+    }
+
+    result = PowerGridModel(data)._calculate_power_flow(  # noqa: SLF001
+        symmetric=False,
+        calculation_method="newton_raphson",
+        error_tolerance=1e-8,
+        experimental_features="enabled",
+        max_iterations=100,
+        calculation_initialization="flat",
+    )
+    assert (result[CT.voltage_regulator][AT.limit_violated][0] != 0) == limited
+    assert np.sum(result[CT.asym_gen][AT.q][0]) == pytest.approx(direction * (limit if limited else 200e3), abs=1.0)
 
 
 @pytest.mark.parametrize(
