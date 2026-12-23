@@ -28,6 +28,7 @@ jobs:
   check-pr-labels:
     runs-on: ubuntu-latest
     # !cancelled(): run every check after a failed one, so all problems are reported at once
+    # Dependabot PRs have no assignee and no 'Topic: ' prefix, so they skip those two checks
     steps:
       - name: Checkout
         if: github.event_name == 'pull_request'
@@ -36,13 +37,13 @@ jobs:
           persist-credentials: false
 
       - name: fail-if-no-assignee
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: ./.github/actions/check-pr-assignee
         with:
           assignees: ${{ join(github.event.pull_request.assignees.*.login, ',') }}
 
       - name: fail-if-title-not-compliant
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' }}
         uses: ./.github/actions/check-pr-title
         with:
           title: ${{ github.event.pull_request.title }}
