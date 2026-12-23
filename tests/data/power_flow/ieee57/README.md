@@ -48,7 +48,7 @@ It was computed with an independent polar Newton-Raphson power flow in NumPy on 
 the MATPOWER branch model, solved to a power mismatch below 1e-13 p.u.
 pandapower 3.3.2, converting the same MATPOWER data with its own converter (`from_ppc`) and solving with
 Newton-Raphson without reactive power limits, reproduces this solution within 4e-15 p.u. in magnitude and 8e-16 rad
-in angle. (`case57.m` lists every bus with a base voltage of 0 kV, so the bases were set to 100 kV before the
+in angle when solved to 1e-12 MVA (about 2e-12 at pandapower's 1e-10 MVA tolerance). (`case57.m` lists every bus with a base voltage of 0 kV, so the bases were set to 100 kV before the
 pandapower conversion; this does not change the per-unit solution.)
 
 The voltages stored in `case57.m` are not used: they are rounded and come from the original archive solution, which
