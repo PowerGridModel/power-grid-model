@@ -371,10 +371,10 @@ def test_batch_calculation_error_continue(model: PowerGridModel, update_batch, s
         )
 
 
-def test_batch_calculation_error_continue_fallback_fill_nans(model: PowerGridModel, update_batch, sym_output_batch):
+def test_batch_calculation_error_continue_nan_on_error(model: PowerGridModel, update_batch, sym_output_batch):
     # wrong id
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
-    result = model.calculate_power_flow(update_data=update_batch, continue_on_batch_error=True, fallback_fill_nans=True)
+    result = model.calculate_power_flow(update_data=update_batch, continue_on_batch_error=True, nan_on_error=True)
     error = model.batch_error
     assert error is not None
     np.testing.assert_array_equal(error.failed_scenarios, [1])
@@ -389,20 +389,21 @@ def test_batch_calculation_error_continue_fallback_fill_nans(model: PowerGridMod
     compare_result(result, expected_result, rtol=0.0, atol=1e-8)
 
 
-def test_batch_calculation_error_continue_fallback_fill_nans_columnar(model: PowerGridModel, update_batch):
+def test_batch_calculation_error_continue_nan_on_error_columnar(model: PowerGridModel, update_batch):
     # wrong id
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
     result = model.calculate_power_flow(
         update_data=update_batch,
-        output_component_types={CT.node: [AT.u_pu, AT.u_angle]},
+        output_component_types={CT.node: [AT.id, AT.u_pu, AT.u_angle]},
         continue_on_batch_error=True,
-        fallback_fill_nans=True,
+        nan_on_error=True,
     )
     error = model.batch_error
     assert error is not None
     np.testing.assert_array_equal(error.failed_scenarios, [1])
     assert np.all(np.isnan(result[CT.node][AT.u_pu][1]))
     assert np.all(np.isnan(result[CT.node][AT.u_angle][1]))
+    np.testing.assert_array_equal(result[CT.node][AT.id][:, 0], [0, np.iinfo(np.int32).min])
     np.testing.assert_allclose(result[CT.node][AT.u_pu][0], [0.4], atol=1e-8)
 
 

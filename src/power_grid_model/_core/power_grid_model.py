@@ -64,7 +64,7 @@ from power_grid_model._core.power_grid_core import (
     ModelPtr,
     get_power_grid_core as get_pgc,
 )
-from power_grid_model._core.power_grid_meta import attribute_empty_value, power_grid_meta_data
+from power_grid_model._core.power_grid_meta import _power_grid_meta_data
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
 
 _SENSORS = frozenset(
@@ -309,13 +309,12 @@ class PowerGridModel:
     ) -> None:
         """Fill the output of the failed scenarios with the empty (NaN) value of each attribute."""
         for component_type, data in output_data.items():
+            nan_scalar = _power_grid_meta_data[output_type][component_type].nan_scalar
             if isinstance(data, np.ndarray):
-                data[failed_scenarios] = power_grid_meta_data[output_type][component_type].nan_scalar
+                data[failed_scenarios] = nan_scalar
             else:
                 for attribute, values in data.items():
-                    values[failed_scenarios] = attribute_empty_value(
-                        data_type=output_type, component_type=component_type, attribute=attribute
-                    )
+                    values[failed_scenarios] = nan_scalar[attribute]
 
     @staticmethod
     def _deprecate_requested_output_components(
@@ -344,7 +343,7 @@ class PowerGridModel:
         options: Options,
         continue_on_batch_error: bool,
         decode_error: bool,
-        fallback_fill_nans: bool,
+        nan_on_error: bool,
         experimental_features: _ExperimentalFeatures | str,
     ) -> Dataset:
         """
@@ -358,7 +357,7 @@ class PowerGridModel:
             options:
             continue_on_batch_error:
             decode_error:
-            fallback_fill_nans:
+            nan_on_error:
 
         Returns:
         """
@@ -406,7 +405,7 @@ class PowerGridModel:
             decode_error=decode_error,
         )
 
-        if fallback_fill_nans and self._batch_error is not None:
+        if nan_on_error and self._batch_error is not None:
             self._fill_failed_scenarios_with_nans(
                 output_data=output_data,
                 output_type=get_output_type(calculation_type=calculation_type, symmetric=symmetric),
@@ -427,7 +426,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
         calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
         experimental_features: _ExperimentalFeatures | str = _ExperimentalFeatures.disabled,
@@ -452,7 +451,7 @@ class PowerGridModel:
             options=options,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
             experimental_features=experimental_features,
         )
 
@@ -468,7 +467,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
         experimental_features: _ExperimentalFeatures | str = _ExperimentalFeatures.disabled,
     ) -> Dataset:
         calculation_type = CalculationType.state_estimation
@@ -489,7 +488,7 @@ class PowerGridModel:
             options=options,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
             experimental_features=experimental_features,
         )
 
@@ -502,7 +501,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ShortCircuitVoltageScaling.maximum,
         experimental_features: _ExperimentalFeatures | str = _ExperimentalFeatures.disabled,
     ) -> Dataset:
@@ -525,7 +524,7 @@ class PowerGridModel:
             options=options,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
             experimental_features=experimental_features,
         )
 
@@ -542,7 +541,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> SingleRowBasedResult: ...
@@ -559,7 +558,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> SingleColumnarOutputDataset: ...
@@ -576,7 +575,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> SingleOutputDataset: ...
@@ -593,7 +592,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> DenseBatchRowBasedOutputDataset: ...
@@ -610,7 +609,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> DenseBatchColumnarOutputDataset: ...
@@ -627,7 +626,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         tap_changing_strategy: TapChangingStrategy | str = ...,
         calculation_initialization: CalculationInitialization | str = ...,
     ) -> DenseBatchOutputDataset: ...
@@ -643,7 +642,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
         calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
     ) -> Dataset:
@@ -710,12 +709,13 @@ class PowerGridModel:
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
 
-                **WARNING:** The output is unspecified for failing scenarios, unless fallback_fill_nans is True.
+                **WARNING:** The output is unspecified for failing scenarios, unless nan_on_error is True.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
-            fallback_fill_nans (bool, optional):
-                Fill the output of failed scenarios with NaN values (the empty value of each attribute)
-                when continue_on_batch_error is True. Default False: that output is left unspecified.
+            nan_on_error (bool, optional):
+                Fill the output of failed scenarios with the empty value of each attribute when
+                continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
+                data type for integer attributes, e.g., id. Default False: that output is left unspecified.
             calculation_initialization (an enumeration or string): The start of the Newton-Raphson iteration;
                 other calculation methods ignore it.
 
@@ -739,7 +739,7 @@ class PowerGridModel:
                         - Dimension 1: The result of each element for this component type.
 
             **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
-            unless fallback_fill_nans is True.
+            unless nan_on_error is True.
 
         Raises:
             Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
@@ -754,7 +754,7 @@ class PowerGridModel:
             output_component_types=output_component_types,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
             tap_changing_strategy=tap_changing_strategy,
             calculation_initialization=calculation_initialization,
         )
@@ -772,7 +772,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> SingleRowBasedOutputDataset: ...
     @overload
     def calculate_state_estimation(
@@ -787,7 +787,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> SingleColumnarOutputDataset: ...
     @overload
     def calculate_state_estimation(
@@ -802,7 +802,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> SingleOutputDataset: ...
     @overload
     def calculate_state_estimation(
@@ -817,7 +817,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> DenseBatchRowBasedOutputDataset: ...
     @overload
     def calculate_state_estimation(
@@ -832,7 +832,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> DenseBatchColumnarOutputDataset: ...
     @overload
     def calculate_state_estimation(
@@ -847,7 +847,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
     ) -> DenseBatchOutputDataset: ...
     def calculate_state_estimation(  # noqa: PLR0913
         self,
@@ -861,7 +861,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
     ) -> Dataset:
         """
         Calculate state estimation once with the current model attributes.
@@ -923,12 +923,13 @@ class PowerGridModel:
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
 
-                **WARNING:** The output is unspecified for failing scenarios, unless fallback_fill_nans is True.
+                **WARNING:** The output is unspecified for failing scenarios, unless nan_on_error is True.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
-            fallback_fill_nans (bool, optional):
-                Fill the output of failed scenarios with NaN values (the empty value of each attribute)
-                when continue_on_batch_error is True. Default False: that output is left unspecified.
+            nan_on_error (bool, optional):
+                Fill the output of failed scenarios with the empty value of each attribute when
+                continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
+                data type for integer attributes, e.g., id. Default False: that output is left unspecified.
 
         Returns:
             Dictionary of results of all components.
@@ -943,7 +944,7 @@ class PowerGridModel:
                         - Dimension 1: The result of each element for this component type.
 
             **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
-            unless fallback_fill_nans is True.
+            unless nan_on_error is True.
 
         Raises:
             Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
@@ -958,7 +959,7 @@ class PowerGridModel:
             output_component_types=output_component_types,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
         )
 
     @overload
@@ -971,7 +972,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> SingleRowBasedResult: ...
     @overload
@@ -984,7 +985,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> SingleColumnarOutputDataset: ...
     @overload
@@ -997,7 +998,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> SingleOutputDataset: ...
     @overload
@@ -1010,7 +1011,7 @@ class PowerGridModel:
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> DenseBatchRowBasedOutputDataset: ...
     @overload
@@ -1023,7 +1024,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> DenseBatchColumnarOutputDataset: ...
     @overload
@@ -1036,7 +1037,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
-        fallback_fill_nans: bool = ...,
+        nan_on_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
     ) -> DenseBatchOutputDataset: ...
     def calculate_short_circuit(  # noqa: PLR0913
@@ -1048,7 +1049,7 @@ class PowerGridModel:
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
-        fallback_fill_nans: bool = False,
+        nan_on_error: bool = False,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ShortCircuitVoltageScaling.maximum,
     ) -> Dataset:
         """
@@ -1103,12 +1104,13 @@ class PowerGridModel:
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
 
-                **WARNING:** The output is unspecified for failing scenarios, unless fallback_fill_nans is True.
+                **WARNING:** The output is unspecified for failing scenarios, unless nan_on_error is True.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
-            fallback_fill_nans (bool, optional):
-                Fill the output of failed scenarios with NaN values (the empty value of each attribute)
-                when continue_on_batch_error is True. Default False: that output is left unspecified.
+            nan_on_error (bool, optional):
+                Fill the output of failed scenarios with the empty value of each attribute when
+                continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
+                data type for integer attributes, e.g., id. Default False: that output is left unspecified.
             short_circuit_voltage_scaling ({ShortCircuitVoltageSaling, str}, optional):
                 Whether to use the maximum or minimum voltage scaling.
                 By default, the maximum voltage scaling is used to calculate the short circuit.
@@ -1126,7 +1128,7 @@ class PowerGridModel:
                         - Dimension 1: The result of each element for this component type.
 
             **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
-            unless fallback_fill_nans is True.
+            unless nan_on_error is True.
 
         Raises:
             Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
@@ -1138,7 +1140,7 @@ class PowerGridModel:
             output_component_types=output_component_types,
             continue_on_batch_error=continue_on_batch_error,
             decode_error=decode_error,
-            fallback_fill_nans=fallback_fill_nans,
+            nan_on_error=nan_on_error,
             short_circuit_voltage_scaling=short_circuit_voltage_scaling,
         )
 
