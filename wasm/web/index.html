@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!--
+SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+
+SPDX-License-Identifier: MPL-2.0
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>power-grid-model · WebAssembly demo</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde1e8;
+      --wire: #9aa3b2; --label-bg: rgba(255, 255, 255, 0.92); --accent: #2563eb;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151b; --card: #1a1f27; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c333f;
+        --wire: #5d6677; --label-bg: rgba(26, 31, 39, 0.92); --accent: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1000px; margin: 0 auto; display: grid; gap: 16px; }
+    header h1 { margin: 0; font-size: 22px; font-weight: 650; }
+    header p { margin: 4px 0 0; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    svg { width: 100%; height: auto; display: block; }
+    svg text { font-size: 13px; fill: var(--text); }
+    svg .muted { fill: var(--muted); }
+    svg .pill { fill: var(--label-bg); stroke: var(--border); }
+    svg .value { font-weight: 600; font-variant-numeric: tabular-nums; }
+    svg .adjustable { fill: var(--accent); font-weight: 650; }
+    .controls { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center; }
+    .controls label { font-weight: 600; }
+    .controls output { font-variant-numeric: tabular-nums; font-weight: 650; color: var(--accent); min-width: 7ch; text-align: right; }
+    input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+    .stats { display: flex; flex-wrap: wrap; gap: 8px 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .stats b { color: var(--text); font-weight: 600; }
+    .legends { display: flex; flex-wrap: wrap; gap: 16px 40px; }
+    .legend { flex: 1 1 280px; }
+    .legend .bar { height: 10px; border-radius: 5px; margin: 6px 0 4px; }
+    .legend .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .error { color: #c0392b; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>power-grid-model in the browser</h1>
+      <p id="status">Loading WebAssembly module…</p>
+    </header>
+
+    <section class="card">
+      <svg id="grid" viewBox="0 0 960 460" role="img" aria-label="Single-line diagram of a 10 kV demo grid"></svg>
+    </section>
+
+    <section class="card controls">
+      <label for="load">Load at N6 (active power, cos φ ≈ 0.98; negative = generation)</label>
+      <output id="load-value" for="load">–</output>
+      <input id="load" type="range" min="-8" max="8" step="0.05" value="2" disabled>
+    </section>
+
+    <section class="card stats" id="stats">
+      <span>Update + power flow <b id="calc-time">–</b></span>
+      <span>Lowest voltage <b id="min-voltage">–</b></span>
+      <span>Highest line loading <b id="max-loading">–</b></span>
+    </section>
+
+    <section class="card legends">
+      <div class="legend">
+        <div>Bus voltage (p.u.)</div>
+        <div class="bar" id="voltage-bar"></div>
+        <div class="ticks"><span>0.90</span><span>0.95</span><span>1.00</span><span>1.05</span><span>1.10</span></div>
+      </div>
+      <div class="legend">
+        <div>Line loading</div>
+        <div class="bar" id="loading-bar"></div>
+        <div class="ticks"><span>0 %</span><span>40 %</span><span>80 %</span><span>120 %</span></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./demo.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+#
+# SPDX-License-Identifier: MPL-2.0
+
+# Build context for wasm/Dockerfile: only what the WebAssembly build needs.
+*
+!VERSION
+!power_grid_model_c
+!tests/data/power_flow
+!wasm
+wasm/dist
