@@ -18,17 +18,91 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <map>
 #include <ranges>
 #include <set>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace power_grid_model::validation::specialized {
 
 namespace detail {
+
+template <class ValuesTuple> struct EffectiveFieldData {
+    std::vector<ID> ids;
+    ValuesTuple values;
+};
+
+template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
+inline auto materialize_effective_values(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
+                                         FieldsTuple const&, std::size_t row_count, std::index_sequence<indices...>) {
+    auto const materialize = [row_count]<class Value>(meta_data::ConstAttributeView const& attribute) {
+        std::vector<Value> values;
+        values.reserve(row_count);
+        for (std::size_t row{}; row != row_count; ++row) {
+            values.push_back(validation::detail::get_attribute_value<Value>(attribute, row));
+        }
+        return values;
+    };
+    return std::tuple{materialize.template operator()<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+        input_attributes[indices])...};
+}
+
+template <class FieldsTuple>
+inline auto get_effective_field_data(ValidationContext const& context, std::string_view component_name,
+                                     FieldsTuple const& fields, Idx scenario_idx) {
+    constexpr auto field_count = std::tuple_size_v<FieldsTuple>;
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+
+    auto const input_attributes = validation::detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                          ConstDataset::invalid_index);
+    auto const input_ids =
+        meta_data::get_component_ids_view(context.get_input(), component_name) | std::ranges::to<std::vector<ID>>();
+    auto values = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
+    if (scenario_idx == na_Idx) {
+        return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+    }
+
+    auto const update_attributes =
+        validation::detail::get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
+    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+        return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+    }
+
+    auto const update_ids = meta_data::get_component_ids_view(context.get_update(), component_name, scenario_idx);
+    bool const has_explicit_ids =
+        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+    std::size_t const update_row_count = validation::detail::get_attribute_row_count(update_attributes);
+    if (!has_explicit_ids && update_row_count != input_ids.size()) {
+        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                       update_row_count, input_ids.size())};
+    }
+
+    for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
+        if (!validation::detail::update_row_has_value(update_attributes, fields, update_row, indices)) {
+            continue;
+        }
+
+        auto const target = validation::detail::get_update_target(context, component_name, input_ids, update_ids,
+                                                                  update_row, has_explicit_ids);
+        if (!target) {
+            continue;
+        }
+        std::size_t const input_row = target->input_row;
+
+        [&]<std::size_t... field_indices>(std::index_sequence<field_indices...>) {
+            ((std::get<field_indices>(values)[input_row] = validation::detail::get_effective_attribute_value<
+                  typename std::tuple_element_t<field_indices, FieldsTuple>::value_type>(
+                  input_attributes[field_indices], update_attributes[field_indices], input_row, update_row)),
+             ...);
+        }(indices);
+    }
+    return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+}
 
 template <class Value>
 inline std::vector<Value> get_input_values(ConstDataset const& dataset, std::string_view component,
@@ -40,7 +114,7 @@ inline std::vector<Value> get_input_values(ConstDataset const& dataset, std::str
 template <class FieldsTuple>
 inline auto get_effective_values(ValidationContext const& context, std::string_view component, FieldsTuple fields,
                                  Idx scenario) {
-    return validation::detail::get_effective_field_data(context, component, fields, scenario).values;
+    return get_effective_field_data(context, component, fields, scenario).values;
 }
 
 template <class Value>
@@ -57,6 +131,37 @@ template <class Value> constexpr bool has_finite_value(Value const& value) {
     } else {
         return std::isfinite(value);
     }
+}
+
+template <class Value, class Status>
+inline std::vector<ID> find_non_identical_ids(std::vector<Value> const& values, std::vector<Status> const& statuses,
+                                              std::vector<ID> const& ids) {
+    std::vector<ID> enabled_ids;
+    Value first{};
+    bool has_first{false};
+    bool differs{false};
+    for (std::size_t row{}; row != ids.size(); ++row) {
+        if (statuses[row] == Status{0}) {
+            continue;
+        }
+        enabled_ids.push_back(ids[row]);
+        if (!has_first) {
+            first = values[row];
+            has_first = true;
+        } else if (values[row] != first) {
+            differs = true;
+        }
+    }
+    return differs ? enabled_ids : std::vector<ID>{};
+}
+
+template <class Value, class Status>
+inline void add_enabled_identical_issues(std::string_view component, ValidationContext const& context, Issues& issues,
+                                         Idx scenario, TypedField<Value> value_field, TypedField<Status> status_field) {
+    auto const fields = std::tuple{value_field, status_field};
+    auto const effective = get_effective_field_data(context, component, fields, scenario);
+    add_issue(issues, RuleCode::not_identical, component, validation::detail::get_field_names(fields),
+              find_non_identical_ids(std::get<0>(effective.values), std::get<1>(effective.values), effective.ids));
 }
 
 inline void add_current_angle_measurement_issues(std::string_view component, ValidationContext const& context,
@@ -277,6 +382,40 @@ inline void add_voltage_regulator_u_ref_issues(ValidationContext const& context,
 }
 
 } // namespace detail
+
+template <class Value, class Status>
+inline RuleDefinition
+make_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> status_field,
+                            ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(requires(Value value) { value != value; }, "Value field must support equality comparison.");
+    static_assert(requires(Status status) { status == Status{0}; }, "Status field must be comparable with zero.");
+    return {
+        .code = RuleCode::not_identical,
+        .apply =
+            [value_field, status_field](std::string_view component, ValidationContext const& context, Issues& issues,
+                                        Idx) {
+                detail::add_enabled_identical_issues(component, context, issues, na_Idx, value_field, status_field);
+            },
+        .condition = condition,
+    };
+}
+
+template <class Value, class Status>
+inline RuleDefinition
+make_update_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> status_field,
+                                   ConditionalValidationType condition = ConditionalValidationType::always) {
+    static_assert(requires(Value value) { value != value; }, "Value field must support equality comparison.");
+    static_assert(requires(Status status) { status == Status{0}; }, "Status field must be comparable with zero.");
+    return {
+        .code = RuleCode::not_identical,
+        .apply =
+            [value_field, status_field](std::string_view component, ValidationContext const& context, Issues& issues,
+                                        Idx scenario) {
+                detail::add_enabled_identical_issues(component, context, issues, scenario, value_field, status_field);
+            },
+        .condition = condition,
+    };
+}
 
 inline RuleDefinition make_current_angle_measurement_rule() {
     return {.code = RuleCode::mixed_current_angle_measurement_type,

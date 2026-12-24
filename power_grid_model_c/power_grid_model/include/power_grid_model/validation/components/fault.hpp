@@ -11,6 +11,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 #include "power_grid_model/validation/context.hpp"
 
 namespace power_grid_model::validation::components {
@@ -36,10 +37,12 @@ inline ComponentRules const& fault_rule_table() {
              make_input_rule(std::tuple{typed_field<decltype(FaultInput::fault_type)>("fault_type"),
                                         typed_field<decltype(FaultInput::fault_phase)>("fault_phase")},
                              rules::valid_fault_phase, only_short_circuit),
-             make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
-                                         typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
-             make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
-                                         typed_field<decltype(FaultInput::status)>("status"), only_short_circuit)},
+             specialized::make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
+                                                      typed_field<decltype(FaultInput::status)>("status"),
+                                                      only_short_circuit),
+             specialized::make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
+                                                      typed_field<decltype(FaultInput::status)>("status"),
+                                                      only_short_circuit)},
         .batch_rules = {
             make_update_rule(typed_field<decltype(FaultUpdate::status)>("status"), rules::is_boolean),
             make_update_rule(typed_field<decltype(FaultUpdate::fault_type)>("fault_type"), rules::is_enum<FaultType>),
@@ -48,10 +51,12 @@ inline ComponentRules const& fault_rule_table() {
             make_update_rule(typed_field<decltype(FaultUpdate::r_f)>("r_f"), rules::is_finite),
             make_update_rule(typed_field<decltype(FaultUpdate::r_f)>("r_f"), rules::is_greater_than_or_equal_to_zero),
             make_update_rule(typed_field<decltype(FaultUpdate::x_f)>("x_f"), rules::is_finite),
-            make_update_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
-                                               typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
-            make_update_enabled_identical_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
-                                               typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
+            specialized::make_update_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
+                                                            typed_field<decltype(FaultInput::status)>("status"),
+                                                            only_short_circuit),
+            specialized::make_update_enabled_identical_rule(
+                typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
+                typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
             make_update_rule(std::tuple{typed_field<decltype(FaultInput::fault_type)>("fault_type"),
                                         typed_field<decltype(FaultInput::fault_phase)>("fault_phase")},
                              rules::valid_fault_phase, only_short_circuit)}};

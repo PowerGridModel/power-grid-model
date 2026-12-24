@@ -13,6 +13,7 @@
 #include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/rule_adapters.hpp>
 #include <power_grid_model/validation/rules.hpp>
+#include <power_grid_model/validation/specialized_rules.hpp>
 
 #include <doctest/doctest.h>
 
@@ -580,8 +581,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         status_dataset.add_buffer(TestComponent::name, rows_with_status.size(), rows_with_status.size(), nullptr,
                                   rows_with_status.data());
         ValidationContext status_context{.input = status_dataset};
-        auto const rule = make_enabled_identical_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
-                                                      typed_field<decltype(TestInput::other)>(TestInput::other_name));
+        auto const rule =
+            specialized::make_enabled_identical_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
+                                                     typed_field<decltype(TestInput::other)>(TestInput::other_name));
 
         Issues issues;
         rule.apply(TestComponent::name, status_context, issues, na_Idx);
@@ -769,9 +771,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues id_issues;
         check_input_ids(update_context, id_issues);
         CHECK(id_issues.empty());
-        auto const rule =
-            make_update_enabled_identical_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
-                                               typed_field<decltype(TestInput::other)>(TestInput::other_name));
+        auto const rule = specialized::make_update_enabled_identical_rule(
+            typed_field<decltype(TestInput::value)>(TestInput::value_name),
+            typed_field<decltype(TestInput::other)>(TestInput::other_name));
 
         Issues issues;
         rule.apply(TestComponent::name, update_context, issues, 0);
