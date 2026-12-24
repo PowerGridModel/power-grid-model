@@ -18,6 +18,7 @@ from power_grid_model import (
     ComponentAttributeFilterOptions,
     ComponentType as CT,
     DatasetType as DT,
+    FaultType,
     LoadGenType,
     MeasuredTerminalType,
     PowerGridModel,
@@ -405,6 +406,36 @@ def test_batch_calculation_error_continue_nan_on_error_columnar(model: PowerGrid
     assert np.all(np.isnan(result[CT.node][AT.u_angle][1]))
     np.testing.assert_array_equal(result[CT.node][AT.id][:, 0], [0, np.iinfo(np.int32).min])
     np.testing.assert_allclose(result[CT.node][AT.u_pu][0], [0.4], atol=1e-8)
+
+
+def test_batch_short_circuit_error_continue_nan_on_error_columnar(input_row):
+    fault = initialize_array(DT.input, CT.fault, 1)
+    fault[AT.id] = 3
+    fault[AT.status] = 1
+    fault[AT.fault_type] = FaultType.three_phase
+    fault[AT.fault_object] = 0
+    fault[AT.x_f] = 10.0
+    model = PowerGridModel({**input_row, CT.fault: fault})
+    expected = model.calculate_short_circuit()[CT.node]
+
+    update_fault = initialize_array(DT.update, CT.fault, (2, 1))
+    update_fault[AT.id] = [[3], [5]]  # wrong id in scenario 1
+    result = model.calculate_short_circuit(
+        update_data={CT.fault: update_fault},
+        output_component_types={CT.node: [AT.id, AT.u_pu]},
+        continue_on_batch_error=True,
+        nan_on_error=True,
+    )
+    error = model.batch_error
+    assert error is not None
+    np.testing.assert_array_equal(error.failed_scenarios, [1])
+    # all three phases of the failed scenario are filled
+    assert result[CT.node][AT.u_pu].shape == (2, 1, 3)
+    assert np.all(np.isnan(result[CT.node][AT.u_pu][1]))
+    np.testing.assert_array_equal(result[CT.node][AT.id][:, 0], [0, np.iinfo(np.int32).min])
+    # succeeded scenario is unchanged
+    assert np.all(expected[AT.u_pu] > 0.0)
+    np.testing.assert_allclose(result[CT.node][AT.u_pu][0], expected[AT.u_pu], atol=1e-8)
 
 
 def test_empty_input():
