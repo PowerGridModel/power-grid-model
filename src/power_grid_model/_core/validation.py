@@ -26,21 +26,36 @@ from power_grid_model._core.power_grid_dataset import CConstDataset
 from power_grid_model.data_types import BatchDataset, SingleDataset
 from power_grid_model.enum import CalculationType
 from power_grid_model.validation.errors import (
+    FaultPhaseError,
     InfinityError,
+    InvalidVoltageRegulationError,
     MissingValueError,
+    MissingVoltageAngleMeasurementError,
+    MixedCurrentAngleMeasurementTypeError,
+    MixedPowerCurrentSensorError,
     NotGreaterOrEqualError,
     NotGreaterThanError,
     NotLessThanError,
+    TransformerClockError,
     ValidationError,
 )
 
 
-def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
-    component = CT(issue["component"])
-    field = AT(issue["field"])
-    issue_ids = issue["ids"]
-    rule = issue["rule"]
+def _cross_component_validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
+    fields = [(CT(field["component"]), AT(field["field"])) for field in issue["fields"]]
+    objects = [(CT(object_["component"]), object_["id"]) for object_ in issue["objects"]]
+    match issue["rule"]:
+        case "mixed_power_current_sensor":
+            return MixedPowerCurrentSensorError(fields=fields, ids=objects)
+        case "missing_voltage_angle_measurement":
+            return MissingVoltageAngleMeasurementError(fields=fields, ids=objects)
+        case _:
+            raise ValueError(f"Unsupported cross-component validation rule '{issue['rule']}'.")
 
+
+def _simple_validation_issue_json_to_error(
+    rule: str, component: CT, field: AT, issue_ids: list[int], details: Mapping[str, Any]
+) -> ValidationError:
     match rule:
         case "missing_value":
             return MissingValueError(component, field, issue_ids)
@@ -51,9 +66,30 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
         case "not_greater_than_zero":
             return NotGreaterThanError(component, field, issue_ids, 0)
         case "not_greater_or_equal":
-            return NotGreaterOrEqualError(component, field, issue_ids, issue["details"]["ref_value"])
+            return NotGreaterOrEqualError(component, field, issue_ids, details["ref_value"])
         case _:
             raise ValueError(f"Unsupported validation rule '{rule}'.")
+
+
+def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
+    rule = issue["rule"]
+    if "objects" in issue:
+        return _cross_component_validation_issue_json_to_error(issue)
+
+    component = CT(issue["component"])
+    fields = [AT(field) for field in issue.get("fields", [])]
+    field = fields[0] if fields else AT(issue["field"])
+    issue_ids = issue["ids"]
+    multi_field_error = {
+        "transformer_clock": TransformerClockError,
+        "fault_phase": FaultPhaseError,
+        "mixed_current_angle_measurement_type": MixedCurrentAngleMeasurementTypeError,
+    }.get(rule)
+    if multi_field_error is not None:
+        return multi_field_error(component, fields, issue_ids)
+    if rule == "invalid_voltage_regulation":
+        return InvalidVoltageRegulationError(component, field, issue_ids)
+    return _simple_validation_issue_json_to_error(rule, component, field, issue_ids, issue.get("details", {}))
 
 
 def _make_validation_options(calculation_type: CalculationType, symmetric: bool) -> Options:

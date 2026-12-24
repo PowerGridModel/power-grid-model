@@ -91,7 +91,6 @@ inline void validate_rule_fields(meta_data::MetaComponent const& component, Rule
                 throw ValidationRuleMetadataError{"Validation registry contains a rule without an apply function\n"};
             }
             validate_rule_fields(*input_component, rule);
-            validate_rule_fields(*update_component, rule);
         }
     }
     return true;

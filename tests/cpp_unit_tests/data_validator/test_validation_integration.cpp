@@ -241,6 +241,197 @@ TEST_CASE("Validation integration") {
         CHECK(issue->fields == std::vector<std::string>{"q_max"});
         CHECK(issue->reference == "q_min");
     }
+
+    SUBCASE("input validation reports inconsistent current angle types") {
+        std::vector<SymCurrentSensorInput> const sensors{{.id = 40,
+                                                          .measured_object = 10,
+                                                          .measured_terminal_type = MeasuredTerminalType::branch_from,
+                                                          .angle_measurement_type = AngleMeasurementType::local_angle,
+                                                          .i_sigma = 1.0,
+                                                          .i_angle_sigma = 1.0,
+                                                          .i_measured = 1.0,
+                                                          .i_angle_measured = 0.0},
+                                                         {.id = 41,
+                                                          .measured_object = 10,
+                                                          .measured_terminal_type = MeasuredTerminalType::branch_from,
+                                                          .angle_measurement_type = AngleMeasurementType::global_angle,
+                                                          .i_sigma = 1.0,
+                                                          .i_angle_sigma = 1.0,
+                                                          .i_measured = 1.0,
+                                                          .i_angle_measured = 0.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_current_sensor", sensors.size(), sensors.size(), nullptr, sensors.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::mixed_current_angle_measurement_type;
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        CHECK(issue->ids == std::vector<ID>{40, 41});
+    }
+
+    SUBCASE("columnar current sensors report inconsistent angle types") {
+        std::array<ID, 2> const ids{42, 43};
+        std::array<ID, 2> const measured_objects{10, 10};
+        std::array<MeasuredTerminalType, 2> const terminal_types{MeasuredTerminalType::branch_from,
+                                                                 MeasuredTerminalType::branch_from};
+        std::array<AngleMeasurementType, 2> const angle_types{AngleMeasurementType::local_angle,
+                                                              AngleMeasurementType::global_angle};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_current_sensor", ids.size(), ids.size(), nullptr, nullptr);
+        input_dataset.add_attribute_buffer("sym_current_sensor", "id", ids.data());
+        input_dataset.add_attribute_buffer("sym_current_sensor", "measured_object", measured_objects.data());
+        input_dataset.add_attribute_buffer("sym_current_sensor", "measured_terminal_type", terminal_types.data());
+        input_dataset.add_attribute_buffer("sym_current_sensor", "angle_measurement_type", angle_types.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::mixed_current_angle_measurement_type;
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        CHECK(issue->ids == std::vector<ID>{42, 43});
+    }
+
+    SUBCASE("input validation reports mixed power and current sensors with qualified objects") {
+        std::vector<SymPowerSensorInput> const power_sensors{
+            {.id = 50,
+             .measured_object = 10,
+             .measured_terminal_type = MeasuredTerminalType::branch_from,
+             .power_sigma = 1.0,
+             .p_measured = 1.0,
+             .q_measured = 0.0}};
+        std::vector<SymCurrentSensorInput> const current_sensors{
+            {.id = 51,
+             .measured_object = 10,
+             .measured_terminal_type = MeasuredTerminalType::branch_from,
+             .angle_measurement_type = AngleMeasurementType::local_angle,
+             .i_sigma = 1.0,
+             .i_angle_sigma = 1.0,
+             .i_measured = 1.0,
+             .i_angle_measured = 0.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_power_sensor", power_sensors.size(), power_sensors.size(), nullptr,
+                                 power_sensors.data());
+        input_dataset.add_buffer("sym_current_sensor", current_sensors.size(), current_sensors.size(), nullptr,
+                                 current_sensors.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::mixed_power_current_sensor;
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        REQUIRE(issue->qualified_objects.size() == 2);
+        CHECK(issue->qualified_objects[0].component == "sym_power_sensor");
+        CHECK(issue->qualified_objects[0].id == 50);
+        CHECK(issue->qualified_objects[1].component == "sym_current_sensor");
+        CHECK(issue->qualified_objects[1].id == 51);
+    }
+
+    SUBCASE("input validation requires a voltage angle for global current measurements") {
+        std::vector<SymCurrentSensorInput> const current_sensors{
+            {.id = 60,
+             .measured_object = 10,
+             .measured_terminal_type = MeasuredTerminalType::branch_from,
+             .angle_measurement_type = AngleMeasurementType::global_angle,
+             .i_sigma = 1.0,
+             .i_angle_sigma = 1.0,
+             .i_measured = 1.0,
+             .i_angle_measured = 0.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_current_sensor", current_sensors.size(), current_sensors.size(), nullptr,
+                                 current_sensors.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::missing_voltage_angle_measurement;
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        REQUIRE(issue->qualified_objects.size() == 1);
+        CHECK(issue->qualified_objects.front().component == "sym_current_sensor");
+        CHECK(issue->qualified_objects.front().id == 60);
+    }
+
+    SUBCASE("input validation checks voltage regulator targets and node u_ref") {
+        std::vector<LoadGenInput<symmetric_t>> const loads{
+            {.id = 70, .node = 1, .status = 1, .type = LoadGenType::const_i, .p_specified = 0.0, .q_specified = 0.0}};
+        std::vector<VoltageRegulatorInput> const regulators{
+            {.id = 71, .regulated_object = 70, .status = 1, .u_ref = 1.0, .q_min = -1.0, .q_max = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_load", loads.size(), loads.size(), nullptr, loads.data());
+        input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::invalid_voltage_regulation &&
+                   value.fields == std::vector<std::string>{"regulated_object"};
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        CHECK(issue->ids == std::vector<ID>{71});
+    }
+
+    SUBCASE("input validation applies transformer clock and fault phase rules") {
+        std::vector<TransformerInput> const transformers{{.id = 72,
+                                                          .from_node = 1,
+                                                          .to_node = 2,
+                                                          .from_status = 1,
+                                                          .to_status = 1,
+                                                          .u1 = 10e3,
+                                                          .u2 = 10e3,
+                                                          .sn = 100.0,
+                                                          .uk = 0.1,
+                                                          .pk = 1.0,
+                                                          .i0 = 0.1,
+                                                          .p0 = 1.0,
+                                                          .winding_from = WindingType::wye,
+                                                          .winding_to = WindingType::wye_n,
+                                                          .clock = 1,
+                                                          .tap_side = BranchSide::from,
+                                                          .tap_min = -2,
+                                                          .tap_max = 2,
+                                                          .tap_size = 1.0}};
+        std::vector<FaultInput> const faults{{.id = 73,
+                                              .status = 1,
+                                              .fault_type = FaultType::three_phase,
+                                              .fault_phase = FaultPhase::a,
+                                              .fault_object = 1,
+                                              .r_f = 0.0,
+                                              .x_f = 0.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+        input_dataset.add_buffer("fault", faults.size(), faults.size(), nullptr, faults.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::short_circuit,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::transformer_clock && value.ids == std::vector<ID>{72};
+        }));
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::fault_phase && value.ids == std::vector<ID>{73};
+        }));
+    }
 }
 
 TEST_CASE("Batch validation reports invalid update scenario values") {
@@ -307,6 +498,36 @@ TEST_CASE("Batch validation reports effective multi-field values") {
     CHECK(issue->ids == std::vector<ID>{20});
 }
 
+TEST_CASE("Batch validation merges partial asymmetric multi-field updates") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    std::vector<AsymPowerSensorInput> const sensors{{.id = 21,
+                                                     .measured_object = 1,
+                                                     .measured_terminal_type = MeasuredTerminalType::node,
+                                                     .power_sigma = 1.0,
+                                                     .p_measured = RealValue<asymmetric_t>{1.0},
+                                                     .q_measured = RealValue<asymmetric_t>{2.0},
+                                                     .p_sigma = RealValue<asymmetric_t>{1.0, 2.0, 3.0},
+                                                     .q_sigma = RealValue<asymmetric_t>{4.0, 5.0, 6.0}}};
+    std::vector<AsymPowerSensorUpdate> const updates{
+        {.id = 21,
+         .power_sigma = power_grid_model::nan,
+         .p_sigma = RealValue<asymmetric_t>{0.5, power_grid_model::nan, power_grid_model::nan},
+         .q_sigma = RealValue<asymmetric_t>{power_grid_model::nan}}};
+    ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("asym_power_sensor", sensors.size(), sensors.size(), nullptr, sensors.data());
+    ConstDataset update_dataset{true, 1, "update", meta_data};
+    update_dataset.add_buffer("asym_power_sensor", updates.size(), updates.size(), nullptr, updates.data());
+
+    auto const report = validate_batch_data(input_dataset, update_dataset,
+                                            {.calculation_type = CalculationType::state_estimation,
+                                             .calculation_symmetry = CalculationSymmetry::asymmetric});
+
+    CHECK(report.valid());
+}
+
 TEST_CASE("Batch validation reports effective dynamic comparisons") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
@@ -334,4 +555,94 @@ TEST_CASE("Batch validation reports effective dynamic comparisons") {
     REQUIRE(issue != report.scopes.front().issues.end());
     CHECK(issue->fields == std::vector<std::string>{"q_max"});
     CHECK(issue->reference == "q_min");
+}
+
+TEST_CASE("Batch validation updates specialized effective values") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    SUBCASE("voltage angle update can satisfy a global current measurement") {
+        std::vector<SymVoltageSensorInput> const voltage_sensors{{.id = 80,
+                                                                  .measured_object = 1,
+                                                                  .u_sigma = 1.0,
+                                                                  .u_measured = 1.0,
+                                                                  .u_angle_measured = power_grid_model::nan}};
+        std::vector<SymCurrentSensorInput> const current_sensors{
+            {.id = 81,
+             .measured_object = 10,
+             .measured_terminal_type = MeasuredTerminalType::branch_from,
+             .angle_measurement_type = AngleMeasurementType::global_angle,
+             .i_sigma = 1.0,
+             .i_angle_sigma = 1.0,
+             .i_measured = 1.0,
+             .i_angle_measured = 0.0}};
+        std::vector<SymVoltageSensorUpdate> const updates{
+            {.id = 80, .u_sigma = power_grid_model::nan, .u_measured = power_grid_model::nan, .u_angle_measured = 0.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_voltage_sensor", voltage_sensors.size(), voltage_sensors.size(), nullptr,
+                                 voltage_sensors.data());
+        input_dataset.add_buffer("sym_current_sensor", current_sensors.size(), current_sensors.size(), nullptr,
+                                 current_sensors.data());
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("sym_voltage_sensor", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(input_dataset, update_dataset,
+                                                {.calculation_type = CalculationType::state_estimation,
+                                                 .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        CHECK(report.scopes.empty());
+        CHECK(report.valid());
+    }
+
+    SUBCASE("regulator u_ref update can introduce a node conflict") {
+        std::vector<LoadGenInput<symmetric_t>> const loads{
+            {.id = 90, .node = 1, .status = 1, .type = LoadGenType::const_pq, .p_specified = 0.0, .q_specified = 0.0},
+            {.id = 91, .node = 1, .status = 1, .type = LoadGenType::const_pq, .p_specified = 0.0, .q_specified = 0.0}};
+        std::vector<VoltageRegulatorInput> const regulators{
+            {.id = 92, .regulated_object = 90, .status = 1, .u_ref = 1.0, .q_min = -1.0, .q_max = 1.0},
+            {.id = 93, .regulated_object = 91, .status = 1, .u_ref = 1.0, .q_min = -1.0, .q_max = 1.0}};
+        std::vector<VoltageRegulatorUpdate> const updates{{.id = 93, .u_ref = 1.1}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_load", loads.size(), loads.size(), nullptr, loads.data());
+        input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("voltage_regulator", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(
+            input_dataset, update_dataset,
+            {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::invalid_voltage_regulation &&
+                   value.fields == std::vector<std::string>{"u_ref"};
+        });
+        REQUIRE(issue != report.scopes.front().issues.end());
+        CHECK(issue->ids == std::vector<ID>{92, 93});
+    }
+
+    SUBCASE("fault type and phase updates are validated together") {
+        std::vector<FaultInput> const faults{{.id = 94,
+                                              .status = 1,
+                                              .fault_type = FaultType::three_phase,
+                                              .fault_phase = FaultPhase::abc,
+                                              .fault_object = 1,
+                                              .r_f = 0.0,
+                                              .x_f = 0.0}};
+        std::vector<FaultUpdate> const updates{{.id = 94, .fault_phase = FaultPhase::a}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("fault", faults.size(), faults.size(), nullptr, faults.data());
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("fault", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(input_dataset, update_dataset,
+                                                {.calculation_type = CalculationType::short_circuit,
+                                                 .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::fault_phase && value.ids == std::vector<ID>{94};
+        }));
+    }
 }

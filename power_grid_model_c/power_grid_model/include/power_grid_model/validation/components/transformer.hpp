@@ -10,6 +10,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 namespace power_grid_model::validation::components {
 
@@ -60,6 +61,10 @@ inline ComponentRules const& transformer_rule_table() {
              make_unary_rule(typed_field<decltype(TransformerInput::clock)>("clock"), rules::is_required),
              make_unary_rule(typed_field<decltype(TransformerInput::clock)>("clock"),
                              rules::is_in_inclusive_range<-12, 12>),
+             make_multi_field_rule(std::tuple{typed_field<decltype(TransformerInput::clock)>("clock"),
+                                              typed_field<decltype(TransformerInput::winding_from)>("winding_from"),
+                                              typed_field<decltype(TransformerInput::winding_to)>("winding_to")},
+                                   rules::valid_transformer_clock),
              make_unary_rule(typed_field<decltype(TransformerInput::tap_side)>("tap_side"), rules::is_required),
              make_unary_rule(typed_field<decltype(TransformerInput::tap_side)>("tap_side"), rules::is_enum<BranchSide>),
              make_unary_rule(typed_field<decltype(TransformerInput::tap_min)>("tap_min"), rules::is_required),
@@ -86,10 +91,11 @@ inline ComponentRules const& transformer_rule_table() {
                              rules::is_finite),
              make_unary_rule(typed_field<decltype(TransformerInput::x_grounding_to)>("x_grounding_to"),
                              rules::is_finite)},
-        .batch_rules = {make_update_unary_rule(typed_field<decltype(TransformerUpdate::from_status)>("from_status"),
-                                               rules::is_boolean),
-                        make_update_unary_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"),
-                                               rules::is_boolean)}};
+        .batch_rules = {
+            make_update_unary_rule(typed_field<decltype(TransformerUpdate::from_status)>("from_status"),
+                                   rules::is_boolean),
+            make_update_unary_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"), rules::is_boolean),
+            specialized::make_transformer_clock_batch_rule()}};
     return component_rules;
 }
 

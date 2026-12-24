@@ -609,6 +609,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
         ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
         auto const rule =
             make_update_multi_field_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
                                                     typed_field<decltype(TestInput::value)>(TestInput::value_name)},
@@ -620,6 +623,83 @@ TEST_CASE("Multi-field rule adapter behavior") {
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().ids == std::vector<ID>{52});
         CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name, TestInput::value_name});
+    }
+
+    SUBCASE("update rules skip unchanged rows and only resolve updated rows from the input") {
+        std::array<TestInput, 2> const input_rows{
+            {{.id = 51, .other = 0.0, .value = 0.0}, {.id = 52, .other = 1.0, .value = 1.0}}};
+        std::array<TestUpdate, 2> const update_rows{
+            {{.id = 51, .other = power_grid_model::nan, .value = power_grid_model::nan},
+             {.id = 52, .other = 0.0, .value = power_grid_model::nan}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+        ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
+        auto const rule =
+            make_update_multi_field_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                    typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                         rules::not_both_zero);
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        CHECK(issues.empty());
+    }
+
+    SUBCASE("update rules treat omitted columnar fields as missing") {
+        std::array<TestInput, 1> const input_rows{{{.id = 81, .other = 1.0, .value = 2.0}}};
+        std::array<ID, 1> const update_ids{81};
+        std::array<double, 1> const update_other{0.0};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
+        ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
+        auto const rule =
+            make_update_multi_field_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                    typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                         rules::not_both_zero);
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        CHECK(issues.empty());
+    }
+
+    SUBCASE("update rules inherit omitted input columns as missing") {
+        std::array<ID, 1> const input_ids{91};
+        std::array<ID, 1> const update_ids{91};
+        std::array<double, 1> const update_other{1.0};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
+        input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
+        ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
+        auto const rule =
+            make_update_multi_field_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                    typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                         rules::no_strict_subset_missing);
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().ids == std::vector<ID>{91});
     }
 
     SUBCASE("update rules reject row-count mismatch when IDs are omitted") {

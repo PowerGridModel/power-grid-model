@@ -18,15 +18,22 @@ from power_grid_model import (
     DatasetType,
     LoadGenType,
     MeasuredTerminalType,
+    WindingType,
     initialize_array,
     power_grid_meta_data,
 )
 from power_grid_model._core.enum import AngleMeasurementType
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
+from power_grid_model._core.validation import (
+    _validate_batch_data_core,
+    _validate_input_data_core,
+    _validation_issue_json_to_error,
+)
 from power_grid_model.enum import Branch3Side, BranchSide, ComponentAttributeFilterOptions, FaultType
 from power_grid_model.validation import assert_valid_input_data
 from power_grid_model.validation._validation import (
     assert_valid_data_structure,
+    validate_batch_data,
     validate_generic_current_sensor,
     validate_generic_power_sensor,
     validate_ids,
@@ -36,19 +43,253 @@ from power_grid_model.validation._validation import (
     validate_values,
 )
 from power_grid_model.validation.errors import (
+    FaultPhaseError,
     IdNotInDatasetError,
     InfinityError,
     InvalidAssociatedEnumValueError,
     InvalidEnumValueError,
     InvalidIdError,
+    InvalidVoltageRegulationError,
     MissingValueError,
+    MissingVoltageAngleMeasurementError,
+    MixedCurrentAngleMeasurementTypeError,
+    MixedPowerCurrentSensorError,
     MultiComponentNotUniqueError,
     NotUniqueError,
     PQSigmaPairError,
+    TransformerClockError,
     UnsupportedMeasuredTerminalType,
 )
 
 NaN = cast(int, power_grid_meta_data[DatasetType.input][CT.node].nans[AT.id])
+
+
+@pytest.mark.parametrize(
+    ("issue", "expected"),
+    [
+        (
+            {
+                "rule": "transformer_clock",
+                "component": CT.transformer,
+                "fields": [AT.clock, AT.winding_from, AT.winding_to],
+                "ids": [1],
+            },
+            TransformerClockError(CT.transformer, [AT.clock, AT.winding_from, AT.winding_to], [1]),
+        ),
+        (
+            {
+                "rule": "fault_phase",
+                "component": CT.fault,
+                "fields": [AT.fault_type, AT.fault_phase],
+                "ids": [2],
+            },
+            FaultPhaseError(CT.fault, [AT.fault_type, AT.fault_phase], [2]),
+        ),
+        (
+            {
+                "rule": "mixed_current_angle_measurement_type",
+                "component": CT.sym_current_sensor,
+                "fields": [AT.measured_object, AT.measured_terminal_type, AT.angle_measurement_type],
+                "ids": [3, 4],
+            },
+            MixedCurrentAngleMeasurementTypeError(
+                CT.sym_current_sensor,
+                [AT.measured_object, AT.measured_terminal_type, AT.angle_measurement_type],
+                [3, 4],
+            ),
+        ),
+        (
+            {
+                "rule": "invalid_voltage_regulation",
+                "component": CT.voltage_regulator,
+                "field": AT.u_ref,
+                "ids": [5],
+            },
+            InvalidVoltageRegulationError(CT.voltage_regulator, AT.u_ref, [5]),
+        ),
+    ],
+)
+def test_core_specialized_single_component_issue_conversion(issue, expected):
+    assert _validation_issue_json_to_error(issue) == expected
+
+
+@pytest.mark.parametrize(
+    ("issue", "expected"),
+    [
+        (
+            {
+                "rule": "mixed_power_current_sensor",
+                "component": [CT.sym_power_sensor, CT.sym_current_sensor],
+                "fields": [
+                    {"component": CT.sym_power_sensor, "field": AT.measured_object},
+                    {"component": CT.sym_current_sensor, "field": AT.measured_terminal_type},
+                ],
+                "objects": [
+                    {"component": CT.sym_power_sensor, "id": 6},
+                    {"component": CT.sym_current_sensor, "id": 7},
+                ],
+            },
+            MixedPowerCurrentSensorError(
+                fields=[
+                    (CT.sym_power_sensor, AT.measured_object),
+                    (CT.sym_current_sensor, AT.measured_terminal_type),
+                ],
+                ids=[(CT.sym_power_sensor, 6), (CT.sym_current_sensor, 7)],
+            ),
+        ),
+        (
+            {
+                "rule": "missing_voltage_angle_measurement",
+                "component": [CT.sym_current_sensor, CT.sym_voltage_sensor],
+                "fields": [
+                    {"component": CT.sym_current_sensor, "field": AT.angle_measurement_type},
+                    {"component": CT.sym_voltage_sensor, "field": AT.u_angle_measured},
+                ],
+                "objects": [
+                    {"component": CT.sym_voltage_sensor, "id": 8},
+                    {"component": CT.sym_current_sensor, "id": 9},
+                ],
+            },
+            MissingVoltageAngleMeasurementError(
+                fields=[
+                    (CT.sym_current_sensor, AT.angle_measurement_type),
+                    (CT.sym_voltage_sensor, AT.u_angle_measured),
+                ],
+                ids=[(CT.sym_voltage_sensor, 8), (CT.sym_current_sensor, 9)],
+            ),
+        ),
+    ],
+)
+def test_core_specialized_cross_component_issue_conversion(issue, expected):
+    assert _validation_issue_json_to_error(issue) == expected
+
+
+def test_core_specialized_sensor_parity():
+    node = initialize_array(DatasetType.input, CT.node, 2)
+    node[AT.id] = [1, 2]
+    node[AT.u_rated] = 10e3
+
+    line = initialize_array(DatasetType.input, CT.line, 1)
+    line[AT.id] = 10
+    line[AT.from_node] = 1
+    line[AT.to_node] = 2
+    line[AT.from_status] = 1
+    line[AT.to_status] = 1
+    line[AT.r1] = 1.0
+    line[AT.x1] = 1.0
+    line[AT.c1] = 0.0
+    line[AT.tan1] = 0.0
+    line[AT.i_n] = 1.0
+
+    power_sensor = initialize_array(DatasetType.input, CT.sym_power_sensor, 1)
+    power_sensor[AT.id] = 20
+    power_sensor[AT.measured_object] = 10
+    power_sensor[AT.measured_terminal_type] = MeasuredTerminalType.branch_from
+    power_sensor[AT.power_sigma] = 1.0
+    power_sensor[AT.p_measured] = 1.0
+    power_sensor[AT.q_measured] = 0.0
+
+    current_sensor = initialize_array(DatasetType.input, CT.sym_current_sensor, 1)
+    current_sensor[AT.id] = 21
+    current_sensor[AT.measured_object] = 10
+    current_sensor[AT.measured_terminal_type] = MeasuredTerminalType.branch_from
+    current_sensor[AT.angle_measurement_type] = AngleMeasurementType.local_angle
+    current_sensor[AT.i_sigma] = 1.0
+    current_sensor[AT.i_angle_sigma] = 1.0
+    current_sensor[AT.i_measured] = 1.0
+    current_sensor[AT.i_angle_measured] = 0.0
+
+    input_data = {
+        CT.node: node,
+        CT.line: line,
+        CT.sym_power_sensor: power_sensor,
+        CT.sym_current_sensor: current_sensor,
+    }
+    expected = validate_input_data(input_data=input_data, calculation_type=CalculationType.state_estimation)
+    actual = _validate_input_data_core(input_data=input_data, calculation_type=CalculationType.state_estimation)
+
+    assert actual == expected
+
+
+def test_core_specialized_fault_and_clock_parity():
+    node = initialize_array(DatasetType.input, CT.node, 2)
+    node[AT.id] = [1, 2]
+    node[AT.u_rated] = 10e3
+
+    transformer = initialize_array(DatasetType.input, CT.transformer, 1)
+    transformer[AT.id] = 10
+    transformer[AT.from_node] = 1
+    transformer[AT.to_node] = 2
+    transformer[AT.from_status] = 1
+    transformer[AT.to_status] = 1
+    transformer[AT.u1] = 10e3
+    transformer[AT.u2] = 10e3
+    transformer[AT.sn] = 100.0
+    transformer[AT.uk] = 0.1
+    transformer[AT.pk] = 1.0
+    transformer[AT.i0] = 0.1
+    transformer[AT.p0] = 1.0
+    transformer[AT.winding_from] = WindingType.wye
+    transformer[AT.winding_to] = WindingType.wye_n
+    transformer[AT.clock] = 1
+    transformer[AT.tap_side] = BranchSide.from_side
+    transformer[AT.tap_min] = -2
+    transformer[AT.tap_max] = 2
+    transformer[AT.tap_pos] = 0
+    transformer[AT.tap_nom] = 0
+    transformer[AT.tap_size] = 1.0
+
+    fault = initialize_array(DatasetType.input, CT.fault, 1)
+    fault[AT.id] = 20
+    fault[AT.status] = 1
+    fault[AT.fault_type] = FaultType.three_phase
+    fault[AT.fault_phase] = 1
+    fault[AT.fault_object] = 1
+    fault[AT.r_f] = 0.0
+    fault[AT.x_f] = 0.0
+
+    input_data = {CT.node: node, CT.transformer: transformer, CT.fault: fault}
+    for calculation_type in (CalculationType.power_flow, CalculationType.short_circuit):
+        expected = validate_input_data(input_data=input_data, calculation_type=calculation_type)
+        actual = _validate_input_data_core(input_data=input_data, calculation_type=calculation_type)
+        assert actual == expected
+
+
+def test_core_specialized_batch_regulator_parity():
+    node = initialize_array(DatasetType.input, CT.node, 1)
+    node[AT.id] = 1
+    node[AT.u_rated] = 10e3
+
+    load = initialize_array(DatasetType.input, CT.sym_load, 2)
+    load[AT.id] = [10, 11]
+    load[AT.node] = 1
+    load[AT.status] = 1
+    load[AT.type] = LoadGenType.const_power
+    load[AT.p_specified] = 0.0
+    load[AT.q_specified] = 0.0
+
+    regulator = initialize_array(DatasetType.input, CT.voltage_regulator, 2)
+    regulator[AT.id] = [20, 21]
+    regulator[AT.regulated_object] = [10, 11]
+    regulator[AT.status] = 1
+    regulator[AT.u_ref] = 1.0
+    regulator[AT.q_min] = -1.0
+    regulator[AT.q_max] = 1.0
+
+    update = initialize_array(DatasetType.update, CT.voltage_regulator, (1, 1))
+    update[AT.id] = 21
+    update[AT.u_ref] = 1.1
+
+    input_data = {CT.node: node, CT.sym_load: load, CT.voltage_regulator: regulator}
+    update_data = {CT.voltage_regulator: update}
+    expected = validate_batch_data(
+        input_data=input_data, update_data=update_data, calculation_type=CalculationType.power_flow
+    )
+    actual = _validate_batch_data_core(
+        input_data=input_data, update_data=update_data, calculation_type=CalculationType.power_flow
+    )
+
+    assert actual == expected
 
 
 def test_assert_valid_data_structure():

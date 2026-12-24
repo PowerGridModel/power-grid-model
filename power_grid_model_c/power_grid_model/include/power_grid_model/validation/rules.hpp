@@ -7,6 +7,7 @@
 #include "issues.hpp"
 
 #include "../common/common.hpp"
+#include "../common/enum.hpp"
 #include "../common/enum_utils.hpp"
 #include "../common/exception.hpp"
 #include "../common/three_phase_tensor.hpp"
@@ -40,7 +41,13 @@ enum class RuleCode : std::uint8_t {
     same_value,
     two_values_zero,
     multi_field_validation,
-    pq_sigma_pair
+    pq_sigma_pair,
+    transformer_clock,
+    fault_phase,
+    mixed_current_angle_measurement_type,
+    mixed_power_current_sensor,
+    missing_voltage_angle_measurement,
+    invalid_voltage_regulation
 };
 
 } // namespace power_grid_model::validation
@@ -230,6 +237,42 @@ struct GreaterOrEqualRatio {
     }
 };
 inline constexpr GreaterOrEqualRatio is_greater_or_equal_ratio;
+
+struct TransformerClock {
+    static constexpr RuleCode code{RuleCode::transformer_clock};
+
+    constexpr bool operator()(IntS clock, WindingType winding_from, WindingType winding_to) const {
+        bool const winding_from_is_wye = winding_from == WindingType::wye || winding_from == WindingType::wye_n;
+        bool const winding_to_is_wye = winding_to == WindingType::wye || winding_to == WindingType::wye_n;
+        bool const clock_is_odd = clock % IntS{2} != IntS{0};
+        return (!clock_is_odd && winding_from_is_wye != winding_to_is_wye) ||
+               (clock_is_odd && winding_from_is_wye == winding_to_is_wye);
+    }
+};
+inline constexpr TransformerClock valid_transformer_clock;
+
+struct FaultPhase {
+    static constexpr RuleCode code{RuleCode::fault_phase};
+
+    constexpr bool operator()(FaultType fault_type, power_grid_model::FaultPhase fault_phase) const {
+        using enum power_grid_model::FaultPhase;
+        switch (fault_type) {
+        case FaultType::three_phase:
+            return fault_phase != abc && fault_phase != default_value && fault_phase != nan;
+        case FaultType::single_phase_to_ground:
+            return fault_phase != a && fault_phase != b && fault_phase != c && fault_phase != default_value &&
+                   fault_phase != nan;
+        case FaultType::two_phase:
+        case FaultType::two_phase_to_ground:
+            return fault_phase != ab && fault_phase != ac && fault_phase != bc && fault_phase != default_value &&
+                   fault_phase != nan;
+        case FaultType::nan:
+            return true;
+        }
+        return true;
+    }
+};
+inline constexpr FaultPhase valid_fault_phase;
 
 template <class RuleType, detail::indexed_sized_view AttributeSpan, detail::indexed_sized_view IdSpan>
     requires rule_c<RuleType, std::remove_cvref_t<decltype(std::declval<AttributeSpan const&>()[std::size_t{}])>>

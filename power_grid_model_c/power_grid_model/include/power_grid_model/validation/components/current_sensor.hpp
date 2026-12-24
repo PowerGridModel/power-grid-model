@@ -12,6 +12,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 #include <string_view>
 
@@ -52,7 +53,8 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
              make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_measured)>("i_angle_measured"),
                              rules::is_required, only_state_estimation),
              make_unary_rule(typed_field<decltype(CurrentSensorInput<sym>::i_angle_measured)>("i_angle_measured"),
-                             rules::is_finite)},
+                             rules::is_finite),
+             specialized::make_current_angle_measurement_rule(), specialized::make_global_current_voltage_angle_rule()},
         .batch_rules = {
             make_update_unary_rule(typed_field<decltype(CurrentSensorUpdate<sym>::i_sigma)>("i_sigma"),
                                    rules::is_greater_than_zero),
@@ -62,7 +64,8 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
                                    rules::is_finite),
             make_update_unary_rule(
                 typed_field<decltype(CurrentSensorUpdate<sym>::i_angle_measured)>("i_angle_measured"),
-                rules::is_finite)}};
+                rules::is_finite),
+            specialized::make_current_angle_measurement_rule(), specialized::make_global_current_voltage_angle_rule()}};
 }
 } // namespace detail
 

@@ -61,7 +61,7 @@ TEST_CASE("Default validation registry") {
                 }
             };
             check_rules(input_meta.get_component(component_rules.component), component_rules.input_rules, false);
-            check_rules(update_meta.get_component(component_rules.component), component_rules.batch_rules, true);
+            check_rules(input_meta.get_component(component_rules.component), component_rules.batch_rules, true);
         }
         CHECK(power_grid_model::validation::detail::validate_registry(registry, input_meta, &update_meta));
     }
@@ -89,7 +89,6 @@ TEST_CASE("Default validation registry") {
                 rule.apply(component_name, context, issues, Idx{0});
             }
         }
-
         CHECK(issues.empty());
     }
 }

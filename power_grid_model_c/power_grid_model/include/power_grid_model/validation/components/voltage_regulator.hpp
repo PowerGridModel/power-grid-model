@@ -10,6 +10,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 namespace power_grid_model::validation::components {
 
@@ -30,7 +31,8 @@ inline ComponentRules const& voltage_regulator_rule_table() {
              make_unary_rule(typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"), rules::is_finite),
              make_unary_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"), rules::is_finite),
              make_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
-                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"))},
+                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")),
+             specialized::make_voltage_regulator_target_type_rule(), specialized::make_voltage_regulator_u_ref_rule()},
         .batch_rules = {
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::status)>("status"), rules::is_boolean),
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::u_ref)>("u_ref"), rules::is_finite),
@@ -39,7 +41,8 @@ inline ComponentRules const& voltage_regulator_rule_table() {
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::q_min)>("q_min"), rules::is_finite),
             make_update_unary_rule(typed_field<decltype(VoltageRegulatorUpdate::q_max)>("q_max"), rules::is_finite),
             make_update_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
-                                              typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"))}};
+                                              typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")),
+            specialized::make_voltage_regulator_target_type_rule(), specialized::make_voltage_regulator_u_ref_rule()}};
     return component_rules;
 }
 

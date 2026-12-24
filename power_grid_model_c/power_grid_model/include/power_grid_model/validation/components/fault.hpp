@@ -11,6 +11,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 #include "power_grid_model/validation/context.hpp"
 
 namespace power_grid_model::validation::components {
@@ -33,6 +34,9 @@ inline ComponentRules const& fault_rule_table() {
              make_unary_rule(typed_field<decltype(FaultInput::r_f)>("r_f"), rules::is_finite),
              make_unary_rule(typed_field<decltype(FaultInput::r_f)>("r_f"), rules::is_greater_than_or_equal_to_zero),
              make_unary_rule(typed_field<decltype(FaultInput::x_f)>("x_f"), rules::is_finite),
+             make_multi_field_rule(std::tuple{typed_field<decltype(FaultInput::fault_type)>("fault_type"),
+                                              typed_field<decltype(FaultInput::fault_phase)>("fault_phase")},
+                                   rules::valid_fault_phase, only_short_circuit),
              make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
                                          typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
              make_enabled_identical_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
@@ -50,8 +54,8 @@ inline ComponentRules const& fault_rule_table() {
             make_update_enabled_identical_rule(typed_field<decltype(FaultInput::fault_type)>("fault_type"),
                                                typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
             make_update_enabled_identical_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"),
-                                               typed_field<decltype(FaultInput::status)>("status"),
-                                               only_short_circuit)}};
+                                               typed_field<decltype(FaultInput::status)>("status"), only_short_circuit),
+            specialized::make_fault_phase_batch_rule()}};
     return component_rules;
 }
 

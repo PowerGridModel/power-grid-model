@@ -26,6 +26,14 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::two_values_zero)} == "two_values_zero");
         CHECK(std::string_view{to_string(RuleCode::multi_field_validation)} == "multi_field_validation");
         CHECK(std::string_view{to_string(RuleCode::pq_sigma_pair)} == "pq_sigma_pair");
+        CHECK(std::string_view{to_string(RuleCode::transformer_clock)} == "transformer_clock");
+        CHECK(std::string_view{to_string(RuleCode::fault_phase)} == "fault_phase");
+        CHECK(std::string_view{to_string(RuleCode::mixed_current_angle_measurement_type)} ==
+              "mixed_current_angle_measurement_type");
+        CHECK(std::string_view{to_string(RuleCode::mixed_power_current_sensor)} == "mixed_power_current_sensor");
+        CHECK(std::string_view{to_string(RuleCode::missing_voltage_angle_measurement)} ==
+              "missing_voltage_angle_measurement");
+        CHECK(std::string_view{to_string(RuleCode::invalid_voltage_regulation)} == "invalid_voltage_regulation");
         CHECK_THROWS_AS(to_string(static_cast<RuleCode>(255)), power_grid_model::BadInternalEnumValueError);
     }
 
@@ -38,7 +46,9 @@ TEST_CASE("Validation issues and reports") {
                                              .component = "node",
                                              .ids = {1},
                                              .fields = {"u_rated"},
-                                             .reference = {}}}});
+                                             .reference = {},
+                                             .qualified_fields = {},
+                                             .qualified_objects = {}}}});
         CHECK_FALSE(report.valid());
     }
 
@@ -100,5 +110,21 @@ TEST_CASE("Validation issues and reports") {
         CHECK_FALSE(json.contains("field"));
         CHECK(json["fields"] == std::vector<std::string>{"p_sigma", "q_sigma"});
         CHECK(json["ids"] == std::vector<power_grid_model::ID>{2, 5});
+    }
+
+    SUBCASE("cross-component issues serialize qualified fields and objects") {
+        Issues issues;
+        add_cross_component_issue(
+            issues, RuleCode::mixed_power_current_sensor,
+            {{.component = "sym_power_sensor", .field = "measured_object"},
+             {.component = "sym_current_sensor", .field = "measured_terminal_type"}},
+            {{.component = "sym_power_sensor", .id = 2}, {.component = "sym_current_sensor", .id = 5}});
+
+        REQUIRE(issues.size() == 1);
+        auto const json = to_json(issues.front());
+        CHECK(json["component"] == std::vector<std::string>{"sym_power_sensor", "sym_current_sensor"});
+        CHECK(json["fields"][0]["component"] == "sym_power_sensor");
+        CHECK(json["objects"][1]["id"] == 5);
+        CHECK_FALSE(json.contains("ids"));
     }
 }

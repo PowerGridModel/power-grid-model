@@ -18,12 +18,24 @@ namespace power_grid_model::validation {
 
 enum class RuleCode : std::uint8_t;
 
+struct QualifiedField {
+    std::string component;
+    std::string field;
+};
+
+struct QualifiedObject {
+    std::string component;
+    ID id;
+};
+
 struct ValidationIssue {
     RuleCode rule;
     std::string component;
     std::vector<ID> ids;
     std::vector<std::string> fields;
     std::string reference;
+    std::vector<QualifiedField> qualified_fields;
+    std::vector<QualifiedObject> qualified_objects;
 };
 
 using Issues = std::vector<ValidationIssue>;
@@ -56,7 +68,9 @@ inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
                       .component = std::string{component},
                       .ids = std::move(ids),
                       .fields = std::move(field_names),
-                      .reference = {}});
+                      .reference = {},
+                      .qualified_fields = {},
+                      .qualified_objects = {}});
 }
 
 inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
@@ -71,6 +85,21 @@ inline void add_comparison_issue(Issues& issues, RuleCode rule, std::string_view
     if (issues.size() != previous_size && !reference.empty()) {
         issues.back().reference = reference;
     }
+}
+
+inline void add_cross_component_issue(Issues& issues, RuleCode rule, std::vector<QualifiedField> qualified_fields,
+                                      std::vector<QualifiedObject> qualified_objects) {
+    if (qualified_objects.empty()) {
+        return;
+    }
+    assert(qualified_fields.size() >= 2);
+    issues.push_back({.rule = rule,
+                      .component = {},
+                      .ids = {},
+                      .fields = {},
+                      .reference = {},
+                      .qualified_fields = std::move(qualified_fields),
+                      .qualified_objects = std::move(qualified_objects)});
 }
 
 } // namespace power_grid_model::validation

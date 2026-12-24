@@ -336,6 +336,25 @@ TEST_CASE("Validation rules") {
         CHECK_FALSE(rules::is_greater_or_equal_ratio(0.01, power_grid_model::nan, 100.0));
     }
 
+    SUBCASE("transformer clocks follow winding parity") {
+        CHECK_FALSE(rules::valid_transformer_clock(0, WindingType::wye, WindingType::wye_n));
+        CHECK(rules::valid_transformer_clock(0, WindingType::wye, WindingType::delta));
+        CHECK(rules::valid_transformer_clock(1, WindingType::wye, WindingType::wye_n));
+        CHECK_FALSE(rules::valid_transformer_clock(1, WindingType::wye, WindingType::delta));
+        CHECK(rules::valid_transformer_clock(-1, WindingType::delta, WindingType::zigzag));
+    }
+
+    SUBCASE("fault phases match fault type") {
+        CHECK_FALSE(rules::valid_fault_phase(FaultType::three_phase, FaultPhase::abc));
+        CHECK(rules::valid_fault_phase(FaultType::three_phase, FaultPhase::a));
+        CHECK_FALSE(rules::valid_fault_phase(FaultType::single_phase_to_ground, FaultPhase::c));
+        CHECK(rules::valid_fault_phase(FaultType::single_phase_to_ground, FaultPhase::ab));
+        CHECK_FALSE(rules::valid_fault_phase(FaultType::two_phase, FaultPhase::ab));
+        CHECK(rules::valid_fault_phase(FaultType::two_phase, FaultPhase::abc));
+        CHECK_FALSE(rules::valid_fault_phase(FaultType::two_phase_to_ground, FaultPhase::default_value));
+        CHECK(rules::valid_fault_phase(FaultType::nan, FaultPhase::nan));
+    }
+
     SUBCASE("multi-field value rules follow phase-wise semantics") {
         using AsymValue = power_grid_model::RealValue<asymmetric_t>;
 

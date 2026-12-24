@@ -144,6 +144,25 @@ inline Value get_attribute_value(meta_data::ConstAttributeView const& attribute,
     return *reinterpret_cast<Value const*>(attribute.first + narrow_cast<Idx>(row) * attribute.stride);
 }
 
+template <class Value> inline bool has_missing_value(Value const& value) {
+    if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
+        return value.isNaN().any();
+    } else {
+        return is_nan(value);
+    }
+}
+
+template <class Value>
+inline Value get_effective_attribute_value(meta_data::ConstAttributeView const& input_attribute,
+                                           meta_data::ConstAttributeView const& update_attribute, std::size_t input_row,
+                                           std::size_t update_row) {
+    auto const update_value = get_attribute_value<Value>(update_attribute, update_row);
+    if (!has_missing_value(update_value)) {
+        return update_value;
+    }
+    return apply_update(get_attribute_value<Value>(input_attribute, input_row), update_value);
+}
+
 template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids, std::size_t... indices>
 inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                         Ids const& ids, FieldsTuple const&, RuleType const& rule,
@@ -180,8 +199,7 @@ inline auto get_effective_values(std::array<meta_data::ConstAttributeView, field
                                  meta_data::ConstAttributeView const& update_ids_view) {
     constexpr auto indices = std::make_index_sequence<field_count>{};
     auto result = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
-    if (std::ranges::all_of(update_attributes,
-                            [](auto const& attribute) { return attribute.meta_attribute == nullptr; })) {
+    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
         return result;
     }
 
@@ -277,13 +295,39 @@ inline std::vector<ID> find_invalid_effective_ids(ValuesTuple const& values, std
     return invalid_ids;
 }
 
-template <class RuleType, class ValuesTuple, class FieldsTuple>
-inline void add_effective_multi_field_issues(ValuesTuple const& values, std::vector<ID> const& ids,
-                                             FieldsTuple const& fields, RuleType const& rule,
-                                             std::string_view component_name, Issues& issues) {
-    constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
-    add_issue(issues, RuleType::code, component_name, get_field_names(fields),
-              find_invalid_effective_ids(values, ids, rule, indices));
+template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
+inline bool update_row_has_value(std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
+                                 FieldsTuple const&, std::size_t update_row,
+                                 std::index_sequence<indices...> /*unused*/) {
+    return (!is_nan(get_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+                update_attributes[indices], update_row)) ||
+            ...);
+}
+
+template <class RuleType, class FieldsTuple, std::size_t field_count, std::size_t... indices>
+inline bool update_rule_matches(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
+                                std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
+                                FieldsTuple const&, RuleType const& rule, std::size_t input_row, std::size_t update_row,
+                                std::index_sequence<indices...> /*unused*/) {
+    return std::invoke(rule,
+                       get_effective_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+                           input_attributes[indices], update_attributes[indices], input_row, update_row)...);
+}
+
+template <std::size_t field_count>
+inline std::size_t get_update_row_count(std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
+                                        meta_data::ConstAttributeView const& update_ids) {
+    std::size_t row_count = narrow_cast<std::size_t>(update_ids.size);
+    for (auto const& attribute : update_attributes) {
+        if (attribute.size == 0) {
+            continue;
+        }
+        if (row_count == 0) {
+            row_count = narrow_cast<std::size_t>(attribute.size);
+        }
+        assert(narrow_cast<std::size_t>(attribute.size) == row_count);
+    }
+    return row_count;
 }
 
 template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
@@ -439,19 +483,67 @@ make_update_multi_field_rule(FieldsTuple fields, RuleType rule,
                 if (!detail::is_applicable(condition, context)) {
                     return;
                 }
+                auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
+                if (input_ids_view.meta_attribute == nullptr) {
+                    return;
+                }
+                auto const input_ids = input_ids_view.as<ID>();
                 auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                           ConstDataset::invalid_index);
-                if (input_attributes.front().meta_attribute == nullptr) {
+
+                auto const update_attributes =
+                    detail::get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
+                if (std::ranges::all_of(update_attributes, [](auto const& attribute) {
+                        return attribute.meta_attribute == nullptr || attribute.size == 0;
+                    })) {
                     return;
                 }
 
-                auto const update_attributes =
-                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
-                auto const values =
-                    detail::get_effective_values(input_attributes, update_attributes.update_attributes, fields,
-                                                 update_attributes.input_ids, update_attributes.update_ids);
-                detail::add_effective_multi_field_issues(values, update_attributes.input_ids, fields, rule,
-                                                         component_name, issues);
+                auto const update_ids_view =
+                    meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx);
+                auto const update_ids = update_ids_view.as<ID>();
+                bool const has_explicit_ids =
+                    !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+                std::size_t const update_row_count = detail::get_update_row_count(update_attributes, update_ids_view);
+                if (!has_explicit_ids && update_row_count != input_ids.size()) {
+                    throw DatasetError{
+                        std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                    update_row_count, input_ids.size())};
+                }
+
+                constexpr auto indices = std::make_index_sequence<field_count>{};
+                std::vector<ID> invalid_ids;
+                for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
+                    if (!detail::update_row_has_value(update_attributes, fields, update_row, indices)) {
+                        continue;
+                    }
+
+                    std::size_t input_row{};
+                    ID id{na_IntID};
+                    if (has_explicit_ids) {
+                        id = update_ids[update_row];
+                        if (is_nan(id)) {
+                            continue;
+                        }
+                        auto const found = context.id_to_component_element_map.find(id);
+                        if (found == context.id_to_component_element_map.end() ||
+                            found->second.component_type != component_name) {
+                            continue;
+                        }
+                        input_row = narrow_cast<std::size_t>(found->second.element_idx);
+                        assert(input_row < input_ids.size());
+                    } else {
+                        input_row = update_row;
+                        id = input_ids[input_row];
+                    }
+
+                    if (detail::update_rule_matches(input_attributes, update_attributes, fields, rule, input_row,
+                                                    update_row, indices)) {
+                        invalid_ids.push_back(id);
+                    }
+                }
+                add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
+                          std::move(invalid_ids));
             },
     };
 }
