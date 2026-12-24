@@ -93,15 +93,6 @@ inline auto get_attribute_views(ConstDataset const& dataset, std::string_view co
                                std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
 }
 
-template <class Value>
-inline meta_data::ConstAttributeView get_typed_attribute_view(ConstDataset const& dataset,
-                                                              std::string_view component_name,
-                                                              std::string_view field_name, Idx scenario) {
-    auto const attribute = meta_data::get_attribute_view(dataset, component_name, field_name, scenario);
-    [[maybe_unused]] auto const values = attribute.template as<Value>();
-    return attribute;
-}
-
 template <class FieldsTuple, std::size_t... indices>
 inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields, std::index_sequence<indices...>) {
     return {std::get<indices>(fields).name...};
@@ -152,6 +143,17 @@ template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids,
 inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                         Ids const& ids, FieldsTuple const&, RuleType const& rule,
                                         std::index_sequence<indices...>) {
+    if (ids.empty()) {
+        return {};
+    }
+    if (std::ranges::all_of(attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+        if (std::invoke(rule,
+                        meta_data::nan_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>()...)) {
+            return ids | std::ranges::to<std::vector<ID>>();
+        }
+        return {};
+    }
+
     std::vector<ID> invalid_ids;
     for (std::size_t row{}; row != ids.size(); ++row) {
         if (std::invoke(rule, get_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
@@ -379,19 +381,6 @@ inline RuleDefinition make_input_rule(Fields fields_argument, RuleType rule,
                 auto const attributes =
                     detail::get_attribute_views(dataset, component_name, fields, ConstDataset::invalid_index);
                 auto const ids = ids_view.as<ID>();
-
-                if constexpr (field_count == 1) {
-                    if (attributes.front().size == 0 && !ids.empty()) {
-                        using Value = typename std::tuple_element_t<0, FieldsTuple>::value_type;
-                        std::vector<ID> invalid_ids;
-                        if (std::invoke(rule, meta_data::nan_value<Value>())) {
-                            invalid_ids = ids | std::ranges::to<std::vector<ID>>();
-                        }
-                        add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
-                                  std::move(invalid_ids));
-                        return;
-                    }
-                }
                 detail::add_rule_issues(attributes, ids, fields, rule, component_name, issues);
             },
         .condition = condition,
@@ -413,47 +402,9 @@ inline RuleDefinition make_update_rule(Fields fields_argument, RuleType rule,
         .apply =
             [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
                            Idx scenario_idx) {
-                if constexpr (field_count == 1) {
-                    using Value = typename std::tuple_element_t<0, FieldsTuple>::value_type;
-                    auto const& field = std::get<0>(fields);
-                    auto const& update = context.get_update();
-                    auto const attribute =
-                        detail::get_typed_attribute_view<Value>(update, component_name, field.name, scenario_idx);
-                    if (attribute.meta_attribute == nullptr || attribute.size == 0) {
-                        return;
-                    }
-
-                    auto const update_ids =
-                        meta_data::get_attribute_view(update, component_name, "id", scenario_idx).as<ID>();
-                    bool const has_explicit_ids =
-                        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
-                    auto const input_ids = meta_data::get_component_ids_view(context.get_input(), component_name);
-                    auto const values = attribute.template as<Value>();
-                    auto const apply_to_ids = [&](auto const& ids) {
-                        assert(values.size() == ids.size());
-                        std::vector<ID> invalid_ids;
-                        for (auto const [value, id] : std::views::zip(values, ids)) {
-                            if (is_nan(value) || is_nan(id)) {
-                                continue;
-                            }
-                            if (std::invoke(rule, value)) {
-                                invalid_ids.push_back(id);
-                            }
-                        }
-                        add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
-                                  std::move(invalid_ids));
-                    };
-                    if (has_explicit_ids) {
-                        apply_to_ids(update_ids);
-                    } else {
-                        apply_to_ids(input_ids);
-                    }
-                } else {
-                    auto invalid_ids =
-                        detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
-                    add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
-                              std::move(invalid_ids));
-                }
+                auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
+                add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
+                          std::move(invalid_ids));
             },
         .condition = condition,
     };
