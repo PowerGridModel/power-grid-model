@@ -26,6 +26,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -75,11 +76,6 @@ inline RuleDefinition make_cross_component_rule(RuleCode code, Evaluator evaluat
     };
 }
 
-template <class ValuesTuple> struct EffectiveComponentData {
-    std::vector<ID> ids;
-    ValuesTuple values;
-};
-
 template <class FieldsTuple, std::size_t... indices>
 inline auto get_update_attribute_views(ConstDataset const& dataset, std::string_view component_name,
                                        FieldsTuple const& fields, Idx scenario, std::index_sequence<indices...>) {
@@ -107,79 +103,89 @@ inline auto get_update_attribute_views(ConstDataset const& dataset, std::string_
                                       std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
 }
 
-template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
-inline auto materialize_effective_values(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
-                                         FieldsTuple const&, std::size_t row_count, std::index_sequence<indices...>) {
-    auto const materialize = [row_count]<class Value>(meta_data::ConstAttributeView const& attribute) {
-        std::vector<Value> values;
-        values.reserve(row_count);
-        for (std::size_t row{}; row != row_count; ++row) {
-            values.push_back(validation::detail::get_attribute_value<Value>(attribute, row));
+template <class FieldsTuple> class EffectiveComponentView {
+  public:
+    static constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+
+    EffectiveComponentView(ValidationContext const& context, std::string_view component, FieldsTuple fields,
+                           Idx scenario)
+        : fields_{fields},
+          input_ids_{meta_data::get_attribute_view(context.get_input(), component, "id")},
+          input_attributes_{validation::detail::get_attribute_views(context.get_input(), component, fields,
+                                                                    ConstDataset::invalid_index)},
+          update_attributes_{scenario == na_Idx
+                                 ? std::array<meta_data::ConstAttributeView, field_count>{}
+                                 : get_update_attribute_views(context.get_update(), component, fields, scenario)},
+          positional_updates_{scenario != na_Idx} {
+        if (scenario == na_Idx ||
+            std::ranges::all_of(update_attributes_, [](auto const& attribute) { return attribute.size == 0; })) {
+            positional_updates_ = false;
+            return;
         }
-        return values;
-    };
-    return std::tuple{materialize.template operator()<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
-        input_attributes[indices])...};
-}
+
+        auto const update_ids = meta_data::get_component_ids_view(context.get_update(), component, scenario);
+        bool const has_explicit_ids =
+            !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+        std::size_t const update_row_count = validation::detail::get_attribute_row_count(update_attributes_);
+        if (!has_explicit_ids) {
+            if (update_row_count != size()) {
+                throw DatasetError{
+                    std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                update_row_count, size())};
+            }
+            return;
+        }
+
+        positional_updates_ = false;
+        auto const input_ids = meta_data::get_component_ids_view(context.get_input(), component);
+        constexpr auto indices = std::make_index_sequence<field_count>{};
+        for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
+            if (!validation::detail::update_row_has_value(update_attributes_, fields_, update_row, indices)) {
+                continue;
+            }
+            auto const target =
+                validation::detail::get_update_target(context, component, input_ids, update_ids, update_row, true);
+            if (target) {
+                update_rows_by_input_row_[target->input_row] = update_row;
+            }
+        }
+    }
+
+    std::size_t size() const { return narrow_cast<std::size_t>(input_ids_.size); }
+
+    ID id(std::size_t row) const { return validation::detail::get_attribute_value<ID>(input_ids_, row); }
+
+    template <std::size_t field_index> auto value(std::size_t input_row) const {
+        using Value = typename std::tuple_element_t<field_index, FieldsTuple>::value_type;
+        if (auto const update_row = get_update_row(input_row); update_row) {
+            return validation::detail::get_effective_attribute_value<Value>(
+                input_attributes_[field_index], update_attributes_[field_index], input_row, *update_row);
+        }
+        return validation::detail::get_attribute_value<Value>(input_attributes_[field_index], input_row);
+    }
+
+  private:
+    std::optional<std::size_t> get_update_row(std::size_t input_row) const {
+        if (positional_updates_) {
+            return input_row;
+        }
+        auto const found = update_rows_by_input_row_.find(input_row);
+        return found == update_rows_by_input_row_.end() ? std::nullopt : std::optional<std::size_t>{found->second};
+    }
+
+    FieldsTuple fields_;
+    meta_data::ConstAttributeView input_ids_;
+    std::array<meta_data::ConstAttributeView, field_count> input_attributes_;
+    std::array<meta_data::ConstAttributeView, field_count> update_attributes_;
+    bool positional_updates_{false};
+    std::unordered_map<std::size_t, std::size_t> update_rows_by_input_row_{};
+};
 
 template <class FieldsTuple>
-inline auto get_effective_component_data(ValidationContext const& context, std::string_view component_name,
-                                         FieldsTuple const& fields, Idx scenario_idx) {
-    constexpr auto field_count = std::tuple_size_v<FieldsTuple>;
-    constexpr auto indices = std::make_index_sequence<field_count>{};
-
-    auto const input_attributes = validation::detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                          ConstDataset::invalid_index);
-    auto const input_ids =
-        meta_data::get_component_ids_view(context.get_input(), component_name) | std::ranges::to<std::vector<ID>>();
-    auto values = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
-    if (scenario_idx == na_Idx) {
-        return EffectiveComponentData{.ids = input_ids, .values = std::move(values)};
-    }
-
-    auto const update_attributes =
-        get_update_attribute_views(context.get_update(), component_name, fields, scenario_idx);
-    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
-        return EffectiveComponentData{.ids = input_ids, .values = std::move(values)};
-    }
-
-    auto const update_ids = meta_data::get_component_ids_view(context.get_update(), component_name, scenario_idx);
-    bool const has_explicit_ids =
-        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
-    std::size_t const update_row_count = validation::detail::get_attribute_row_count(update_attributes);
-    if (!has_explicit_ids && update_row_count != input_ids.size()) {
-        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
-                                       update_row_count, input_ids.size())};
-    }
-
-    for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
-        if (!validation::detail::update_row_has_value(update_attributes, fields, update_row, indices)) {
-            continue;
-        }
-
-        auto const target = validation::detail::get_update_target(context, component_name, input_ids, update_ids,
-                                                                  update_row, has_explicit_ids);
-        if (!target) {
-            continue;
-        }
-        std::size_t const input_row = target->input_row;
-
-        [&]<std::size_t... field_indices>(std::index_sequence<field_indices...>) {
-            ((std::get<field_indices>(values)[input_row] = validation::detail::get_effective_attribute_value<
-                  typename std::tuple_element_t<field_indices, FieldsTuple>::value_type>(
-                  input_attributes[field_indices], update_attributes[field_indices], input_row, update_row)),
-             ...);
-        }(indices);
-    }
-    return EffectiveComponentData{.ids = input_ids, .values = std::move(values)};
-}
-
-template <class Value>
-inline std::vector<Value> get_effective_values(ValidationContext const& context, std::string_view component,
-                                               std::string_view field, Idx scenario) {
-    auto fields = std::tuple{typed_field<Value>(field)};
-    auto data = get_effective_component_data(context, component, fields, scenario);
-    return std::get<0>(data.values);
+inline EffectiveComponentView<FieldsTuple> get_effective_component_view(ValidationContext const& context,
+                                                                        std::string_view component, FieldsTuple fields,
+                                                                        Idx scenario) {
+    return {context, component, fields, scenario};
 }
 
 template <class Value> constexpr bool has_finite_value(Value const& value) {
@@ -191,34 +197,29 @@ template <class Value> constexpr bool has_finite_value(Value const& value) {
 }
 
 template <class Value, class Status>
-inline std::vector<ID> find_non_identical_ids(std::vector<Value> const& values, std::vector<Status> const& statuses,
-                                              std::vector<ID> const& ids) {
-    std::vector<ID> enabled_ids;
-    Value first{};
-    bool has_first{false};
-    bool differs{false};
-    for (std::size_t row{}; row != ids.size(); ++row) {
-        if (statuses[row] == Status{0}) {
-            continue;
-        }
-        enabled_ids.push_back(ids[row]);
-        if (!has_first) {
-            first = values[row];
-            has_first = true;
-        } else if (values[row] != first) {
-            differs = true;
-        }
-    }
-    return differs ? enabled_ids : std::vector<ID>{};
-}
-
-template <class Value, class Status>
 inline std::vector<ID> find_non_identical_enabled_ids(std::string_view component, ValidationContext const& context,
                                                       Idx scenario, TypedField<Value> value_field,
                                                       TypedField<Status> status_field) {
     auto const fields = std::tuple{value_field, status_field};
-    auto const effective = get_effective_component_data(context, component, fields, scenario);
-    return find_non_identical_ids(std::get<0>(effective.values), std::get<1>(effective.values), effective.ids);
+    auto const effective = get_effective_component_view(context, component, fields, scenario);
+    std::vector<ID> enabled_ids;
+    Value first{};
+    bool has_first{false};
+    bool differs{false};
+    for (std::size_t row{}; row != effective.size(); ++row) {
+        if (effective.template value<1>(row) == Status{0}) {
+            continue;
+        }
+        enabled_ids.push_back(effective.id(row));
+        Value const value = effective.template value<0>(row);
+        if (!has_first) {
+            first = value;
+            has_first = true;
+        } else if (value != first) {
+            differs = true;
+        }
+    }
+    return differs ? enabled_ids : std::vector<ID>{};
 }
 
 inline std::vector<ID> find_inconsistent_current_angle_ids(std::string_view component,
@@ -226,21 +227,19 @@ inline std::vector<ID> find_inconsistent_current_angle_ids(std::string_view comp
     auto const fields =
         std::tuple{typed_field<ID>("measured_object"), typed_field<MeasuredTerminalType>("measured_terminal_type"),
                    typed_field<AngleMeasurementType>("angle_measurement_type")};
-    auto const data = get_effective_component_data(context, component, fields, na_Idx);
-    auto const& measured_objects = std::get<0>(data.values);
-    auto const& terminal_types = std::get<1>(data.values);
-    auto const& angle_types = std::get<2>(data.values);
+    auto const data = get_effective_component_view(context, component, fields, na_Idx);
 
     using Terminal = std::pair<ID, MeasuredTerminalType>;
     std::map<Terminal, std::set<AngleMeasurementType>> terminal_angle_types;
-    for (std::size_t row{}; row != data.ids.size(); ++row) {
-        terminal_angle_types[Terminal{measured_objects[row], terminal_types[row]}].insert(angle_types[row]);
+    for (std::size_t row{}; row != data.size(); ++row) {
+        terminal_angle_types[Terminal{data.template value<0>(row), data.template value<1>(row)}].insert(
+            data.template value<2>(row));
     }
 
     std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != data.ids.size(); ++row) {
-        if (terminal_angle_types.at(Terminal{measured_objects[row], terminal_types[row]}).size() > 1) {
-            invalid_ids.push_back(data.ids[row]);
+    for (std::size_t row{}; row != data.size(); ++row) {
+        if (terminal_angle_types.at(Terminal{data.template value<0>(row), data.template value<1>(row)}).size() > 1) {
+            invalid_ids.push_back(data.id(row));
         }
     }
     return invalid_ids;
@@ -257,26 +256,21 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
         .objects = {}};
     auto const fields =
         std::tuple{typed_field<ID>("measured_object"), typed_field<MeasuredTerminalType>("measured_terminal_type")};
-    auto const power = get_effective_component_data(context, power_component, fields, na_Idx);
-    auto const current = get_effective_component_data(context, current_component, fields, na_Idx);
-    if (power.ids.empty() || current.ids.empty()) {
+    auto const power = get_effective_component_view(context, power_component, fields, na_Idx);
+    auto const current = get_effective_component_view(context, current_component, fields, na_Idx);
+    if (power.size() == 0 || current.size() == 0) {
         return result;
     }
 
-    auto const& power_objects = std::get<0>(power.values);
-    auto const& power_terminal_types = std::get<1>(power.values);
-    auto const& current_objects = std::get<0>(current.values);
-    auto const& current_terminal_types = std::get<1>(current.values);
-
     using Terminal = std::pair<ID, MeasuredTerminalType>;
     std::set<Terminal> power_terminals;
-    for (std::size_t row{}; row != power.ids.size(); ++row) {
-        power_terminals.emplace(power_objects[row], power_terminal_types[row]);
+    for (std::size_t row{}; row != power.size(); ++row) {
+        power_terminals.emplace(power.template value<0>(row), power.template value<1>(row));
     }
 
     std::set<Terminal> mixed_terminals;
-    for (std::size_t row{}; row != current.ids.size(); ++row) {
-        Terminal terminal{current_objects[row], current_terminal_types[row]};
+    for (std::size_t row{}; row != current.size(); ++row) {
+        Terminal terminal{current.template value<0>(row), current.template value<1>(row)};
         if (power_terminals.contains(terminal)) {
             mixed_terminals.insert(terminal);
         }
@@ -285,14 +279,14 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
         return result;
     }
 
-    for (std::size_t row{}; row != power.ids.size(); ++row) {
-        if (mixed_terminals.contains(Terminal{power_objects[row], power_terminal_types[row]})) {
-            result.objects.push_back({.component = std::string{power_component}, .id = power.ids[row]});
+    for (std::size_t row{}; row != power.size(); ++row) {
+        if (mixed_terminals.contains(Terminal{power.template value<0>(row), power.template value<1>(row)})) {
+            result.objects.push_back({.component = std::string{power_component}, .id = power.id(row)});
         }
     }
-    for (std::size_t row{}; row != current.ids.size(); ++row) {
-        if (mixed_terminals.contains(Terminal{current_objects[row], current_terminal_types[row]})) {
-            result.objects.push_back({.component = std::string{current_component}, .id = current.ids[row]});
+    for (std::size_t row{}; row != current.size(); ++row) {
+        if (mixed_terminals.contains(Terminal{current.template value<0>(row), current.template value<1>(row)})) {
+            result.objects.push_back({.component = std::string{current_component}, .id = current.id(row)});
         }
     }
     return result;
@@ -300,8 +294,14 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
 
 template <symmetry_tag sym>
 inline bool has_voltage_angle_measurement(ValidationContext const& context, std::string_view component, Idx scenario) {
-    auto const values = get_effective_values<RealValue<sym>>(context, component, "u_angle_measured", scenario);
-    return std::ranges::any_of(values, [](auto const& value) { return has_finite_value(value); });
+    auto const fields = std::tuple{typed_field<RealValue<sym>>("u_angle_measured")};
+    auto const data = get_effective_component_view(context, component, fields, scenario);
+    for (std::size_t row{}; row != data.size(); ++row) {
+        if (has_finite_value(data.template value<0>(row))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 inline bool has_voltage_angle_measurement(ValidationContext const& context, Idx scenario) {
@@ -317,12 +317,11 @@ inline CrossComponentRuleResult find_missing_voltage_angle_objects(std::string_v
                    {.component = "asym_voltage_sensor", .field = "u_angle_measured"}},
         .objects = {}};
     auto const fields = std::tuple{typed_field<AngleMeasurementType>("angle_measurement_type")};
-    auto const current = get_effective_component_data(context, current_component, fields, na_Idx);
-    auto const& angle_types = std::get<0>(current.values);
+    auto const current = get_effective_component_view(context, current_component, fields, na_Idx);
     std::vector<ID> global_ids;
-    for (std::size_t row{}; row != current.ids.size(); ++row) {
-        if (angle_types[row] == AngleMeasurementType::global_angle) {
-            global_ids.push_back(current.ids[row]);
+    for (std::size_t row{}; row != current.size(); ++row) {
+        if (current.template value<0>(row) == AngleMeasurementType::global_angle) {
+            global_ids.push_back(current.id(row));
         }
     }
     if (global_ids.empty() || has_voltage_angle_measurement(context, scenario)) {
@@ -344,11 +343,9 @@ inline std::map<ID, std::pair<IntS, ID>> get_load_gen_status_and_nodes(Validatio
     std::map<ID, std::pair<IntS, ID>> result;
     auto const add_component = [&](std::string_view component) {
         auto const fields = std::tuple{typed_field<IntS>("status"), typed_field<ID>("node")};
-        auto const data = get_effective_component_data(context, component, fields, scenario);
-        auto const& statuses = std::get<0>(data.values);
-        auto const& nodes = std::get<1>(data.values);
-        for (std::size_t row{}; row != data.ids.size(); ++row) {
-            result.try_emplace(data.ids[row], std::pair{statuses[row], nodes[row]});
+        auto const data = get_effective_component_view(context, component, fields, scenario);
+        for (std::size_t row{}; row != data.size(); ++row) {
+            result.try_emplace(data.id(row), std::pair{data.template value<0>(row), data.template value<1>(row)});
         }
     };
     add_component("sym_load");
@@ -363,10 +360,9 @@ inline std::vector<ID> find_invalid_voltage_regulator_target_ids(std::string_vie
     std::map<ID, LoadGenType> target_types;
     auto const add_component = [&](std::string_view component) {
         auto const fields = std::tuple{typed_field<LoadGenType>("type")};
-        auto const data = get_effective_component_data(context, component, fields, na_Idx);
-        auto const& types = std::get<0>(data.values);
-        for (std::size_t row{}; row != data.ids.size(); ++row) {
-            target_types.try_emplace(data.ids[row], types[row]);
+        auto const data = get_effective_component_view(context, component, fields, na_Idx);
+        for (std::size_t row{}; row != data.size(); ++row) {
+            target_types.try_emplace(data.id(row), data.template value<0>(row));
         }
     };
     add_component("sym_load");
@@ -375,13 +371,12 @@ inline std::vector<ID> find_invalid_voltage_regulator_target_ids(std::string_vie
     add_component("asym_gen");
 
     auto const regulator_fields = std::tuple{typed_field<ID>("regulated_object")};
-    auto const regulators = get_effective_component_data(context, component, regulator_fields, na_Idx);
-    auto const& targets = std::get<0>(regulators.values);
+    auto const regulators = get_effective_component_view(context, component, regulator_fields, na_Idx);
     std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != regulators.ids.size(); ++row) {
-        auto const target = target_types.find(targets[row]);
+    for (std::size_t row{}; row != regulators.size(); ++row) {
+        auto const target = target_types.find(regulators.template value<0>(row));
         if (target != target_types.end() && target->second != LoadGenType::const_pq) {
-            invalid_ids.push_back(regulators.ids[row]);
+            invalid_ids.push_back(regulators.id(row));
         }
     }
     return invalid_ids;
@@ -392,13 +387,10 @@ inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view c
     std::map<ID, std::set<double>> node_u_refs;
     auto const source_fields =
         std::tuple{typed_field<IntS>("status"), typed_field<double>("u_ref"), typed_field<ID>("node")};
-    auto const sources = get_effective_component_data(context, "source", source_fields, scenario);
-    auto const& source_statuses = std::get<0>(sources.values);
-    auto const& source_u_refs = std::get<1>(sources.values);
-    auto const& source_nodes = std::get<2>(sources.values);
-    for (std::size_t row{}; row != sources.ids.size(); ++row) {
-        if (source_statuses[row] != IntS{0}) {
-            node_u_refs[source_nodes[row]].insert(source_u_refs[row]);
+    auto const sources = get_effective_component_view(context, "source", source_fields, scenario);
+    for (std::size_t row{}; row != sources.size(); ++row) {
+        if (sources.template value<0>(row) != IntS{0}) {
+            node_u_refs[sources.template value<2>(row)].insert(sources.template value<1>(row));
         }
     }
     for (auto& [node, values] : node_u_refs) {
@@ -410,22 +402,19 @@ inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view c
     auto const appliance_to_node = get_load_gen_status_and_nodes(context, scenario);
     auto const regulator_fields =
         std::tuple{typed_field<IntS>("status"), typed_field<double>("u_ref"), typed_field<ID>("regulated_object")};
-    auto const regulators = get_effective_component_data(context, component, regulator_fields, scenario);
-    auto const& regulator_statuses = std::get<0>(regulators.values);
-    auto const& regulator_u_refs = std::get<1>(regulators.values);
-    auto const& regulator_targets = std::get<2>(regulators.values);
+    auto const regulators = get_effective_component_view(context, component, regulator_fields, scenario);
     std::map<ID, std::vector<ID>> regulators_by_node;
-    for (std::size_t row{}; row != regulators.ids.size(); ++row) {
-        if (regulator_statuses[row] == IntS{0}) {
+    for (std::size_t row{}; row != regulators.size(); ++row) {
+        if (regulators.template value<0>(row) == IntS{0}) {
             continue;
         }
-        auto const appliance = appliance_to_node.find(regulator_targets[row]);
+        auto const appliance = appliance_to_node.find(regulators.template value<2>(row));
         if (appliance == appliance_to_node.end() || appliance->second.first == IntS{0}) {
             continue;
         }
         ID const node = appliance->second.second;
-        node_u_refs[node].insert(regulator_u_refs[row]);
-        regulators_by_node[node].push_back(regulators.ids[row]);
+        node_u_refs[node].insert(regulators.template value<1>(row));
+        regulators_by_node[node].push_back(regulators.id(row));
     }
 
     std::vector<ID> invalid_ids;
