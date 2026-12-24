@@ -13,16 +13,22 @@
 #include "power_grid_model/auxiliary/input.hpp"
 #include "power_grid_model/validation/context.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& source_rule_table() {
+    using namespace std::string_view_literals;
     using ConditionalValidationType::only_power_flow;
     using ConditionalValidationType::only_short_circuit;
 
+    static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "source",
         .input_rules =
             {make_input_rule(typed_field<decltype(SourceInput::node)>("node"), rules::is_required),
+             make_valid_id_rule(typed_field<decltype(SourceInput::node)>("node"), node_components),
              make_input_rule(typed_field<decltype(SourceInput::status)>("status"), rules::is_required),
              make_input_rule(typed_field<decltype(SourceInput::status)>("status"), rules::is_boolean),
              make_input_rule(typed_field<decltype(SourceInput::u_ref)>("u_ref"), rules::is_required, only_power_flow),

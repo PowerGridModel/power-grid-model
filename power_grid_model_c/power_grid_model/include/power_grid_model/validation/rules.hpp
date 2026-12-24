@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "context.hpp"
 #include "issues.hpp"
 
 #include "../common/common.hpp"
@@ -13,11 +14,14 @@
 #include "../common/three_phase_tensor.hpp"
 #include "power_grid_model/common/common.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <ranges>
+#include <span>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -47,7 +51,8 @@ enum class RuleCode : std::uint8_t {
     mixed_current_angle_measurement_type,
     mixed_power_current_sensor,
     missing_voltage_angle_measurement,
-    invalid_voltage_regulation
+    invalid_voltage_regulation,
+    invalid_id
 };
 
 } // namespace power_grid_model::validation
@@ -59,6 +64,13 @@ concept rule_c = requires(RuleType const& rule, ValueType const& value) {
     { RuleType::code } -> std::convertible_to<RuleCode>;
     { rule(value) } -> std::convertible_to<bool>;
 };
+
+template <class RuleType, class ValueType, class FilterType>
+concept filtered_rule_c = std::same_as<ValueType, FilterType> &&
+                          requires(RuleType const& rule, ValueType const& value, FilterType const& filter) {
+                              { RuleType::code } -> std::convertible_to<RuleCode>;
+                              { rule(value, filter) } -> std::convertible_to<bool>;
+                          };
 
 namespace detail {
 
@@ -273,6 +285,42 @@ struct FaultPhase {
     }
 };
 inline constexpr FaultPhase valid_fault_phase;
+
+struct ValidId {
+    static constexpr RuleCode code{RuleCode::invalid_id};
+
+    std::reference_wrapper<IDToComponentElementMap const> id_to_component_element_map;
+    std::span<std::string_view const> ref_components;
+
+    bool operator()(ID id) const {
+        auto const& id_map = id_to_component_element_map.get();
+        auto const it = id_map.find(id);
+        return it == id_map.end() || !std::ranges::contains(ref_components, it->second.component_type);
+    }
+};
+
+template <class FilterType> struct FilteredValidId {
+    using RefComponents = std::span<std::string_view const>;
+    using FilterTable = std::span<std::pair<FilterType, RefComponents> const>;
+
+    static constexpr RuleCode code{RuleCode::invalid_id};
+
+    std::reference_wrapper<IDToComponentElementMap const> id_to_component_element_map;
+    FilterTable filter_to_ref_components;
+
+    template <class FilterValue>
+        requires std::same_as<FilterType, std::remove_cvref_t<FilterValue>>
+    bool operator()(ID id_attribute, FilterValue const& filter_value) const {
+        auto const filter_it =
+            std::ranges::find(filter_to_ref_components, filter_value, &std::pair<FilterType, RefComponents>::first);
+        if (filter_it == filter_to_ref_components.end()) {
+            return false;
+        }
+        auto const& id_map = id_to_component_element_map.get();
+        auto const it = id_map.find(id_attribute);
+        return it == id_map.end() || !std::ranges::contains(filter_it->second, it->second.component_type);
+    }
+};
 
 template <class RuleType, detail::indexed_sized_view AttributeSpan, detail::indexed_sized_view IdSpan>
     requires rule_c<RuleType, std::remove_cvref_t<decltype(std::declval<AttributeSpan const&>()[std::size_t{}])>>

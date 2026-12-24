@@ -29,7 +29,7 @@ from power_grid_model._core.utils import compatibility_convert_row_columnar_data
 from power_grid_model.data_types import BatchDataset
 from power_grid_model.errors import InvalidCalculationMethod, IterationDiverge, PowerGridBatchError, PowerGridError
 from power_grid_model.utils import get_dataset_scenario
-from power_grid_model.validation import assert_valid_input_data
+from power_grid_model.validation import assert_valid_input_data, validate_batch_data, validate_input_data
 
 from .utils import compare_result
 
@@ -288,6 +288,35 @@ def test_get_indexer(model: PowerGridModel):
 def test_batch_power_flow(model: PowerGridModel, update_batch: BatchDataset, sym_output_batch):
     result = model.calculate_power_flow(update_data=update_batch)
     compare_result(result, sym_output_batch, rtol=0.0, atol=1e-8)
+
+
+def test_results_fit_plain_numpy_annotations(model: PowerGridModel, update_batch_row: BatchDataset) -> None:
+    # Users annotate results with plain numpy arrays. dict is invariant, so returning labelled arrays would make
+    # these assignments fail static type checking; mypy checks this test.
+    single: dict[CT, np.ndarray] = model.calculate_power_flow()
+    columnar: dict[CT, dict[str, np.ndarray]] = model.calculate_power_flow(
+        output_component_types=ComponentAttributeFilterOptions.relevant
+    )
+    batch: dict[CT, np.ndarray] = model.calculate_power_flow(update_data=update_batch_row)
+
+    assert isinstance(single[CT.node], np.ndarray)
+    assert isinstance(columnar[CT.node][AT.u], np.ndarray)
+    assert batch[CT.node].shape == (2, 1)
+
+
+def test_inputs_accept_plain_numpy_annotations(input_row, update_batch_row) -> None:
+    # Users pass plain numpy data. The public entry points take the *Like dataset types, so these calls must keep
+    # passing static type checking; mypy checks this test.
+    plain_input: dict[CT, np.ndarray] = dict(input_row)
+    plain_update: dict[CT, np.ndarray] = dict(update_batch_row)
+
+    model = PowerGridModel(plain_input)
+    batch = model.calculate_power_flow(update_data=plain_update)
+    model.update(update_data=get_dataset_scenario(plain_update, 0))
+
+    assert batch[CT.node].shape == (2, 1)
+    assert validate_input_data(input_data=plain_input) is None
+    assert validate_batch_data(input_data=plain_input, update_data=plain_update) is None
 
 
 def test_construction_error(input):

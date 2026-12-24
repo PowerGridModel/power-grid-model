@@ -14,11 +14,16 @@
 #include "../specialized_rules.hpp"
 #include "power_grid_model/validation/context.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& fault_rule_table() {
+    using namespace std::string_view_literals;
     using ConditionalValidationType::only_short_circuit;
 
+    static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "fault",
         .input_rules =
@@ -31,6 +36,7 @@ inline ComponentRules const& fault_rule_table() {
              make_input_rule(typed_field<decltype(FaultInput::fault_phase)>("fault_phase"), rules::is_enum<FaultPhase>),
              make_input_rule(typed_field<decltype(FaultInput::fault_object)>("fault_object"), rules::is_required,
                              only_short_circuit),
+             make_valid_id_rule(typed_field<decltype(FaultInput::fault_object)>("fault_object"), node_components),
              make_input_rule(typed_field<decltype(FaultInput::r_f)>("r_f"), rules::is_finite),
              make_input_rule(typed_field<decltype(FaultInput::r_f)>("r_f"), rules::is_greater_than_or_equal_to_zero),
              make_input_rule(typed_field<decltype(FaultInput::x_f)>("x_f"), rules::is_finite),

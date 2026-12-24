@@ -56,6 +56,8 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "missing_voltage_angle_measurement";
     case invalid_voltage_regulation:
         return "invalid_voltage_regulation";
+    case invalid_id:
+        return "invalid_id";
     default:
         throw BadInternalEnumValueError{"validation::to_string", rule};
     }

@@ -12,16 +12,24 @@
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& transformer_tap_regulator_rule_table() {
+    using namespace std::string_view_literals;
     using ConditionalValidationType::only_power_flow;
 
+    static constexpr std::array regulated_objects{"transformer"sv, "three_winding_transformer"sv};
     static ComponentRules const component_rules{
         .component = "transformer_tap_regulator",
         .input_rules =
             {make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object"),
                              rules::is_required),
+             make_valid_id_rule(
+                 typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object"),
+                 regulated_objects),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_boolean),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
