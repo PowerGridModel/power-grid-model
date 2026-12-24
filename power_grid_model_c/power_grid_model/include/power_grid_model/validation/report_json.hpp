@@ -28,8 +28,18 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "infinity";
     case not_greater_than_zero:
         return "not_greater_than_zero";
+    case not_less_than_one:
+        return "not_less_than_one";
+    case not_less_than_or_equal_to:
+        return "not_less_than_or_equal_to";
+    case not_greater_than_or_equal_to_zero:
+        return "not_greater_than_or_equal_to_zero";
+    case not_in_inclusive_range:
+        return "not_in_inclusive_range";
     case not_boolean:
         return "not_boolean";
+    case not_valid_enum:
+        return "not_valid_enum";
     case not_unique:
         return "not_unique";
     case not_greater_or_equal:

@@ -20,6 +20,12 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::missing_value)} == "missing_value");
         CHECK(std::string_view{to_string(RuleCode::infinity)} == "infinity");
         CHECK(std::string_view{to_string(RuleCode::not_greater_than_zero)} == "not_greater_than_zero");
+        CHECK(std::string_view{to_string(RuleCode::not_less_than_one)} == "not_less_than_one");
+        CHECK(std::string_view{to_string(RuleCode::not_less_than_or_equal_to)} == "not_less_than_or_equal_to");
+        CHECK(std::string_view{to_string(RuleCode::not_greater_than_or_equal_to_zero)} ==
+              "not_greater_than_or_equal_to_zero");
+        CHECK(std::string_view{to_string(RuleCode::not_in_inclusive_range)} == "not_in_inclusive_range");
+        CHECK(std::string_view{to_string(RuleCode::not_valid_enum)} == "not_valid_enum");
         CHECK(std::string_view{to_string(RuleCode::not_greater_or_equal)} == "not_greater_or_equal");
         CHECK(std::string_view{to_string(RuleCode::not_boolean)} == "not_boolean");
         CHECK(std::string_view{to_string(RuleCode::same_value)} == "same_value");

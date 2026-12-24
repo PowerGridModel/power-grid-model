@@ -28,15 +28,25 @@ from power_grid_model.enum import CalculationType
 from power_grid_model.validation.errors import (
     FaultPhaseError,
     InfinityError,
+    InvalidEnumValueError,
+    InvalidIdError,
     InvalidVoltageRegulationError,
     MissingValueError,
     MissingVoltageAngleMeasurementError,
     MixedCurrentAngleMeasurementTypeError,
     MixedPowerCurrentSensorError,
+    MultiFieldValidationError,
+    NotBetweenOrAtError,
+    NotBooleanError,
     NotGreaterOrEqualError,
     NotGreaterThanError,
+    NotLessOrEqualError,
     NotLessThanError,
+    NotUniqueError,
+    PQSigmaPairError,
+    SameValueError,
     TransformerClockError,
+    TwoValuesZeroError,
     ValidationError,
 )
 
@@ -53,7 +63,7 @@ def _cross_component_validation_issue_json_to_error(issue: Mapping[str, Any]) ->
             raise ValueError(f"Unsupported cross-component validation rule '{issue['rule']}'.")
 
 
-def _simple_validation_issue_json_to_error(
+def _simple_validation_issue_json_to_error(  # noqa: PLR0911, PLR0912
     rule: str, component: CT, field: AT, issue_ids: list[int], details: Mapping[str, Any]
 ) -> ValidationError:
     match rule:
@@ -67,6 +77,25 @@ def _simple_validation_issue_json_to_error(
             return NotGreaterThanError(component, field, issue_ids, 0)
         case "not_greater_or_equal":
             return NotGreaterOrEqualError(component, field, issue_ids, details["ref_value"])
+        case "not_less_than_one":
+            return NotLessThanError(component, field, issue_ids, 1)
+        case "not_less_than_or_equal_to":
+            return NotLessOrEqualError(component, field, issue_ids, details["ref_value"])
+        case "not_greater_than_or_equal_to_zero":
+            return NotGreaterOrEqualError(component, field, issue_ids, 0)
+        case "not_in_inclusive_range":
+            return NotBetweenOrAtError(component, field, issue_ids, details["ref_value"])
+        case "not_boolean":
+            return NotBooleanError(component, field, issue_ids)
+        case "not_unique":
+            return NotUniqueError(component, field, issue_ids)
+        case "not_valid_enum":
+            enum_type = details.get("enum")
+            if enum_type is None:
+                raise ValueError("Invalid enum issue is missing enum metadata.")
+            return InvalidEnumValueError(component, field, issue_ids, enum_type)
+        case "invalid_id":
+            return InvalidIdError(component, field, issue_ids, details.get("ref_components"), details.get("filters"))
         case _:
             raise ValueError(f"Unsupported validation rule '{rule}'.")
 
@@ -81,6 +110,10 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
     field = fields[0] if fields else AT(issue["field"])
     issue_ids = issue["ids"]
     multi_field_error = {
+        "same_value": SameValueError,
+        "two_values_zero": TwoValuesZeroError,
+        "multi_field_validation": MultiFieldValidationError,
+        "pq_sigma_pair": PQSigmaPairError,
         "transformer_clock": TransformerClockError,
         "fault_phase": FaultPhaseError,
         "mixed_current_angle_measurement_type": MixedCurrentAngleMeasurementTypeError,
