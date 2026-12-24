@@ -34,6 +34,9 @@ inline ValidationReport validate_input_with_registry(ConstDataset const& dataset
             continue;
         }
         for (auto const& rule : component_rules.input_rules) {
+            if (!context.is_applicable(rule.condition)) {
+                continue;
+            }
             rule.apply(component_name, context, issues, na_Idx);
         }
     }

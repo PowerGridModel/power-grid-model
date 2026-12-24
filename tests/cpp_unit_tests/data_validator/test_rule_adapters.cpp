@@ -6,7 +6,9 @@
 
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
+#include <power_grid_model/validation/batch.hpp>
 #include <power_grid_model/validation/context.hpp>
+#include <power_grid_model/validation/input.hpp>
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/rule_adapters.hpp>
@@ -118,12 +120,12 @@ TEST_CASE("Unary rule adapter behavior for input data") {
         for (auto const& [condition, options, applied] : cases) {
             CAPTURE(static_cast<int>(condition));
             auto const rule = make_unary_rule(typed_field<decltype(TestInput::value)>("value"), mock_is_nan, condition);
-            ValidationContext context{.input = dataset, .options = options};
-            Issues issues;
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
 
-            rule.apply(TestComponent::name, context, issues, na_Idx);
+            auto const report = validation::detail::validate_input_with_registry(dataset, options, registry);
 
-            CHECK(issues.size() == (applied ? 1 : 0));
+            CHECK(report.valid() != applied);
         }
     }
 
@@ -399,23 +401,22 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
         SUBCASE("not applicable skips rule") {
             DataValidatorOptions const options{.calculation_type = CalculationType::state_estimation};
-            auto context = make_context(input, update, options);
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
-            Issues issues;
-            rule.apply(TestComponent::name, context, issues, 0);
-
-            CHECK(issues.empty());
+            auto const report = validation::detail::validate_batch_with_registry(input, update, options, registry);
+            CHECK(report.valid());
         }
 
         SUBCASE("applicable evaluates rule") {
             DataValidatorOptions const options{.calculation_type = CalculationType::power_flow};
-            auto context = make_context(input, update, options);
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
-            Issues issues;
-            rule.apply(TestComponent::name, context, issues, 0);
-
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().ids == std::vector<ID>{41});
+            auto const report = validation::detail::validate_batch_with_registry(input, update, options, registry);
+            REQUIRE(report.scopes.size() == 1);
+            REQUIRE(report.scopes.front().issues.size() == 1);
+            CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{41});
         }
     }
 

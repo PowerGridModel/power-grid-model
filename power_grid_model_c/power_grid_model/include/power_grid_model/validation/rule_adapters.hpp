@@ -44,32 +44,6 @@ template <class Value> constexpr TypedField<Value> typed_field(std::string_view 
 
 namespace detail {
 
-constexpr bool is_applicable(ConditionalValidationType condition, ValidationContext const& context) {
-    // an unspecified option means "all values are possible", so the condition is applicable
-    auto const matches = [](auto const& option, auto expected) { return option.value_or(expected) == expected; };
-    auto const& options = context.options;
-
-    switch (condition) {
-        using enum ConditionalValidationType;
-        using enum CalculationSymmetry;
-        using enum CalculationType;
-    case always:
-        return true;
-    case only_asymmetric:
-        return matches(options.calculation_symmetry, asymmetric);
-    case only_power_flow:
-        return matches(options.calculation_type, power_flow);
-    case only_state_estimation:
-        return matches(options.calculation_type, state_estimation);
-    case only_short_circuit:
-        return matches(options.calculation_type, short_circuit);
-    default:
-        throw BadInternalEnumValueError{
-            "validation::detail::is_applicable(ConditionalValidationType condition, ValidationContext const& context)",
-            condition};
-    }
-}
-
 template <class Value> inline Value apply_update(Value const& input_value, Value const& update_value) {
     if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
         Value result{input_value};
@@ -388,12 +362,8 @@ inline RuleDefinition make_unary_rule(TypedField<Value> field, RuleType rule,
         .code = RuleType::code,
         .fields = {field.name},
         .apply =
-            [field, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                     Idx /*scenario_idx*/) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
-
+            [field, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                          Idx /*scenario_idx*/) {
                 auto const& dataset = context.get_input();
                 auto const ids_view = meta_data::get_attribute_view(dataset, component_name, "id");
                 if (ids_view.meta_attribute == nullptr) {
@@ -413,6 +383,7 @@ inline RuleDefinition make_unary_rule(TypedField<Value> field, RuleType rule,
                 }
                 rules::apply(rule, values, ids, component_name, field.name, issues);
             },
+        .condition = condition,
     };
 }
 
@@ -424,12 +395,8 @@ inline RuleDefinition make_update_unary_rule(TypedField<Value> field, RuleType r
         .code = RuleType::code,
         .fields = {field.name},
         .apply =
-            [field, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                     Idx scenario_idx) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
-
+            [field, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                          Idx scenario_idx) {
                 auto const& update = context.get_update();
                 auto const attribute =
                     detail::get_typed_attribute_view<Value>(update, component_name, field.name, scenario_idx);
@@ -463,6 +430,7 @@ inline RuleDefinition make_update_unary_rule(TypedField<Value> field, RuleType r
                     apply_to_ids(input_ids);
                 }
             },
+        .condition = condition,
     };
 }
 
@@ -477,11 +445,8 @@ inline RuleDefinition make_multi_field_rule(FieldsTuple fields, RuleType rule,
         .code = RuleType::code,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                      Idx /*scenario_idx*/) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                           Idx /*scenario_idx*/) {
                 auto const& dataset = context.get_input();
                 auto const attributes =
                     detail::get_attribute_views(dataset, component_name, fields, ConstDataset::invalid_index);
@@ -492,6 +457,7 @@ inline RuleDefinition make_multi_field_rule(FieldsTuple fields, RuleType rule,
                 auto const ids = ids_view.as<ID>();
                 detail::add_multi_field_issues(attributes, ids, fields, rule, component_name, issues);
             },
+        .condition = condition,
     };
 }
 
@@ -507,15 +473,13 @@ make_update_multi_field_rule(FieldsTuple fields, RuleType rule,
         .code = RuleType::code,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, rule, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                      Idx scenario_idx) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                           Idx scenario_idx) {
                 auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
                           std::move(invalid_ids));
             },
+        .condition = condition,
     };
 }
 
@@ -530,18 +494,15 @@ inline RuleDefinition make_comparison_rule(FieldsTuple fields, TypedField<Value>
         .code = RuleType::code,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, tested_field, rule, reference, condition](std::string_view component_name,
-                                                               ValidationContext const& context, Issues& issues,
-                                                               Idx /*scenario_idx*/) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields, tested_field, rule, reference](std::string_view component_name, ValidationContext const& context,
+                                                    Issues& issues, Idx /*scenario_idx*/) {
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 auto const ids = meta_data::get_attribute_view(context.get_input(), component_name, "id").as<ID>();
                 detail::add_comparison_issues(attributes, ids, fields, rule, component_name, tested_field.name,
                                               reference, issues);
             },
+        .condition = condition,
     };
 }
 
@@ -556,15 +517,13 @@ make_update_comparison_rule(FieldsTuple fields, TypedField<Value> tested_field, 
         .code = RuleType::code,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, tested_field, rule, reference, condition](
-                std::string_view component_name, ValidationContext const& context, Issues& issues, Idx scenario_idx) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields, tested_field, rule, reference](std::string_view component_name, ValidationContext const& context,
+                                                    Issues& issues, Idx scenario_idx) {
                 auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
                 add_comparison_issue(issues, RuleType::code, component_name, tested_field.name, reference,
                                      std::move(invalid_ids));
             },
+        .condition = condition,
     };
 }
 
@@ -654,11 +613,8 @@ make_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> st
         .code = RuleCode::not_identical,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                Idx /*scenario_idx*/) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                     Idx /*scenario_idx*/) {
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 if (attributes.front().meta_attribute == nullptr) {
@@ -669,6 +625,7 @@ make_enabled_identical_rule(TypedField<Value> value_field, TypedField<Status> st
                 add_issue(issues, RuleCode::not_identical, component_name, std::get<0>(fields).name,
                           detail::find_non_identical_ids<Value, Status>(attributes, ids));
             },
+        .condition = condition,
     };
 }
 
@@ -683,16 +640,14 @@ make_update_enabled_identical_rule(TypedField<Value> value_field, TypedField<Sta
         .code = RuleCode::not_identical,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, condition](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                Idx scenario_idx) {
-                if (!detail::is_applicable(condition, context)) {
-                    return;
-                }
+            [fields](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                     Idx scenario_idx) {
                 auto const effective = detail::get_effective_field_data(context, component_name, fields, scenario_idx);
                 add_issue(issues, RuleCode::not_identical, component_name, std::get<0>(fields).name,
                           detail::find_non_identical_ids(std::get<0>(effective.values), std::get<1>(effective.values),
                                                          effective.ids));
             },
+        .condition = condition,
     };
 }
 

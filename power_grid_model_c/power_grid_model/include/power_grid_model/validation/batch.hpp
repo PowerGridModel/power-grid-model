@@ -68,6 +68,9 @@ inline ValidationReport validate_batch_with_registry(ConstDataset const& input_d
         for (auto const scenario_idx : IdxRange{batch_size}) {
             auto& issues = batch_issues[scenario_idx];
             for (auto const& rule : component_rules.batch_rules) {
+                if (!context.is_applicable(rule.condition)) {
+                    continue;
+                }
                 rule.apply(component_name, context, issues, scenario_idx);
             }
         }
