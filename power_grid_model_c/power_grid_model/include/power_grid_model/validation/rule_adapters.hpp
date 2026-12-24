@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <optional>
 #include <ranges>
 #include <set>
 #include <string_view>
@@ -37,8 +38,6 @@ namespace power_grid_model::validation {
 template <class Value> struct TypedField {
     using value_type = Value;
     std::string_view name;
-
-    static constexpr CType ctype = meta_data::ctype_v<Value>;
 };
 
 template <class Value> constexpr TypedField<Value> typed_field(std::string_view name) { return {.name = name}; }
@@ -192,88 +191,6 @@ inline auto materialize_effective_values(std::array<meta_data::ConstAttributeVie
         input_attributes[indices])...};
 }
 
-template <class FieldsTuple, std::size_t field_count>
-inline auto get_effective_values(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
-                                 std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
-                                 FieldsTuple const& fields, std::vector<ID> const& input_ids,
-                                 meta_data::ConstAttributeView const& update_ids_view) {
-    constexpr auto indices = std::make_index_sequence<field_count>{};
-    auto result = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
-    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
-        return result;
-    }
-
-    auto const update_ids = update_ids_view.as<ID>();
-    bool const has_explicit_ids =
-        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
-
-    std::size_t update_count = narrow_cast<std::size_t>(update_ids.size());
-    for (auto const& attribute : update_attributes) {
-        if (attribute.size == 0) {
-            continue;
-        }
-        if (update_count == 0) {
-            update_count = narrow_cast<std::size_t>(attribute.size);
-        }
-        assert(narrow_cast<std::size_t>(attribute.size) == update_count);
-    }
-    if (!has_explicit_ids && update_count != input_ids.size()) {
-        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
-                                       update_count, input_ids.size())};
-    }
-
-    std::unordered_map<ID, std::size_t> input_indices;
-    if (has_explicit_ids) {
-        input_indices.reserve(input_ids.size());
-        for (std::size_t row{}; row != input_ids.size(); ++row) {
-            input_indices.emplace(input_ids[row], row);
-        }
-    }
-
-    for (std::size_t update_row{}; update_row != update_count; ++update_row) {
-        std::size_t input_row{};
-        if (has_explicit_ids) {
-            ID const update_id = update_ids[update_row];
-            if (is_nan(update_id)) {
-                continue;
-            }
-            auto const found = input_indices.find(update_id);
-            if (found == input_indices.end()) {
-                continue;
-            }
-            input_row = found->second;
-        } else {
-            input_row = update_row;
-        }
-
-        [&]<std::size_t... field_indices>(std::index_sequence<field_indices...>) {
-            ((std::get<field_indices>(result)[input_row] = apply_update(
-                  std::get<field_indices>(result)[input_row],
-                  get_attribute_value<typename std::tuple_element_t<field_indices, FieldsTuple>::value_type>(
-                      update_attributes[field_indices], update_row))),
-             ...);
-        }(indices);
-    }
-    return result;
-}
-
-template <std::size_t field_count> struct EffectiveRuleData {
-    std::array<meta_data::ConstAttributeView, field_count> update_attributes;
-    std::vector<ID> input_ids;
-    meta_data::ConstAttributeView update_ids;
-};
-
-template <class FieldsTuple, std::size_t field_count = std::tuple_size_v<FieldsTuple>>
-inline EffectiveRuleData<field_count> get_effective_rule_data(ValidationContext const& context,
-                                                              std::string_view component_name,
-                                                              FieldsTuple const& fields, Idx scenario_idx) {
-    auto const update_attributes = get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
-    auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
-    return {.update_attributes = update_attributes,
-            .input_ids = input_ids_view.as<ID>() | std::ranges::to<std::vector<ID>>(),
-            .update_ids = meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx)};
-}
-
 template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
 inline void add_multi_field_issues(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                    Ids const& ids, FieldsTuple const& fields, RuleType const& rule,
@@ -281,18 +198,6 @@ inline void add_multi_field_issues(std::array<meta_data::ConstAttributeView, fie
     constexpr auto indices = std::make_index_sequence<field_count>{};
     add_issue(issues, RuleType::code, component_name, get_field_names(fields),
               find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices));
-}
-
-template <class RuleType, class ValuesTuple, std::size_t... indices>
-inline std::vector<ID> find_invalid_effective_ids(ValuesTuple const& values, std::vector<ID> const& ids,
-                                                  RuleType const& rule, std::index_sequence<indices...>) {
-    std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != ids.size(); ++row) {
-        if (std::invoke(rule, std::get<indices>(values)[row]...)) {
-            invalid_ids.push_back(ids[row]);
-        }
-    }
-    return invalid_ids;
 }
 
 template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
@@ -330,6 +235,139 @@ inline std::size_t get_update_row_count(std::array<meta_data::ConstAttributeView
     return row_count;
 }
 
+struct UpdateTarget {
+    std::size_t input_row;
+    ID id;
+};
+
+template <class InputIds, class UpdateIds>
+inline std::optional<UpdateTarget> get_update_target(ValidationContext const& context, std::string_view component_name,
+                                                     InputIds const& input_ids, UpdateIds const& update_ids,
+                                                     std::size_t update_row, bool has_explicit_ids) {
+    if (!has_explicit_ids) {
+        return UpdateTarget{.input_row = update_row, .id = input_ids[update_row]};
+    }
+
+    ID const id = update_ids[update_row];
+    if (is_nan(id)) {
+        return std::nullopt;
+    }
+    auto const found = context.id_to_component_element_map.find(id);
+    if (found == context.id_to_component_element_map.end() || found->second.component_type != component_name) {
+        return std::nullopt;
+    }
+    std::size_t const input_row = narrow_cast<std::size_t>(found->second.element_idx);
+    if (input_row >= input_ids.size()) {
+        return std::nullopt;
+    }
+    return UpdateTarget{.input_row = input_row, .id = id};
+}
+
+template <class FieldsTuple, class RuleType>
+inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context, std::string_view component_name,
+                                               FieldsTuple const& fields, RuleType const& rule, Idx scenario_idx) {
+    constexpr auto field_count = std::tuple_size_v<FieldsTuple>;
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+
+    auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
+    if (input_ids_view.meta_attribute == nullptr) {
+        return {};
+    }
+    auto const input_ids = input_ids_view.as<ID>();
+    auto const input_attributes =
+        get_attribute_views(context.get_input(), component_name, fields, ConstDataset::invalid_index);
+    auto const update_attributes = get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
+    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+        return {};
+    }
+
+    auto const update_ids_view =
+        meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx);
+    auto const update_ids = update_ids_view.as<ID>();
+    bool const has_explicit_ids =
+        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+    std::size_t const update_row_count = get_update_row_count(update_attributes, update_ids_view);
+    if (!has_explicit_ids && update_row_count != input_ids.size()) {
+        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                       update_row_count, input_ids.size())};
+    }
+
+    std::vector<ID> invalid_ids;
+    for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
+        if (!update_row_has_value(update_attributes, fields, update_row, indices)) {
+            continue;
+        }
+        auto const target =
+            get_update_target(context, component_name, input_ids, update_ids, update_row, has_explicit_ids);
+        if (!target) {
+            continue;
+        }
+        if (update_rule_matches(input_attributes, update_attributes, fields, rule, target->input_row, update_row,
+                                indices)) {
+            invalid_ids.push_back(target->id);
+        }
+    }
+    return invalid_ids;
+}
+
+template <class ValuesTuple> struct EffectiveFieldData {
+    std::vector<ID> ids;
+    ValuesTuple values;
+};
+
+template <class FieldsTuple>
+inline auto get_effective_field_data(ValidationContext const& context, std::string_view component_name,
+                                     FieldsTuple const& fields, Idx scenario_idx) {
+    constexpr auto field_count = std::tuple_size_v<FieldsTuple>;
+    constexpr auto indices = std::make_index_sequence<field_count>{};
+
+    auto const input_attributes =
+        get_attribute_views(context.get_input(), component_name, fields, ConstDataset::invalid_index);
+    auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
+    auto const input_ids = input_ids_view.as<ID>() | std::ranges::to<std::vector<ID>>();
+    auto values = materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
+    if (scenario_idx == na_Idx) {
+        return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+    }
+
+    auto const update_attributes = get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
+    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+        return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+    }
+
+    auto const update_ids_view =
+        meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx);
+    auto const update_ids = update_ids_view.as<ID>();
+    bool const has_explicit_ids =
+        !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
+    std::size_t const update_row_count = get_update_row_count(update_attributes, update_ids_view);
+    if (!has_explicit_ids && update_row_count != input_ids.size()) {
+        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
+                                       update_row_count, input_ids.size())};
+    }
+
+    for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
+        if (!update_row_has_value(update_attributes, fields, update_row, indices)) {
+            continue;
+        }
+
+        auto const target =
+            get_update_target(context, component_name, input_ids, update_ids, update_row, has_explicit_ids);
+        if (!target) {
+            continue;
+        }
+        std::size_t const input_row = target->input_row;
+
+        [&]<std::size_t... field_indices>(std::index_sequence<field_indices...>) {
+            ((std::get<field_indices>(values)[input_row] =
+                  get_effective_attribute_value<typename std::tuple_element_t<field_indices, FieldsTuple>::value_type>(
+                      input_attributes[field_indices], update_attributes[field_indices], input_row, update_row)),
+             ...);
+        }(indices);
+    }
+    return EffectiveFieldData{.ids = input_ids, .values = std::move(values)};
+}
+
 template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
 inline void add_comparison_issues(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                   Ids const& ids, FieldsTuple const& fields, RuleType const& rule,
@@ -338,15 +376,6 @@ inline void add_comparison_issues(std::array<meta_data::ConstAttributeView, fiel
     constexpr auto indices = std::make_index_sequence<field_count>{};
     add_comparison_issue(issues, RuleType::code, component_name, field, reference,
                          find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices));
-}
-
-template <class RuleType, class ValuesTuple, class FieldsTuple>
-inline void add_effective_comparison_issues(ValuesTuple const& values, std::vector<ID> const& ids, FieldsTuple const&,
-                                            RuleType const& rule, std::string_view component_name,
-                                            std::string_view field, std::string_view reference, Issues& issues) {
-    constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
-    add_comparison_issue(issues, RuleType::code, component_name, field, reference,
-                         find_invalid_effective_ids(values, ids, rule, indices));
 }
 
 } // namespace detail
@@ -483,65 +512,7 @@ make_update_multi_field_rule(FieldsTuple fields, RuleType rule,
                 if (!detail::is_applicable(condition, context)) {
                     return;
                 }
-                auto const input_ids_view = meta_data::get_attribute_view(context.get_input(), component_name, "id");
-                if (input_ids_view.meta_attribute == nullptr) {
-                    return;
-                }
-                auto const input_ids = input_ids_view.as<ID>();
-                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                          ConstDataset::invalid_index);
-
-                auto const update_attributes =
-                    detail::get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
-                if (std::ranges::all_of(update_attributes, [](auto const& attribute) {
-                        return attribute.meta_attribute == nullptr || attribute.size == 0;
-                    })) {
-                    return;
-                }
-
-                auto const update_ids_view =
-                    meta_data::get_attribute_view(context.get_update(), component_name, "id", scenario_idx);
-                auto const update_ids = update_ids_view.as<ID>();
-                bool const has_explicit_ids =
-                    !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
-                std::size_t const update_row_count = detail::get_update_row_count(update_attributes, update_ids_view);
-                if (!has_explicit_ids && update_row_count != input_ids.size()) {
-                    throw DatasetError{
-                        std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
-                                    update_row_count, input_ids.size())};
-                }
-
-                constexpr auto indices = std::make_index_sequence<field_count>{};
-                std::vector<ID> invalid_ids;
-                for (std::size_t update_row{}; update_row != update_row_count; ++update_row) {
-                    if (!detail::update_row_has_value(update_attributes, fields, update_row, indices)) {
-                        continue;
-                    }
-
-                    std::size_t input_row{};
-                    ID id{na_IntID};
-                    if (has_explicit_ids) {
-                        id = update_ids[update_row];
-                        if (is_nan(id)) {
-                            continue;
-                        }
-                        auto const found = context.id_to_component_element_map.find(id);
-                        if (found == context.id_to_component_element_map.end() ||
-                            found->second.component_type != component_name) {
-                            continue;
-                        }
-                        input_row = narrow_cast<std::size_t>(found->second.element_idx);
-                        assert(input_row < input_ids.size());
-                    } else {
-                        input_row = update_row;
-                        id = input_ids[input_row];
-                    }
-
-                    if (detail::update_rule_matches(input_attributes, update_attributes, fields, rule, input_row,
-                                                    update_row, indices)) {
-                        invalid_ids.push_back(id);
-                    }
-                }
+                auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
                           std::move(invalid_ids));
             },
@@ -590,15 +561,9 @@ make_update_comparison_rule(FieldsTuple fields, TypedField<Value> tested_field, 
                 if (!detail::is_applicable(condition, context)) {
                     return;
                 }
-                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                          ConstDataset::invalid_index);
-                auto const effective_data =
-                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
-                auto const values =
-                    detail::get_effective_values(input_attributes, effective_data.update_attributes, fields,
-                                                 effective_data.input_ids, effective_data.update_ids);
-                detail::add_effective_comparison_issues(values, effective_data.input_ids, fields, rule, component_name,
-                                                        tested_field.name, reference, issues);
+                auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
+                add_comparison_issue(issues, RuleType::code, component_name, tested_field.name, reference,
+                                     std::move(invalid_ids));
             },
     };
 }
@@ -723,19 +688,10 @@ make_update_enabled_identical_rule(TypedField<Value> value_field, TypedField<Sta
                 if (!detail::is_applicable(condition, context)) {
                     return;
                 }
-                auto const input_attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                          ConstDataset::invalid_index);
-                if (input_attributes.front().meta_attribute == nullptr) {
-                    return;
-                }
-                auto const update_attributes =
-                    detail::get_effective_rule_data(context, component_name, fields, scenario_idx);
-                auto const values =
-                    detail::get_effective_values(input_attributes, update_attributes.update_attributes, fields,
-                                                 update_attributes.input_ids, update_attributes.update_ids);
+                auto const effective = detail::get_effective_field_data(context, component_name, fields, scenario_idx);
                 add_issue(issues, RuleCode::not_identical, component_name, std::get<0>(fields).name,
-                          detail::find_non_identical_ids(std::get<0>(values), std::get<1>(values),
-                                                         update_attributes.input_ids));
+                          detail::find_non_identical_ids(std::get<0>(effective.values), std::get<1>(effective.values),
+                                                         effective.ids));
             },
     };
 }

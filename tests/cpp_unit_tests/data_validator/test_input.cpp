@@ -142,18 +142,6 @@ TEST_CASE("Input validation orchestration") {
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
 
-        SUBCASE("unknown field") {
-            RuleDefinition rule{.code = RuleCode::missing_value,
-                                .fields = {"unknown"},
-                                .apply = [](std::string_view, ValidationContext const&, Issues&, Idx) {
-                                    FAIL("rule must not be applied");
-                                }};
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), ValidationRuleMetadataError);
-        }
-
         SUBCASE("incompatible rule CType") {
             auto const rule = make_unary_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
             ValidationRegistry const registry{

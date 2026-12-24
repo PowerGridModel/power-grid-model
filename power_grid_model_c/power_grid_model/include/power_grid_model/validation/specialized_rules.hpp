@@ -40,18 +40,7 @@ inline std::vector<Value> get_input_values(ConstDataset const& dataset, std::str
 template <class FieldsTuple>
 inline auto get_effective_values(ValidationContext const& context, std::string_view component, FieldsTuple fields,
                                  Idx scenario) {
-    auto const input_attributes =
-        validation::detail::get_attribute_views(context.get_input(), component, fields, ConstDataset::invalid_index);
-    auto const input_ids =
-        meta_data::get_component_ids_view(context.get_input(), component) | std::ranges::to<std::vector<ID>>();
-    if (scenario == na_Idx) {
-        constexpr auto indices = std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{};
-        return validation::detail::materialize_effective_values(input_attributes, fields, input_ids.size(), indices);
-    }
-
-    auto const update_data = validation::detail::get_effective_rule_data(context, component, fields, scenario);
-    return validation::detail::get_effective_values(input_attributes, update_data.update_attributes, fields,
-                                                    update_data.input_ids, update_data.update_ids);
+    return validation::detail::get_effective_field_data(context, component, fields, scenario).values;
 }
 
 template <class Value>
@@ -68,23 +57,6 @@ template <class Value> constexpr bool has_finite_value(Value const& value) {
     } else {
         return std::isfinite(value);
     }
-}
-
-inline void add_transformer_clock_issues(ConstDataset const& dataset, std::string_view component,
-                                         std::string_view clock_field, std::string_view winding_from_field,
-                                         std::string_view winding_to_field, Issues& issues) {
-    auto const ids = meta_data::get_component_ids_view(dataset, component) | std::ranges::to<std::vector<ID>>();
-    auto const clocks = get_input_values<IntS>(dataset, component, clock_field);
-    auto const winding_from = get_input_values<WindingType>(dataset, component, winding_from_field);
-    auto const winding_to = get_input_values<WindingType>(dataset, component, winding_to_field);
-    std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != ids.size(); ++row) {
-        if (rules::valid_transformer_clock(clocks[row], winding_from[row], winding_to[row])) {
-            invalid_ids.push_back(ids[row]);
-        }
-    }
-    add_issue(issues, RuleCode::transformer_clock, component,
-              std::vector<std::string_view>{clock_field, winding_from_field, winding_to_field}, std::move(invalid_ids));
 }
 
 inline void add_current_angle_measurement_issues(std::string_view component, ValidationContext const& context,
@@ -306,62 +278,6 @@ inline void add_voltage_regulator_u_ref_issues(ValidationContext const& context,
 
 } // namespace detail
 
-inline void validate_fault_phases(ValidationContext const& context, Issues& issues, Idx scenario) {
-    using ConditionalValidationType::only_short_circuit;
-    if (!validation::detail::is_applicable(only_short_circuit, context)) {
-        return;
-    }
-    auto const fields =
-        std::tuple{typed_field<FaultType>("fault_type"), typed_field<power_grid_model::FaultPhase>("fault_phase")};
-    auto const ids =
-        meta_data::get_component_ids_view(context.get_input(), "fault") | std::ranges::to<std::vector<ID>>();
-    auto const values = detail::get_effective_values(context, "fault", fields, scenario);
-    std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != ids.size(); ++row) {
-        if (rules::valid_fault_phase(std::get<0>(values)[row], std::get<1>(values)[row])) {
-            invalid_ids.push_back(ids[row]);
-        }
-    }
-    add_issue(issues, RuleCode::fault_phase, "fault", validation::detail::get_field_names(fields),
-              std::move(invalid_ids));
-}
-
-inline void validate_voltage_regulator_target_types(ValidationContext const& context, Issues& issues, Idx scenario) {
-    detail::add_voltage_regulator_target_type_issues(context, issues, scenario);
-}
-
-inline void validate_voltage_regulator_u_refs(ValidationContext const& context, Issues& issues, Idx scenario) {
-    detail::add_voltage_regulator_u_ref_issues(context, issues, scenario);
-}
-
-inline RuleDefinition make_transformer_clock_batch_rule() {
-    return {.code = RuleCode::transformer_clock,
-            .fields = {"clock", "winding_from", "winding_to"},
-            .apply = [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
-                detail::add_transformer_clock_issues(context.get_input(), component, "clock", "winding_from",
-                                                     "winding_to", issues);
-            }};
-}
-
-inline RuleDefinition make_three_winding_transformer_clock_batch_rule() {
-    return {.code = RuleCode::transformer_clock,
-            .fields = {"clock_12", "clock_13", "winding_1", "winding_2", "winding_3"},
-            .apply = [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
-                detail::add_transformer_clock_issues(context.get_input(), component, "clock_12", "winding_1",
-                                                     "winding_2", issues);
-                detail::add_transformer_clock_issues(context.get_input(), component, "clock_13", "winding_1",
-                                                     "winding_3", issues);
-            }};
-}
-
-inline RuleDefinition make_fault_phase_batch_rule() {
-    return {.code = RuleCode::fault_phase,
-            .fields = {"fault_type", "fault_phase"},
-            .apply = [](std::string_view, ValidationContext const& context, Issues& issues, Idx scenario) {
-                validate_fault_phases(context, issues, scenario);
-            }};
-}
-
 inline RuleDefinition make_current_angle_measurement_rule() {
     return {.code = RuleCode::mixed_current_angle_measurement_type,
             .fields = {"measured_object", "measured_terminal_type", "angle_measurement_type"},
@@ -400,7 +316,7 @@ inline RuleDefinition make_voltage_regulator_target_type_rule() {
     return {.code = RuleCode::invalid_voltage_regulation,
             .fields = {"regulated_object"},
             .apply = [](std::string_view, ValidationContext const& context, Issues& issues, Idx scenario) {
-                validate_voltage_regulator_target_types(context, issues, scenario);
+                detail::add_voltage_regulator_target_type_issues(context, issues, scenario);
             }};
 }
 
@@ -408,7 +324,7 @@ inline RuleDefinition make_voltage_regulator_u_ref_rule() {
     return {.code = RuleCode::invalid_voltage_regulation,
             .fields = {"u_ref"},
             .apply = [](std::string_view, ValidationContext const& context, Issues& issues, Idx scenario) {
-                validate_voltage_regulator_u_refs(context, issues, scenario);
+                detail::add_voltage_regulator_u_ref_issues(context, issues, scenario);
             }};
 }
 

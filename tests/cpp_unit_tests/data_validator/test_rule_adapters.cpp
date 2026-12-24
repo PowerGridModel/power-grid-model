@@ -726,14 +726,16 @@ TEST_CASE("Multi-field rule adapter behavior") {
     SUBCASE("update comparison rules use effective input values") {
         std::array<TestInput, 2> const input_rows{
             {{.id = 51, .other = 1.0, .value = 2.0}, {.id = 52, .other = 1.0, .value = 2.0}}};
-        std::array<TestUpdate, 2> const update_rows{
-            {{.id = 51, .other = 3.0, .value = power_grid_model::nan},
-             {.id = 52, .other = power_grid_model::nan, .value = power_grid_model::nan}}};
+        std::array<TestUpdate, 2> const update_rows{{{.id = 51, .other = 3.0, .value = power_grid_model::nan},
+                                                     {.id = 52, .other = power_grid_model::nan, .value = 3.0}}};
         auto input = make_empty_dataset(false, "input");
         input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
         ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
         auto const rule =
             make_update_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
                                               typed_field<decltype(TestInput::value)>(TestInput::value_name));
@@ -775,6 +777,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
         ValidationContext update_context{.input = input, .update = update};
+        Issues id_issues;
+        check_input_ids(update_context, id_issues);
+        CHECK(id_issues.empty());
         auto const rule =
             make_update_enabled_identical_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
                                                typed_field<decltype(TestInput::other)>(TestInput::other_name));

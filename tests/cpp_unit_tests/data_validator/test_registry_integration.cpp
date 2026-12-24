@@ -42,7 +42,6 @@ TEST_CASE("Default validation registry") {
 
     SUBCASE("references valid fields") {
         auto const& input_meta = meta_data.get_dataset("input");
-        auto const& update_meta = meta_data.get_dataset("update");
         auto const& registry = default_registry();
         std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
 
@@ -63,7 +62,6 @@ TEST_CASE("Default validation registry") {
             check_rules(input_meta.get_component(component_rules.component), component_rules.input_rules, false);
             check_rules(input_meta.get_component(component_rules.component), component_rules.batch_rules, true);
         }
-        CHECK(power_grid_model::validation::detail::validate_registry(registry, input_meta, &update_meta));
     }
 
     SUBCASE("rule adapters accept empty component buffers") {

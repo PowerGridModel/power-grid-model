@@ -10,7 +10,6 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
-#include "../specialized_rules.hpp"
 
 namespace power_grid_model::validation::components {
 
@@ -231,7 +230,16 @@ inline ComponentRules const& three_winding_transformer_rule_table() {
                                    rules::is_boolean),
             make_update_unary_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_3)>("status_3"),
                                    rules::is_boolean),
-            specialized::make_three_winding_transformer_clock_batch_rule()}};
+            make_multi_field_rule(
+                std::tuple{typed_field<decltype(ThreeWindingTransformerInput::clock_12)>("clock_12"),
+                           typed_field<decltype(ThreeWindingTransformerInput::winding_1)>("winding_1"),
+                           typed_field<decltype(ThreeWindingTransformerInput::winding_2)>("winding_2")},
+                rules::valid_transformer_clock),
+            make_multi_field_rule(
+                std::tuple{typed_field<decltype(ThreeWindingTransformerInput::clock_13)>("clock_13"),
+                           typed_field<decltype(ThreeWindingTransformerInput::winding_1)>("winding_1"),
+                           typed_field<decltype(ThreeWindingTransformerInput::winding_3)>("winding_3")},
+                rules::valid_transformer_clock)}};
     return component_rules;
 }
 

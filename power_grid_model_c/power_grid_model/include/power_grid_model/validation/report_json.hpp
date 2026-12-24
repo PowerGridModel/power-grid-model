@@ -87,8 +87,6 @@ inline nlohmann::json to_json(ValidationIssue const& issue) {
         {"rule", std::string{to_string(issue.rule)}}, {"component", issue.component}, {"ids", issue.ids}};
     assert(!issue.fields.empty());
     if (issue.fields.size() == 1) {
-        // TODO (nitbharambe): Remove "field" from json.
-        // It is fully routed till report via fields.
         result["field"] = issue.fields.front();
     } else {
         result["fields"] = issue.fields;

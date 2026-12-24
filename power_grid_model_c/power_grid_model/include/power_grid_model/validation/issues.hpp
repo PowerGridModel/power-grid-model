@@ -7,7 +7,6 @@
 #include "../common/common.hpp"
 
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -80,9 +79,11 @@ inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
 
 inline void add_comparison_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
                                  std::string_view reference, std::vector<ID> ids = {}) {
-    std::size_t const previous_size = issues.size();
+    if (ids.empty()) {
+        return;
+    }
     add_issue(issues, rule, component, field, std::move(ids));
-    if (issues.size() != previous_size && !reference.empty()) {
+    if (!reference.empty()) {
         issues.back().reference = reference;
     }
 }

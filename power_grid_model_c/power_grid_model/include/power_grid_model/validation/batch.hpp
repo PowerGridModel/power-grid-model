@@ -16,7 +16,6 @@
 #include "../common/counting_iterator.hpp"
 #include "../common/typing.hpp"
 
-#include <cassert>
 #include <cstddef>
 #include <string_view>
 #include <utility>
@@ -45,7 +44,6 @@ inline ValidationReport validate_batch_with_registry(ConstDataset const& input_d
                                                      DataValidatorOptions const& options,
                                                      ValidationRegistry const& registry) {
     validate_batch_dataset_type(input_dataset, update_dataset);
-    assert(detail::validate_registry(registry, input_dataset.dataset(), &update_dataset.dataset()));
     Idx const batch_size = update_dataset.batch_size();
     if (batch_size == Idx{0}) {
         return report_issues({}, {});

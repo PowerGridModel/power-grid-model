@@ -10,7 +10,6 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
-#include "../specialized_rules.hpp"
 
 namespace power_grid_model::validation::components {
 
@@ -95,7 +94,10 @@ inline ComponentRules const& transformer_rule_table() {
             make_update_unary_rule(typed_field<decltype(TransformerUpdate::from_status)>("from_status"),
                                    rules::is_boolean),
             make_update_unary_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"), rules::is_boolean),
-            specialized::make_transformer_clock_batch_rule()}};
+            make_multi_field_rule(std::tuple{typed_field<decltype(TransformerInput::clock)>("clock"),
+                                             typed_field<decltype(TransformerInput::winding_from)>("winding_from"),
+                                             typed_field<decltype(TransformerInput::winding_to)>("winding_to")},
+                                  rules::valid_transformer_clock)}};
     return component_rules;
 }
 
