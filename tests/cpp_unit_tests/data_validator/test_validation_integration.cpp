@@ -465,6 +465,83 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
 }
 
+TEST_CASE("Batch validation skips immutable specialized rules") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    SUBCASE("mixed power and current sensor measurements") {
+        std::array<SymPowerSensorInput, 1> const power_sensors{
+            {{.id = 50, .measured_object = 10, .measured_terminal_type = MeasuredTerminalType::branch_from}}};
+        std::array<SymCurrentSensorInput, 1> const current_sensors{
+            {{.id = 51, .measured_object = 10, .measured_terminal_type = MeasuredTerminalType::branch_from}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_power_sensor", power_sensors.size(), power_sensors.size(), nullptr,
+                                 power_sensors.data());
+        input_dataset.add_buffer("sym_current_sensor", current_sensors.size(), current_sensors.size(), nullptr,
+                                 current_sensors.data());
+
+        std::array<SymPowerSensorUpdate, 1> const updates{{{.id = 50}}};
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("sym_power_sensor", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(input_dataset, update_dataset,
+                                                {.calculation_type = CalculationType::state_estimation,
+                                                 .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        CHECK(report.scopes.empty());
+        CHECK(report.valid());
+    }
+
+    SUBCASE("current angle measurement type consistency") {
+        std::array<SymCurrentSensorInput, 2> const sensors{
+            {{.id = 60,
+              .measured_object = 10,
+              .measured_terminal_type = MeasuredTerminalType::branch_from,
+              .angle_measurement_type = AngleMeasurementType::local_angle},
+             {.id = 61,
+              .measured_object = 10,
+              .measured_terminal_type = MeasuredTerminalType::branch_from,
+              .angle_measurement_type = AngleMeasurementType::global_angle}}};
+        std::array<SymVoltageSensorInput, 1> const voltage_sensors{
+            {{.id = 62, .measured_object = 1, .u_angle_measured = 0.0}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_current_sensor", sensors.size(), sensors.size(), nullptr, sensors.data());
+        input_dataset.add_buffer("sym_voltage_sensor", voltage_sensors.size(), voltage_sensors.size(), nullptr,
+                                 voltage_sensors.data());
+
+        std::array<SymCurrentSensorUpdate, 1> const updates{{{.id = 60}}};
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("sym_current_sensor", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(input_dataset, update_dataset,
+                                                {.calculation_type = CalculationType::state_estimation,
+                                                 .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        CHECK(report.scopes.empty());
+        CHECK(report.valid());
+    }
+
+    SUBCASE("voltage regulator target type") {
+        std::array<LoadGenInput<symmetric_t>, 1> const loads{{{.id = 70, .node = 1, .type = LoadGenType::const_i}}};
+        std::array<VoltageRegulatorInput, 1> const regulators{{{.id = 71, .regulated_object = 70}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_load", loads.size(), loads.size(), nullptr, loads.data());
+        input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+
+        std::array<VoltageRegulatorUpdate, 1> const updates{{{.id = 71}}};
+        ConstDataset update_dataset{true, 1, "update", meta_data};
+        update_dataset.add_buffer("voltage_regulator", updates.size(), updates.size(), nullptr, updates.data());
+
+        auto const report = validate_batch_data(
+            input_dataset, update_dataset,
+            {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        CHECK(report.scopes.empty());
+        CHECK(report.valid());
+    }
+}
+
 TEST_CASE("Batch validation ignores non-updateable transformer clock fields") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;

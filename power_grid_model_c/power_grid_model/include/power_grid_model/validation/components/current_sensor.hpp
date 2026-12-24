@@ -64,7 +64,7 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
                              rules::is_finite),
             make_update_rule(typed_field<decltype(CurrentSensorUpdate<sym>::i_angle_measured)>("i_angle_measured"),
                              rules::is_finite),
-            specialized::make_current_angle_measurement_rule(), specialized::make_global_current_voltage_angle_rule()}};
+            specialized::make_global_current_voltage_angle_rule()}};
 }
 } // namespace detail
 

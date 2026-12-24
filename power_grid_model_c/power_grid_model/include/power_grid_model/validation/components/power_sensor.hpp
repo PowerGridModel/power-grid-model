@@ -59,8 +59,7 @@ template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::s
                              rules::is_greater_than_zero),
             make_update_rule(std::tuple{typed_field<decltype(PowerSensorInput<sym>::p_sigma)>("p_sigma"),
                                         typed_field<decltype(PowerSensorInput<sym>::q_sigma)>("q_sigma")},
-                             rules::valid_pq_sigma, only_state_estimation),
-            specialized::make_mixed_sensor_rule()}};
+                             rules::valid_pq_sigma, only_state_estimation)}};
 }
 } // namespace detail
 

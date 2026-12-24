@@ -42,7 +42,7 @@ inline ComponentRules const& voltage_regulator_rule_table() {
             make_update_rule(typed_field<decltype(VoltageRegulatorUpdate::q_max)>("q_max"), rules::is_finite),
             make_update_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
                                               typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")),
-            specialized::make_voltage_regulator_target_type_rule(), specialized::make_voltage_regulator_u_ref_rule()}};
+            specialized::make_voltage_regulator_u_ref_rule()}};
     return component_rules;
 }
 
