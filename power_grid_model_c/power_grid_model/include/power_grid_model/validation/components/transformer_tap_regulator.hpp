@@ -20,59 +20,56 @@ inline ComponentRules const& transformer_tap_regulator_rule_table() {
     static ComponentRules const component_rules{
         .component = "transformer_tap_regulator",
         .input_rules =
-            {make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object"),
+            {make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object"),
                              rules::is_required),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_required),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_boolean),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_required),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_boolean),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
                              rules::is_required, only_power_flow),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
                              rules::is_enum<ControlSide>),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_required,
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_required,
                              only_power_flow),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_finite),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_finite),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"),
                              rules::is_greater_than_or_equal_to_zero),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"), rules::is_required,
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"), rules::is_required,
                              only_power_flow),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"), rules::is_finite),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"), rules::is_finite),
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_band)>("u_band"),
                              rules::is_greater_than_zero),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_r)>(
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_r)>(
                                  "line_drop_compensation_r"),
                              rules::is_finite),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_r)>(
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_r)>(
                                  "line_drop_compensation_r"),
                              rules::is_greater_than_or_equal_to_zero),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_x)>(
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_x)>(
                                  "line_drop_compensation_x"),
                              rules::is_finite),
-             make_unary_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_x)>(
+             make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::line_drop_compensation_x)>(
                                  "line_drop_compensation_x"),
                              rules::is_greater_than_or_equal_to_zero)},
         .batch_rules = {
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::status)>("status"),
-                                   rules::is_boolean),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_set)>("u_set"),
-                                   rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_set)>("u_set"),
-                                   rules::is_greater_than_or_equal_to_zero),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_band)>("u_band"),
-                                   rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_band)>("u_band"),
-                                   rules::is_greater_than_zero),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_r)>(
-                                       "line_drop_compensation_r"),
-                                   rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_r)>(
-                                       "line_drop_compensation_r"),
-                                   rules::is_greater_than_or_equal_to_zero),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_x)>(
-                                       "line_drop_compensation_x"),
-                                   rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_x)>(
-                                       "line_drop_compensation_x"),
-                                   rules::is_greater_than_or_equal_to_zero)}};
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::status)>("status"), rules::is_boolean),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_set)>("u_set"), rules::is_finite),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_set)>("u_set"),
+                             rules::is_greater_than_or_equal_to_zero),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_band)>("u_band"), rules::is_finite),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::u_band)>("u_band"),
+                             rules::is_greater_than_zero),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_r)>(
+                                 "line_drop_compensation_r"),
+                             rules::is_finite),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_r)>(
+                                 "line_drop_compensation_r"),
+                             rules::is_greater_than_or_equal_to_zero),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_x)>(
+                                 "line_drop_compensation_x"),
+                             rules::is_finite),
+            make_update_rule(typed_field<decltype(TransformerTapRegulatorUpdate::line_drop_compensation_x)>(
+                                 "line_drop_compensation_x"),
+                             rules::is_greater_than_or_equal_to_zero)}};
     return component_rules;
 }
 

@@ -19,25 +19,24 @@ inline ComponentRules const& shunt_rule_table() {
 
     static ComponentRules const component_rules{
         .component = "shunt",
-        .input_rules = {make_unary_rule(typed_field<decltype(ShuntInput::node)>("node"), rules::is_required),
-                        make_unary_rule(typed_field<decltype(ShuntInput::status)>("status"), rules::is_required),
-                        make_unary_rule(typed_field<decltype(ShuntInput::status)>("status"), rules::is_boolean),
-                        make_unary_rule(typed_field<decltype(ShuntInput::g1)>("g1"), rules::is_required),
-                        make_unary_rule(typed_field<decltype(ShuntInput::g1)>("g1"), rules::is_finite),
-                        make_unary_rule(typed_field<decltype(ShuntInput::b1)>("b1"), rules::is_required),
-                        make_unary_rule(typed_field<decltype(ShuntInput::b1)>("b1"), rules::is_finite),
-                        make_unary_rule(typed_field<decltype(ShuntInput::g0)>("g0"), rules::is_required,
+        .input_rules = {make_input_rule(typed_field<decltype(ShuntInput::node)>("node"), rules::is_required),
+                        make_input_rule(typed_field<decltype(ShuntInput::status)>("status"), rules::is_required),
+                        make_input_rule(typed_field<decltype(ShuntInput::status)>("status"), rules::is_boolean),
+                        make_input_rule(typed_field<decltype(ShuntInput::g1)>("g1"), rules::is_required),
+                        make_input_rule(typed_field<decltype(ShuntInput::g1)>("g1"), rules::is_finite),
+                        make_input_rule(typed_field<decltype(ShuntInput::b1)>("b1"), rules::is_required),
+                        make_input_rule(typed_field<decltype(ShuntInput::b1)>("b1"), rules::is_finite),
+                        make_input_rule(typed_field<decltype(ShuntInput::g0)>("g0"), rules::is_required,
                                         only_asymmetric),
-                        make_unary_rule(typed_field<decltype(ShuntInput::g0)>("g0"), rules::is_finite),
-                        make_unary_rule(typed_field<decltype(ShuntInput::b0)>("b0"), rules::is_required,
+                        make_input_rule(typed_field<decltype(ShuntInput::g0)>("g0"), rules::is_finite),
+                        make_input_rule(typed_field<decltype(ShuntInput::b0)>("b0"), rules::is_required,
                                         only_asymmetric),
-                        make_unary_rule(typed_field<decltype(ShuntInput::b0)>("b0"), rules::is_finite)},
-        .batch_rules = {
-            make_update_unary_rule(typed_field<decltype(ApplianceUpdate::status)>("status"), rules::is_boolean),
-            make_update_unary_rule(typed_field<decltype(ShuntUpdate::g1)>("g1"), rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(ShuntUpdate::b1)>("b1"), rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(ShuntUpdate::g0)>("g0"), rules::is_finite),
-            make_update_unary_rule(typed_field<decltype(ShuntUpdate::b0)>("b0"), rules::is_finite)}};
+                        make_input_rule(typed_field<decltype(ShuntInput::b0)>("b0"), rules::is_finite)},
+        .batch_rules = {make_update_rule(typed_field<decltype(ApplianceUpdate::status)>("status"), rules::is_boolean),
+                        make_update_rule(typed_field<decltype(ShuntUpdate::g1)>("g1"), rules::is_finite),
+                        make_update_rule(typed_field<decltype(ShuntUpdate::b1)>("b1"), rules::is_finite),
+                        make_update_rule(typed_field<decltype(ShuntUpdate::g0)>("g0"), rules::is_finite),
+                        make_update_rule(typed_field<decltype(ShuntUpdate::b0)>("b0"), rules::is_finite)}};
     return component_rules;
 }
 

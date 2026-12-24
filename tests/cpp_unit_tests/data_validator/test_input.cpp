@@ -143,7 +143,7 @@ TEST_CASE("Input validation orchestration") {
         dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
 
         SUBCASE("incompatible rule CType") {
-            auto const rule = make_unary_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
+            auto const rule = make_input_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
             ValidationRegistry const registry{
                 {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
 
@@ -151,7 +151,7 @@ TEST_CASE("Input validation orchestration") {
         }
 
         SUBCASE("field CType differs from its declared type") {
-            auto const rule = make_multi_field_rule(
+            auto const rule = make_input_rule(
                 std::tuple{typed_field<double>(TestInput::id_name), typed_field<double>(TestInput::value_name)},
                 rules::not_both_zero);
             ValidationRegistry const registry{

@@ -163,14 +163,14 @@ TEST_CASE("Validation integration") {
                                                    .calculation_symmetry = CalculationSymmetry::symmetric});
 
         REQUIRE(report.scopes.size() == 1);
-        std::vector<std::string> references;
+        std::vector<std::vector<std::string>> fields;
         for (auto const& issue : report.scopes.front().issues) {
             if (issue.rule == RuleCode::not_greater_or_equal) {
-                references.push_back(issue.reference);
+                fields.push_back(issue.fields);
             }
         }
-        std::ranges::sort(references);
-        CHECK(references == std::vector<std::string>{"p0/sn", "pk/sn"});
+        std::ranges::sort(fields);
+        CHECK(fields == std::vector<std::vector<std::string>>{{"i0", "p0", "sn"}, {"uk", "pk", "sn"}});
     }
 
     SUBCASE("input validation reports three-winding ratio references") {
@@ -213,14 +213,14 @@ TEST_CASE("Validation integration") {
                                                    .calculation_symmetry = CalculationSymmetry::symmetric});
 
         REQUIRE(report.scopes.size() == 1);
-        std::vector<std::string> references;
+        std::vector<std::vector<std::string>> fields;
         for (auto const& issue : report.scopes.front().issues) {
             if (issue.rule == RuleCode::not_greater_or_equal) {
-                references.push_back(issue.reference);
+                fields.push_back(issue.fields);
             }
         }
-        std::ranges::sort(references);
-        CHECK(references == std::vector<std::string>{"pk_12/sn_1", "pk_12/sn_2"});
+        std::ranges::sort(fields);
+        CHECK(fields == std::vector<std::vector<std::string>>{{"uk_12", "pk_12", "sn_1"}, {"uk_12", "pk_12", "sn_2"}});
     }
 
     SUBCASE("input validation reports voltage regulator limit ordering") {
@@ -238,8 +238,8 @@ TEST_CASE("Validation integration") {
             return value.rule == RuleCode::not_greater_or_equal;
         });
         REQUIRE(issue != report.scopes.front().issues.end());
-        CHECK(issue->fields == std::vector<std::string>{"q_max"});
-        CHECK(issue->reference == "q_min");
+        CHECK(issue->fields == std::vector<std::string>{"q_max", "q_min"});
+        CHECK(issue->reference.empty());
     }
 
     SUBCASE("input validation reports inconsistent current angle types") {
@@ -465,6 +465,38 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
 }
 
+TEST_CASE("Batch validation ignores non-updateable transformer clock fields") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    std::array<TransformerInput, 1> const transformers{
+        {{.id = 30, .winding_from = WindingType::wye, .winding_to = WindingType::wye_n, .clock = 1}}};
+    std::array<ThreeWindingTransformerInput, 1> const three_winding_transformers{{{.id = 31,
+                                                                                   .winding_1 = WindingType::wye,
+                                                                                   .winding_2 = WindingType::wye_n,
+                                                                                   .winding_3 = WindingType::wye,
+                                                                                   .clock_12 = 1,
+                                                                                   .clock_13 = 0}}};
+    ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+    input_dataset.add_buffer("three_winding_transformer", three_winding_transformers.size(),
+                             three_winding_transformers.size(), nullptr, three_winding_transformers.data());
+
+    std::array<TransformerUpdate, 1> const transformer_updates{{{.id = 30}}};
+    std::array<ThreeWindingTransformerUpdate, 1> const three_winding_updates{{{.id = 31}}};
+    ConstDataset update_dataset{true, 1, "update", meta_data};
+    update_dataset.add_buffer("transformer", transformer_updates.size(), transformer_updates.size(), nullptr,
+                              transformer_updates.data());
+    update_dataset.add_buffer("three_winding_transformer", three_winding_updates.size(), three_winding_updates.size(),
+                              nullptr, three_winding_updates.data());
+
+    auto const report = validate_batch_data(input_dataset, update_dataset, {});
+
+    CHECK(report.scopes.empty());
+    CHECK(report.valid());
+}
+
 TEST_CASE("Batch validation reports effective multi-field values") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
@@ -553,8 +585,8 @@ TEST_CASE("Batch validation reports effective dynamic comparisons") {
         return value.rule == RuleCode::not_greater_or_equal;
     });
     REQUIRE(issue != report.scopes.front().issues.end());
-    CHECK(issue->fields == std::vector<std::string>{"q_max"});
-    CHECK(issue->reference == "q_min");
+    CHECK(issue->fields == std::vector<std::string>{"q_max", "q_min"});
+    CHECK(issue->reference.empty());
 }
 
 TEST_CASE("Batch validation updates specialized effective values") {
