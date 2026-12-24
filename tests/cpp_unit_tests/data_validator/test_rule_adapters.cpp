@@ -40,8 +40,6 @@ TEST_CASE("Unary rule adapter behavior for input data") {
     SUBCASE("maps one field to an issue") {
         auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>("value"), mock_is_nan);
         CHECK(rule.code == RuleCode::missing_value);
-        REQUIRE(rule.fields.size() == 1);
-        CHECK(rule.fields.front() == TestInput::value_name);
 
         SUBCASE("row data") {
             std::array<TestInput, 2> const rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
@@ -190,11 +188,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_negative);
 
         CHECK(nan_rule.code == RuleCode::missing_value);
-        REQUIRE(nan_rule.fields.size() == 1);
-        CHECK(nan_rule.fields.front() == TestUpdate::value_name);
         CHECK(negative_rule.code == RuleCode::not_greater_than_zero);
-        REQUIRE(negative_rule.fields.size() == 1);
-        CHECK(negative_rule.fields.front() == TestUpdate::value_name);
 
         auto const check_formats = [&](bool input_columnar, bool update_columnar) {
             auto const input = make_input(input_columnar);
@@ -490,7 +484,6 @@ TEST_CASE("Multi-field rule adapter behavior") {
                                           rules::not_both_zero);
 
         CHECK(rule.code == RuleCode::two_values_zero);
-        CHECK(rule.fields == std::vector<std::string_view>{TestInput::other_name, TestInput::value_name});
 
         Issues issues;
         rule.apply(TestComponent::name, context, issues, na_Idx);

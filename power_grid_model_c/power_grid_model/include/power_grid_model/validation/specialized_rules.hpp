@@ -280,7 +280,6 @@ inline void add_voltage_regulator_u_ref_issues(ValidationContext const& context,
 
 inline RuleDefinition make_current_angle_measurement_rule() {
     return {.code = RuleCode::mixed_current_angle_measurement_type,
-            .fields = {"measured_object", "measured_terminal_type", "angle_measurement_type"},
             .apply = [](std::string_view component, ValidationContext const& context, Issues& issues,
                         Idx) { detail::add_current_angle_measurement_issues(component, context, issues); },
             .condition = ConditionalValidationType::only_state_estimation};
@@ -288,7 +287,6 @@ inline RuleDefinition make_current_angle_measurement_rule() {
 
 inline RuleDefinition make_mixed_sensor_rule() {
     return {.code = RuleCode::mixed_power_current_sensor,
-            .fields = {"measured_object", "measured_terminal_type"},
             .apply =
                 [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
                     detail::add_mixed_sensor_issues(component, "sym_current_sensor", context, issues);
@@ -300,7 +298,6 @@ inline RuleDefinition make_mixed_sensor_rule() {
 inline RuleDefinition make_global_current_voltage_angle_rule() {
     return {
         .code = RuleCode::missing_voltage_angle_measurement,
-        .fields = {"angle_measurement_type"},
         .apply = [](std::string_view component, ValidationContext const& context, Issues& issues,
                     Idx scenario) { detail::add_missing_voltage_angle_issues(component, context, issues, scenario); },
         .condition = ConditionalValidationType::only_state_estimation};
@@ -308,7 +305,6 @@ inline RuleDefinition make_global_current_voltage_angle_rule() {
 
 inline RuleDefinition make_voltage_regulator_target_type_rule() {
     return {.code = RuleCode::invalid_voltage_regulation,
-            .fields = {"regulated_object"},
             .apply = [](std::string_view, ValidationContext const& context, Issues& issues, Idx scenario) {
                 detail::add_voltage_regulator_target_type_issues(context, issues, scenario);
             }};
@@ -316,7 +312,6 @@ inline RuleDefinition make_voltage_regulator_target_type_rule() {
 
 inline RuleDefinition make_voltage_regulator_u_ref_rule() {
     return {.code = RuleCode::invalid_voltage_regulation,
-            .fields = {"u_ref"},
             .apply = [](std::string_view, ValidationContext const& context, Issues& issues, Idx scenario) {
                 detail::add_voltage_regulator_u_ref_issues(context, issues, scenario);
             }};

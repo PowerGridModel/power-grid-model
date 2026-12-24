@@ -35,11 +35,9 @@ TEST_CASE("Batch validation orchestration") {
         std::vector<int> calls;
         RuleDefinition input_rule{
             .code = RuleCode::missing_value,
-            .fields = {"value"},
             .apply = [&calls](std::string_view, ValidationContext const&, Issues&, Idx) { calls.push_back(1); }};
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
-            .fields = {TestUpdate::value_name},
             .apply = [&calls](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
                 calls.push_back(2);
                 CHECK(context.options.calculation_type == CalculationType::state_estimation);
@@ -89,7 +87,6 @@ TEST_CASE("Batch validation orchestration") {
         bool called = false;
         RuleDefinition rule{
             .code = RuleCode::not_boolean,
-            .fields = {TestUpdate::value_name},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
         ValidationRegistry const registry{{.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
 
@@ -108,7 +105,6 @@ TEST_CASE("Batch validation orchestration") {
 
         Idx call_count{};
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {TestUpdate::value_name},
                                   .apply = [&call_count](std::string_view component_name, ValidationContext const&,
                                                          Issues& issues, Idx scenario_idx) {
                                       ++call_count;
@@ -146,7 +142,6 @@ TEST_CASE("Batch validation orchestration") {
 
         Idx call_count{};
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {TestUpdate::value_name},
                                   .apply = [&call_count](std::string_view component_name, ValidationContext const&,
                                                          Issues& issues, Idx scenario_idx) {
                                       ++call_count;
@@ -186,7 +181,6 @@ TEST_CASE("Batch validation orchestration") {
         bool called = false;
         RuleDefinition batch_rule{
             .code = RuleCode::not_boolean,
-            .fields = {TestUpdate::value_name},
             .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; }};
 
         ValidationRegistry const registry{
@@ -212,7 +206,6 @@ TEST_CASE("Batch validation orchestration") {
 
         bool called = false;
         RuleDefinition batch_rule{.code = RuleCode::not_greater_than_zero,
-                                  .fields = {TestUpdate::value_name},
                                   .apply = [&called](std::string_view component_name, ValidationContext const&,
                                                      Issues& issues, Idx scenario_idx) {
                                       called = true;
@@ -248,7 +241,6 @@ TEST_CASE("Batch validation orchestration") {
 
         std::vector<std::string_view> called_components;
         RuleDefinition batch_rule{.code = RuleCode::not_boolean,
-                                  .fields = {TestUpdate::value_name},
                                   .apply = [&called_components](std::string_view component_name,
                                                                 ValidationContext const&, Issues&,
                                                                 Idx) { called_components.push_back(component_name); }};

@@ -20,7 +20,6 @@ struct ValidationContext;
 
 struct RuleDefinition {
     RuleCode code;
-    std::vector<std::string_view> fields;
     std::function<void(std::string_view component, ValidationContext const&, Issues&, Idx)> apply;
     ConditionalValidationType condition{ConditionalValidationType::always};
 };
