@@ -58,15 +58,15 @@ template <class Fields> inline auto normalize_fields(Fields fields) {
 
 template <class Value> inline Value apply_update(Value const& input_value, Value const& update_value) {
     if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
-        Value result{input_value};
+        Value result{update_value};
         for (Idx phase{}; phase != 3; ++phase) {
-            if (!is_nan(update_value(phase))) {
-                result(phase) = update_value(phase);
+            if (is_nan(result(phase))) {
+                result(phase) = input_value(phase);
             }
         }
         return result;
     } else {
-        return is_nan(update_value) ? input_value : update_value;
+        return input_value;
     }
 }
 
@@ -143,15 +143,12 @@ template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids,
 inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                         Ids const& ids, FieldsTuple const&, RuleType const& rule,
                                         std::index_sequence<indices...>) {
-    if (ids.empty()) {
-        return {};
-    }
     if (std::ranges::all_of(attributes, [](auto const& attribute) { return attribute.size == 0; })) {
-        if (std::invoke(rule,
-                        meta_data::nan_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>()...)) {
+        if constexpr (RuleType::code == RuleCode::missing_value) {
             return ids | std::ranges::to<std::vector<ID>>();
+        } else {
+            return {};
         }
-        return {};
     }
 
     std::vector<ID> invalid_ids;
@@ -177,15 +174,6 @@ inline auto materialize_effective_values(std::array<meta_data::ConstAttributeVie
     };
     return std::tuple{materialize.template operator()<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
         input_attributes[indices])...};
-}
-
-template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids>
-inline void add_rule_issues(std::array<meta_data::ConstAttributeView, field_count> const& attributes, Ids const& ids,
-                            FieldsTuple const& fields, RuleType const& rule, std::string_view component_name,
-                            Issues& issues) {
-    constexpr auto indices = std::make_index_sequence<field_count>{};
-    auto invalid_ids = find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
-    add_issue(issues, RuleType::code, component_name, get_field_names(fields), std::move(invalid_ids));
 }
 
 template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
@@ -245,9 +233,7 @@ inline std::optional<UpdateTarget> get_update_target(ValidationContext const& co
         return std::nullopt;
     }
     std::size_t const input_row = narrow_cast<std::size_t>(found->second.element_idx);
-    if (input_row >= input_ids.size()) {
-        return std::nullopt;
-    }
+    assert(input_row < input_ids.size());
     return UpdateTarget{.input_row = input_row, .id = id};
 }
 
@@ -373,15 +359,14 @@ inline RuleDefinition make_input_rule(Fields fields_argument, RuleType rule,
         .apply =
             [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
                            Idx /*scenario_idx*/) {
-                auto const& dataset = context.get_input();
-                auto const ids_view = meta_data::get_attribute_view(dataset, component_name, "id");
-                if (ids_view.meta_attribute == nullptr) {
-                    return;
-                }
-                auto const attributes =
-                    detail::get_attribute_views(dataset, component_name, fields, ConstDataset::invalid_index);
-                auto const ids = ids_view.as<ID>();
-                detail::add_rule_issues(attributes, ids, fields, rule, component_name, issues);
+                auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
+                auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
+                                                                    ConstDataset::invalid_index);
+                constexpr auto indices = std::make_index_sequence<field_count>{};
+                auto invalid_ids =
+                    detail::find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
+                add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
+                          std::move(invalid_ids));
             },
         .condition = condition,
     };

@@ -135,37 +135,21 @@ TEST_CASE("Unary rule adapter behavior for input data") {
         }
     }
 
-    SUBCASE("evaluates a missing attribute default once") {
+    SUBCASE("skips non-required rules when the attribute is omitted") {
         std::array<ID, 2> const ids{41, 42};
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
         ValidationContext context{.input = dataset};
+        int calls{};
+        auto const rule =
+            make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), CountingRule{calls, true});
+        Issues issues;
 
-        SUBCASE("default passes") {
-            int calls{};
-            auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
-                                              CountingRule{calls, false});
-            Issues issues;
+        rule.apply(TestComponent::name, context, issues, na_Idx);
 
-            rule.apply(TestComponent::name, context, issues, na_Idx);
-
-            CHECK(issues.empty());
-            CHECK(calls == 1);
-        }
-
-        SUBCASE("default fails") {
-            int calls{};
-            auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name),
-                                              CountingRule{calls, true});
-            Issues issues;
-
-            rule.apply(TestComponent::name, context, issues, na_Idx);
-
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().ids == std::vector<ID>{41, 42});
-            CHECK(calls == 1);
-        }
+        CHECK(issues.empty());
+        CHECK(calls == 0);
     }
 }
 
