@@ -58,13 +58,8 @@ TEST_CASE("Validation integration") {
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
         CHECK(report.is_batch);
-        REQUIRE(report.scopes.size() == 1);
-        CHECK(report.scopes.front().scenario == na_Idx);
-        REQUIRE(report.scopes.front().issues.size() == 1);
-        CHECK(report.scopes.front().issues[0].rule == RuleCode::not_boolean);
-        CHECK(report.scopes.front().issues[0].component == "line");
-        CHECK(report.scopes.front().issues[0].field == "from_status");
-        CHECK(report.scopes.front().issues[0].ids == std::vector<ID>{10});
+        CHECK(report.scopes.empty());
+        CHECK(report.is_valid);
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
@@ -89,20 +84,20 @@ TEST_CASE("Validation integration") {
     }
 }
 
-// TODO (nitbharambe): Address may_fail after implementing update scenario validation
-TEST_CASE("Batch validation reports invalid update scenario values (not implemented yet)" * doctest::may_fail()) {
+TEST_CASE("Batch validation reports invalid update scenario values") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
     std::vector<LineInput> const lines{
         {.id = 10, .from_node = 1, .to_node = 2, .from_status = 1, .to_status = 1, .r1 = 1.0}};
-    std::vector<BranchUpdate> const updates{
-        {.id = 10, .from_status = 1, .to_status = 1},
-        {.id = 10, .from_status = 2, .to_status = 1},
-    };
     ConstDataset input_dataset{false, 1, "input", meta_data};
     input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
+
+    std::vector<BranchUpdate> const updates{
+        {.id = 10, .from_status = na_IntS, .to_status = 1},
+        {.id = 10, .from_status = 2, .to_status = na_IntS},
+    };
     ConstDataset update_dataset{true, 2, "update", meta_data};
     update_dataset.add_buffer("line", 1, updates.size(), nullptr, updates.data());
 
@@ -111,6 +106,7 @@ TEST_CASE("Batch validation reports invalid update scenario values (not implemen
     CHECK(report.is_batch);
     CHECK_FALSE(report.valid());
     REQUIRE(report.scopes.size() == 1);
+
     CHECK(report.scopes.front().scenario == 1);
     REQUIRE(report.scopes.front().issues.size() == 1);
     CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
