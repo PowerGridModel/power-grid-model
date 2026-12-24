@@ -358,6 +358,19 @@ inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::st
     });
 }
 
+inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID> field) {
+    return make_input_rule(std::tuple{field}, [](ValidationContext const& context) {
+        std::array<meta_data::ConstAttributeView, rules::ReferencedLoadGenType::component_types.size()> type_attributes;
+        for (auto const [attribute, component] :
+             std::views::zip(type_attributes, rules::ReferencedLoadGenType::component_types)) {
+            attribute = meta_data::get_attribute_view(context.get_input(), component, "type");
+            [[maybe_unused]] auto const values = attribute.template as<LoadGenType>();
+        }
+        return rules::ReferencedLoadGenType{.id_to_component_element_map = &context.id_to_component_element_map,
+                                            .type_attributes = std::move(type_attributes)};
+    });
+}
+
 template <class FilterType>
 inline RuleDefinition
 make_filtered_valid_id_rule(TypedField<ID> field, TypedField<FilterType> filter_field,

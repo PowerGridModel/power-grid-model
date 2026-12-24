@@ -57,25 +57,6 @@ inline RuleDefinition make_component_rule(RuleCode code, FieldsTuple fields, Eva
     };
 }
 
-template <class Evaluator>
-    requires std::invocable<Evaluator, std::string_view, ValidationContext const&, Idx> &&
-             std::same_as<std::invoke_result_t<Evaluator, std::string_view, ValidationContext const&, Idx>,
-                          std::vector<CrossComponentRuleResult>>
-inline RuleDefinition make_cross_component_rule(RuleCode code, Evaluator evaluator,
-                                                ConditionalValidationType condition) {
-    return {
-        .code = code,
-        .apply =
-            [code, evaluator](std::string_view component, ValidationContext const& context, Issues& issues,
-                              Idx scenario) {
-                for (auto& result : std::invoke(evaluator, component, context, scenario)) {
-                    add_cross_component_issue(issues, code, std::move(result.fields), std::move(result.objects));
-                }
-            },
-        .condition = condition,
-    };
-}
-
 template <class FieldsTuple, std::size_t... indices>
 inline auto get_update_attribute_views(ConstDataset const& dataset, std::string_view component_name,
                                        FieldsTuple const& fields, Idx scenario, std::index_sequence<indices...>) {
@@ -181,13 +162,6 @@ template <class FieldsTuple> class EffectiveComponentView {
     std::unordered_map<std::size_t, std::size_t> update_rows_by_input_row_{};
 };
 
-template <class FieldsTuple>
-inline EffectiveComponentView<FieldsTuple> get_effective_component_view(ValidationContext const& context,
-                                                                        std::string_view component, FieldsTuple fields,
-                                                                        Idx scenario) {
-    return {context, component, fields, scenario};
-}
-
 template <class Value> constexpr bool has_finite_value(Value const& value) {
     if constexpr (std::same_as<std::remove_cvref_t<Value>, RealValue<asymmetric_t>>) {
         return value.isFinite().any();
@@ -201,7 +175,7 @@ inline std::vector<ID> find_non_identical_enabled_ids(std::string_view component
                                                       Idx scenario, TypedField<Value> value_field,
                                                       TypedField<Status> status_field) {
     auto const fields = std::tuple{value_field, status_field};
-    auto const effective = get_effective_component_view(context, component, fields, scenario);
+    auto const effective = EffectiveComponentView{context, component, fields, scenario};
     std::vector<ID> enabled_ids;
     Value first{};
     bool has_first{false};
@@ -227,7 +201,7 @@ inline std::vector<ID> find_inconsistent_current_angle_ids(std::string_view comp
     auto const fields =
         std::tuple{typed_field<ID>("measured_object"), typed_field<MeasuredTerminalType>("measured_terminal_type"),
                    typed_field<AngleMeasurementType>("angle_measurement_type")};
-    auto const data = get_effective_component_view(context, component, fields, na_Idx);
+    auto const data = EffectiveComponentView{context, component, fields, na_Idx};
 
     using Terminal = std::pair<ID, MeasuredTerminalType>;
     std::map<Terminal, std::set<AngleMeasurementType>> terminal_angle_types;
@@ -256,8 +230,8 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
         .objects = {}};
     auto const fields =
         std::tuple{typed_field<ID>("measured_object"), typed_field<MeasuredTerminalType>("measured_terminal_type")};
-    auto const power = get_effective_component_view(context, power_component, fields, na_Idx);
-    auto const current = get_effective_component_view(context, current_component, fields, na_Idx);
+    auto const power = EffectiveComponentView{context, power_component, fields, na_Idx};
+    auto const current = EffectiveComponentView{context, current_component, fields, na_Idx};
     if (power.size() == 0 || current.size() == 0) {
         return result;
     }
@@ -295,7 +269,7 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
 template <symmetry_tag sym>
 inline bool has_voltage_angle_measurement(ValidationContext const& context, std::string_view component, Idx scenario) {
     auto const fields = std::tuple{typed_field<RealValue<sym>>("u_angle_measured")};
-    auto const data = get_effective_component_view(context, component, fields, scenario);
+    auto const data = EffectiveComponentView{context, component, fields, scenario};
     for (std::size_t row{}; row != data.size(); ++row) {
         if (has_finite_value(data.template value<0>(row))) {
             return true;
@@ -317,7 +291,7 @@ inline CrossComponentRuleResult find_missing_voltage_angle_objects(std::string_v
                    {.component = "asym_voltage_sensor", .field = "u_angle_measured"}},
         .objects = {}};
     auto const fields = std::tuple{typed_field<AngleMeasurementType>("angle_measurement_type")};
-    auto const current = get_effective_component_view(context, current_component, fields, na_Idx);
+    auto const current = EffectiveComponentView{context, current_component, fields, na_Idx};
     std::vector<ID> global_ids;
     for (std::size_t row{}; row != current.size(); ++row) {
         if (current.template value<0>(row) == AngleMeasurementType::global_angle) {
@@ -339,43 +313,12 @@ inline CrossComponentRuleResult find_missing_voltage_angle_objects(std::string_v
     return result;
 }
 
-inline std::vector<ID> find_non_const_pq_voltage_regulator_target_ids(std::string_view component,
-                                                                      ValidationContext const& context) {
-    auto const regulator_fields = std::tuple{typed_field<ID>("regulated_object")};
-    auto const regulators = get_effective_component_view(context, component, regulator_fields, na_Idx);
-    std::unordered_map<std::string_view, meta_data::ConstAttributeView> type_attributes;
-    std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != regulators.size(); ++row) {
-        auto const target = context.id_to_component_element_map.find(regulators.template value<0>(row));
-        if (target == context.id_to_component_element_map.end()) {
-            continue;
-        }
-        auto const component_type = target->second.component_type;
-        if (component_type != "sym_load" && component_type != "asym_load" && component_type != "sym_gen" &&
-            component_type != "asym_gen") {
-            continue;
-        }
-        auto attribute_it = type_attributes.find(component_type);
-        if (attribute_it == type_attributes.end()) {
-            auto const attribute = meta_data::get_attribute_view(context.get_input(), component_type, "type");
-            [[maybe_unused]] auto const values = attribute.template as<LoadGenType>();
-            attribute_it = type_attributes.emplace(component_type, attribute).first;
-        }
-        auto const target_type = validation::detail::get_attribute_value<LoadGenType>(
-            attribute_it->second, narrow_cast<std::size_t>(target->second.element_idx));
-        if (target_type != LoadGenType::const_pq) {
-            invalid_ids.push_back(regulators.id(row));
-        }
-    }
-    return invalid_ids;
-}
-
 inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view component,
                                                               ValidationContext const& context, Idx scenario) {
     std::map<ID, std::set<double>> node_u_refs;
     auto const source_fields =
         std::tuple{typed_field<IntS>("status"), typed_field<double>("u_ref"), typed_field<ID>("node")};
-    auto const sources = get_effective_component_view(context, "source", source_fields, scenario);
+    auto const sources = EffectiveComponentView{context, "source", source_fields, scenario};
     for (std::size_t row{}; row != sources.size(); ++row) {
         if (sources.template value<0>(row) != IntS{0}) {
             node_u_refs[sources.template value<2>(row)].insert(sources.template value<1>(row));
@@ -391,7 +334,7 @@ inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view c
     std::unordered_map<std::string_view, EffectiveComponentView<decltype(load_gen_fields)>> load_gen_views;
     auto const regulator_fields =
         std::tuple{typed_field<IntS>("status"), typed_field<double>("u_ref"), typed_field<ID>("regulated_object")};
-    auto const regulators = get_effective_component_view(context, component, regulator_fields, scenario);
+    auto const regulators = EffectiveComponentView{context, component, regulator_fields, scenario};
     std::map<ID, std::vector<ID>> regulators_by_node;
     for (std::size_t row{}; row != regulators.size(); ++row) {
         if (regulators.template value<0>(row) == IntS{0}) {
@@ -457,34 +400,29 @@ inline RuleDefinition make_current_angle_measurement_rule() {
 }
 
 inline RuleDefinition make_mixed_sensor_rule() {
-    return detail::make_cross_component_rule(
-        RuleCode::mixed_power_current_sensor,
-        [](std::string_view component, ValidationContext const& context, Idx) {
-            return std::vector{
-                detail::find_mixed_sensor_objects(component, "sym_current_sensor", context),
-                detail::find_mixed_sensor_objects(component, "asym_current_sensor", context),
-            };
-        },
-        ConditionalValidationType::only_state_estimation);
+    return {.code = RuleCode::mixed_power_current_sensor,
+            .apply =
+                [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
+                    for (std::string_view current_component : {"sym_current_sensor", "asym_current_sensor"}) {
+                        auto result = detail::find_mixed_sensor_objects(component, current_component, context);
+                        add_cross_component_issue(issues, RuleCode::mixed_power_current_sensor,
+                                                  std::move(result.fields), std::move(result.objects));
+                    }
+                },
+            .condition = ConditionalValidationType::only_state_estimation};
 }
 
 inline RuleDefinition make_global_current_voltage_angle_rule() {
-    return detail::make_cross_component_rule(
-        RuleCode::missing_voltage_angle_measurement,
-        [](std::string_view component, ValidationContext const& context, Idx scenario) {
-            return std::vector{detail::find_missing_voltage_angle_objects(component, context, scenario)};
-        },
-        ConditionalValidationType::only_state_estimation);
-}
-
-inline RuleDefinition make_voltage_regulator_target_const_pq_rule() {
-    auto const fields = std::tuple{typed_field<ID>("regulated_object")};
-    return detail::make_component_rule(
-        RuleCode::invalid_voltage_regulation, fields,
-        [](std::string_view component, ValidationContext const& context, Idx) {
-            return detail::find_non_const_pq_voltage_regulator_target_ids(component, context);
-        },
-        ConditionalValidationType::always);
+    return {
+        .code = RuleCode::missing_voltage_angle_measurement,
+        .apply =
+            [](std::string_view component, ValidationContext const& context, Issues& issues, Idx scenario) {
+                auto result = detail::find_missing_voltage_angle_objects(component, context, scenario);
+                add_cross_component_issue(issues, RuleCode::missing_voltage_angle_measurement, std::move(result.fields),
+                                          std::move(result.objects));
+            },
+        .condition = ConditionalValidationType::only_state_estimation,
+    };
 }
 
 inline RuleDefinition make_voltage_regulator_u_ref_rule() {
