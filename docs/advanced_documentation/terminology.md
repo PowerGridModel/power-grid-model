@@ -289,6 +289,8 @@ The behavior of the program varies between implementations, and the conforming i
 document the effects of each behavior.
 Examples are the internal implementation, features that are still under development/experimental and the contents of the
 output of failing scenarios if exceptions were thrown and `continue_on_batch_error=True`.
+In the Python API, `nan_on_error=True` fills that output with the empty value of each attribute instead: NaN for
+floating point attributes and the minimum value of the data type for integer attributes, e.g., `id`.
 
 Encountering unspecified behavior is considered a problem with the user input.
 
