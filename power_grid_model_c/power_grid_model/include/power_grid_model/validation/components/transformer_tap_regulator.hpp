@@ -30,12 +30,21 @@ inline ComponentRules const& transformer_tap_regulator_rule_table() {
              make_valid_id_rule(
                  typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object"),
                  regulated_objects),
+             make_unique_field_rule(
+                 typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object")),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::status)>("status"), rules::is_boolean),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
                              rules::is_required, only_power_flow),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
                              rules::is_enum<ControlSide>),
+             make_input_rule(
+                 std::tuple{typed_field<decltype(TransformerTapRegulatorInput::control_side)>("control_side"),
+                            typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object")},
+                 [](ValidationContext const& context) {
+                     return rules::AssociatedControlSide{.id_to_component_element_map =
+                                                             context.id_to_component_element_map};
+                 }),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_required,
                              only_power_flow),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_finite),

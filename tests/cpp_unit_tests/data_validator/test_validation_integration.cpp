@@ -459,6 +459,123 @@ TEST_CASE("Validation integration") {
     }
 }
 
+TEST_CASE("Input validation reports remaining rule and ID findings") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    SUBCASE("transformer defaults and endpoint values") {
+        std::array<TransformerInput, 1> const transformers{{{.id = 80,
+                                                             .from_node = 1,
+                                                             .to_node = 2,
+                                                             .from_status = 1,
+                                                             .to_status = 1,
+                                                             .u1 = 10e3,
+                                                             .u2 = 10e3,
+                                                             .sn = 100.0,
+                                                             .uk = 0.04,
+                                                             .pk = 4.0,
+                                                             .i0 = 0.01,
+                                                             .p0 = 0.5,
+                                                             .winding_from = WindingType::wye,
+                                                             .winding_to = WindingType::wye,
+                                                             .clock = 0,
+                                                             .tap_side = BranchSide::from,
+                                                             .tap_min = 1,
+                                                             .tap_max = 2,
+                                                             .tap_size = 0.0,
+                                                             .uk_max = 0.0,
+                                                             .pk_min = 5.0}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::not_in_inclusive_range &&
+                   issue.fields == std::vector<std::string>{"tap_nom", "tap_min", "tap_max"} &&
+                   issue.ids == std::vector<ID>{80};
+        }));
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::not_greater_or_equal &&
+                   issue.fields == std::vector<std::string>{"uk_min", "pk_min", "uk", "pk", "sn"} &&
+                   issue.ids == std::vector<ID>{80};
+        }));
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::not_between && issue.fields == std::vector<std::string>{"uk_max"} &&
+                   issue.ids == std::vector<ID>{80};
+        }));
+    }
+
+    SUBCASE("sensor rules") {
+        std::array<SymPowerSensorInput, 1> const power_sensors{
+            {{.id = 81, .measured_object = 1, .measured_terminal_type = MeasuredTerminalType::node}}};
+        std::array<SymCurrentSensorInput, 1> const current_sensors{
+            {{.id = 82, .measured_object = 1, .measured_terminal_type = MeasuredTerminalType::node}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("sym_power_sensor", power_sensors.size(), power_sensors.size(), nullptr,
+                                 power_sensors.data());
+        input_dataset.add_buffer("sym_current_sensor", current_sensors.size(), current_sensors.size(), nullptr,
+                                 current_sensors.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::state_estimation,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::missing_value &&
+                   issue.fields == std::vector<std::string>{"power_sigma", "p_sigma", "q_sigma"} &&
+                   issue.ids == std::vector<ID>{81};
+        }));
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::unsupported_measured_terminal_type &&
+                   issue.fields == std::vector<std::string>{"measured_terminal_type"} &&
+                   issue.ids == std::vector<ID>{82};
+        }));
+    }
+
+    SUBCASE("regulator uniqueness and associated control side") {
+        std::array<TransformerInput, 1> const transformers{{{.id = 90}}};
+        std::array<VoltageRegulatorInput, 2> const voltage_regulators{
+            {{.id = 91, .regulated_object = 100}, {.id = 92, .regulated_object = 100}}};
+        std::array<TransformerTapRegulatorInput, 2> const tap_regulators{
+            {{.id = 93, .regulated_object = 90, .control_side = ControlSide::side_3},
+             {.id = 94, .regulated_object = 90, .control_side = ControlSide::side_3}}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+        input_dataset.add_buffer("voltage_regulator", voltage_regulators.size(), voltage_regulators.size(), nullptr,
+                                 voltage_regulators.data());
+        input_dataset.add_buffer("transformer_tap_regulator", tap_regulators.size(), tap_regulators.size(), nullptr,
+                                 tap_regulators.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.component == "voltage_regulator" && issue.rule == RuleCode::not_unique &&
+                   issue.fields == std::vector<std::string>{"regulated_object"} && issue.ids == std::vector<ID>{91, 92};
+        }));
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.component == "transformer_tap_regulator" && issue.rule == RuleCode::not_unique &&
+                   issue.fields == std::vector<std::string>{"regulated_object"} && issue.ids == std::vector<ID>{93, 94};
+        }));
+        CHECK(std::ranges::any_of(issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::invalid_associated_enum_value &&
+                   issue.fields == std::vector<std::string>{"control_side", "regulated_object"} &&
+                   issue.ids == std::vector<ID>{93, 94};
+        }));
+    }
+}
+
 TEST_CASE("Batch validation reports invalid update scenario values") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
@@ -488,6 +605,40 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     CHECK(report.scopes.front().issues.front().component == "line");
     CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"from_status"});
     CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
+}
+
+TEST_CASE("Batch validation reports focused transformer and source update rules") {
+    using namespace power_grid_model;
+    using namespace power_grid_model::validation;
+    using meta_data::meta_data_gen::meta_data;
+
+    std::array<TransformerInput, 1> const transformers{
+        {{.id = 20, .tap_pos = 2, .tap_min = 1, .tap_max = 3, .tap_nom = 2}}};
+    std::array<SourceInput, 1> const sources{{{.id = 21, .sk = 1.0}}};
+    std::array<TransformerUpdate, 1> const transformer_updates{{{.id = 20, .tap_pos = 4}}};
+    std::array<SourceUpdate, 1> const source_updates{{{.id = 21, .sk = std::numeric_limits<double>::infinity()}}};
+    ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("transformer", transformers.size(), transformers.size(), nullptr, transformers.data());
+    input_dataset.add_buffer("source", sources.size(), sources.size(), nullptr, sources.data());
+    ConstDataset update_dataset{true, 1, "update", meta_data};
+    update_dataset.add_buffer("transformer", transformer_updates.size(), transformer_updates.size(), nullptr,
+                              transformer_updates.data());
+    update_dataset.add_buffer("source", source_updates.size(), source_updates.size(), nullptr, source_updates.data());
+
+    auto const report = validate_batch_data(
+        input_dataset, update_dataset,
+        {.calculation_type = CalculationType::short_circuit, .calculation_symmetry = CalculationSymmetry::symmetric});
+
+    REQUIRE(report.scopes.size() == 1);
+    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+        return issue.rule == RuleCode::not_in_inclusive_range &&
+               issue.fields == std::vector<std::string>{"tap_pos", "tap_min", "tap_max", "tap_nom"} &&
+               issue.ids == std::vector<ID>{20};
+    }));
+    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+        return issue.rule == RuleCode::infinity && issue.fields == std::vector<std::string>{"sk"} &&
+               issue.ids == std::vector<ID>{21};
+    }));
 }
 
 TEST_CASE("Batch validation skips immutable specialized rules") {

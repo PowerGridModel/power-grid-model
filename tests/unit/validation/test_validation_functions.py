@@ -55,6 +55,8 @@ from power_grid_model.validation.errors import (
     MixedCurrentAngleMeasurementTypeError,
     MixedPowerCurrentSensorError,
     MultiComponentNotUniqueError,
+    NotBetweenError,
+    NotBetweenOrAtError,
     NotUniqueError,
     PQSigmaPairError,
     TransformerClockError,
@@ -106,6 +108,50 @@ NaN = cast(int, power_grid_meta_data[DatasetType.input][CT.node].nans[AT.id])
                 "ids": [5],
             },
             InvalidVoltageRegulationError(CT.voltage_regulator, AT.u_ref, [5]),
+        ),
+        (
+            {
+                "rule": "invalid_associated_enum_value",
+                "component": CT.transformer_tap_regulator,
+                "fields": [AT.control_side, AT.regulated_object],
+                "ids": [6],
+            },
+            InvalidAssociatedEnumValueError(
+                CT.transformer_tap_regulator, [AT.control_side, AT.regulated_object], [6], BranchSide
+            ),
+        ),
+        (
+            {
+                "rule": "unsupported_measured_terminal_type",
+                "component": CT.sym_current_sensor,
+                "field": AT.measured_terminal_type,
+                "ids": [7],
+            },
+            UnsupportedMeasuredTerminalType(
+                CT.sym_current_sensor,
+                AT.measured_terminal_type,
+                [7],
+                [
+                    MeasuredTerminalType.branch_from,
+                    MeasuredTerminalType.branch_to,
+                    MeasuredTerminalType.branch3_1,
+                    MeasuredTerminalType.branch3_2,
+                    MeasuredTerminalType.branch3_3,
+                ],
+            ),
+        ),
+        (
+            {"rule": "not_between", "component": CT.transformer, "field": AT.uk, "ids": [8]},
+            NotBetweenError(CT.transformer, AT.uk, [8], (0, 1)),
+        ),
+        (
+            {
+                "rule": "not_in_inclusive_range",
+                "component": CT.transformer,
+                "fields": [AT.tap_pos, AT.tap_min, AT.tap_max, AT.tap_nom],
+                "ids": [9],
+            },
+            NotBetweenOrAtError(CT.transformer, AT.tap_pos, [9], (AT.tap_min, AT.tap_max)),
         ),
     ],
 )

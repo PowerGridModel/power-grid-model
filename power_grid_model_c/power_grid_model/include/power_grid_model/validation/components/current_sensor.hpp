@@ -57,6 +57,9 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
                  typed_field<decltype(CurrentSensorInput<sym>::measured_terminal_type)>("measured_terminal_type"),
                  rules::is_enum<MeasuredTerminalType>),
              make_input_rule(
+                 typed_field<decltype(CurrentSensorInput<sym>::measured_terminal_type)>("measured_terminal_type"),
+                 rules::supported_current_sensor_terminal),
+             make_input_rule(
                  typed_field<decltype(CurrentSensorInput<sym>::angle_measurement_type)>("angle_measurement_type"),
                  rules::is_required),
              make_input_rule(

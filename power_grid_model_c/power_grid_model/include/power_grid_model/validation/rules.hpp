@@ -38,6 +38,7 @@ enum class RuleCode : std::uint8_t {
     not_less_than_or_equal_to,
     not_greater_than_or_equal_to_zero,
     not_in_inclusive_range,
+    not_between,
     not_boolean,
     not_valid_enum,
     not_unique,
@@ -53,7 +54,9 @@ enum class RuleCode : std::uint8_t {
     mixed_power_current_sensor,
     missing_voltage_angle_measurement,
     invalid_voltage_regulation,
-    invalid_id
+    invalid_id,
+    unsupported_measured_terminal_type,
+    invalid_associated_enum_value
 };
 
 } // namespace power_grid_model::validation
@@ -142,6 +145,17 @@ struct LessThanOne {
     }
 };
 inline constexpr LessThanOne is_less_than_one;
+
+struct BetweenZeroAndOne {
+    static constexpr RuleCode code{RuleCode::not_between};
+
+    template <class Value>
+        requires std::floating_point<std::remove_cvref_t<Value>>
+    constexpr bool operator()(Value const& value) const {
+        return value <= Value{0} || value >= Value{1};
+    }
+};
+inline constexpr BetweenZeroAndOne is_between_zero_and_one;
 
 template <auto bound>
     requires std::floating_point<decltype(bound)>
@@ -322,6 +336,28 @@ struct ReferencedLoadGenType {
     }
 };
 
+struct AssociatedControlSide {
+    static constexpr RuleCode code{RuleCode::invalid_associated_enum_value};
+
+    std::reference_wrapper<IDToComponentElementMap const> id_to_component_element_map;
+
+    bool operator()(ControlSide control_side, ID regulated_object) const {
+        auto const& id_map = id_to_component_element_map.get();
+        auto const target = id_map.find(regulated_object);
+        if (target == id_map.end()) {
+            return false;
+        }
+        if (target->second.component_type == "transformer") {
+            return control_side != ControlSide::from && control_side != ControlSide::to;
+        }
+        if (target->second.component_type == "three_winding_transformer") {
+            return control_side != ControlSide::side_1 && control_side != ControlSide::side_2 &&
+                   control_side != ControlSide::side_3;
+        }
+        return false;
+    }
+};
+
 template <class FilterType> struct FilteredValidId {
     using RefComponents = std::span<std::string_view const>;
     using FilterTable = std::span<std::pair<FilterType, RefComponents> const>;
@@ -426,6 +462,20 @@ struct NotAllMissing {
 };
 inline constexpr NotAllMissing not_all_missing;
 
+struct PowerSigmaAlternative {
+    static constexpr RuleCode code{RuleCode::missing_value};
+
+    template <class PowerSigma, class PSigma, class QSigma>
+    constexpr bool operator()(PowerSigma const& power_sigma, PSigma const& p_sigma, QSigma const& q_sigma) const {
+        if constexpr (std::same_as<std::remove_cvref_t<PSigma>, RealValue<asymmetric_t>>) {
+            return is_nan(power_sigma) && p_sigma.isNaN().all() && q_sigma.isNaN().all();
+        } else {
+            return is_nan(power_sigma) && is_nan(p_sigma) && is_nan(q_sigma);
+        }
+    }
+};
+inline constexpr PowerSigmaAlternative valid_power_sigma_alternative;
+
 struct PQSigmaPair {
     static constexpr RuleCode code{RuleCode::pq_sigma_pair};
 
@@ -444,5 +494,58 @@ struct PQSigmaPair {
     }
 };
 inline constexpr PQSigmaPair valid_pq_sigma;
+
+struct EffectiveGreaterOrEqualRatio {
+    static constexpr RuleCode code{RuleCode::not_greater_or_equal};
+
+    constexpr bool operator()(double endpoint_value, double endpoint_numerator, double base_value,
+                              double base_numerator, double denominator) const {
+        if (is_nan(endpoint_value) && is_nan(endpoint_numerator)) {
+            return false;
+        }
+        double const value = is_nan(endpoint_value) ? base_value : endpoint_value;
+        double const numerator = is_nan(endpoint_numerator) ? base_numerator : endpoint_numerator;
+        return value < numerator / denominator;
+    }
+};
+inline constexpr EffectiveGreaterOrEqualRatio effective_is_greater_or_equal_ratio;
+
+struct TapPositionInRange {
+    static constexpr RuleCode code{RuleCode::not_in_inclusive_range};
+
+    constexpr bool operator()(IntS tap_pos, IntS tap_min, IntS tap_max, IntS tap_nom) const {
+        if (is_nan(tap_min) || is_nan(tap_max)) {
+            return false;
+        }
+        IntS const effective_tap_nom = is_nan(tap_nom) ? IntS{0} : tap_nom;
+        IntS const effective_tap_pos = is_nan(tap_pos) ? effective_tap_nom : tap_pos;
+        return effective_tap_pos < tap_min || effective_tap_pos > tap_max;
+    }
+};
+inline constexpr TapPositionInRange valid_tap_position;
+
+struct TapNominalInRange {
+    static constexpr RuleCode code{RuleCode::not_in_inclusive_range};
+
+    constexpr bool operator()(IntS tap_nom, IntS tap_min, IntS tap_max) const {
+        if (is_nan(tap_min) || is_nan(tap_max)) {
+            return false;
+        }
+        IntS const effective_tap_nom = is_nan(tap_nom) ? IntS{0} : tap_nom;
+        return effective_tap_nom < tap_min || effective_tap_nom > tap_max;
+    }
+};
+inline constexpr TapNominalInRange valid_tap_nominal;
+
+struct CurrentSensorTerminal {
+    static constexpr RuleCode code{RuleCode::unsupported_measured_terminal_type};
+
+    constexpr bool operator()(MeasuredTerminalType terminal) const {
+        using enum MeasuredTerminalType;
+        return terminal != branch_from && terminal != branch_to && terminal != branch3_1 && terminal != branch3_2 &&
+               terminal != branch3_3 && !is_nan(terminal);
+    }
+};
+inline constexpr CurrentSensorTerminal supported_current_sensor_terminal;
 
 } // namespace power_grid_model::validation::rules

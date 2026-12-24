@@ -170,6 +170,21 @@ template <class Value> constexpr bool has_finite_value(Value const& value) {
     }
 }
 
+inline std::vector<ID> find_invalid_tap_positions(std::string_view component, ValidationContext const& context,
+                                                  Idx scenario) {
+    auto const fields = std::tuple{typed_field<IntS>("tap_pos"), typed_field<IntS>("tap_min"),
+                                   typed_field<IntS>("tap_max"), typed_field<IntS>("tap_nom")};
+    auto const data = EffectiveComponentView{context, component, fields, scenario};
+    std::vector<ID> invalid_ids;
+    for (std::size_t row{}; row != data.size(); ++row) {
+        if (rules::valid_tap_position(data.template value<0>(row), data.template value<1>(row),
+                                      data.template value<2>(row), data.template value<3>(row))) {
+            invalid_ids.push_back(data.id(row));
+        }
+    }
+    return invalid_ids;
+}
+
 template <class Value, class Status>
 inline std::vector<ID> find_non_identical_enabled_ids(std::string_view component, ValidationContext const& context,
                                                       Idx scenario, TypedField<Value> value_field,
@@ -397,6 +412,17 @@ inline RuleDefinition make_current_angle_measurement_rule() {
             return detail::find_inconsistent_current_angle_ids(component, context);
         },
         ConditionalValidationType::only_state_estimation);
+}
+
+inline RuleDefinition make_tap_position_update_rule() {
+    auto const fields = std::tuple{typed_field<IntS>("tap_pos"), typed_field<IntS>("tap_min"),
+                                   typed_field<IntS>("tap_max"), typed_field<IntS>("tap_nom")};
+    return detail::make_component_rule(
+        RuleCode::not_in_inclusive_range, fields,
+        [](std::string_view component, ValidationContext const& context, Idx scenario) {
+            return detail::find_invalid_tap_positions(component, context, scenario);
+        },
+        ConditionalValidationType::always);
 }
 
 inline RuleDefinition make_mixed_sensor_rule() {

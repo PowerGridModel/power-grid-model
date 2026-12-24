@@ -36,6 +36,8 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "not_greater_than_or_equal_to_zero";
     case not_in_inclusive_range:
         return "not_in_inclusive_range";
+    case not_between:
+        return "not_between";
     case not_boolean:
         return "not_boolean";
     case not_valid_enum:
@@ -68,6 +70,10 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "invalid_voltage_regulation";
     case invalid_id:
         return "invalid_id";
+    case unsupported_measured_terminal_type:
+        return "unsupported_measured_terminal_type";
+    case invalid_associated_enum_value:
+        return "invalid_associated_enum_value";
     default:
         throw BadInternalEnumValueError{"validation::to_string", rule};
     }

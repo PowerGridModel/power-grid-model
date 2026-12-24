@@ -10,6 +10,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 #include <array>
 #include <string_view>
@@ -41,13 +42,14 @@ inline ComponentRules const& transformer_rule_table() {
              make_input_rule(typed_field<decltype(TransformerInput::sn)>("sn"), rules::is_finite),
              make_input_rule(typed_field<decltype(TransformerInput::sn)>("sn"), rules::is_greater_than_zero),
              make_input_rule(typed_field<decltype(TransformerInput::uk)>("uk"), rules::is_required),
-             make_input_rule(typed_field<decltype(TransformerInput::uk)>("uk"), rules::is_greater_than_zero),
-             make_input_rule(typed_field<decltype(TransformerInput::uk)>("uk"), rules::is_less_than_one),
+             make_input_rule(typed_field<decltype(TransformerInput::uk)>("uk"), rules::is_finite),
+             make_input_rule(typed_field<decltype(TransformerInput::uk)>("uk"), rules::is_between_zero_and_one),
              make_input_rule(typed_field<decltype(TransformerInput::pk)>("pk"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerInput::pk)>("pk"), rules::is_finite),
              make_input_rule(typed_field<decltype(TransformerInput::pk)>("pk"),
                              rules::is_greater_than_or_equal_to_zero),
              make_input_rule(typed_field<decltype(TransformerInput::i0)>("i0"), rules::is_required),
+             make_input_rule(typed_field<decltype(TransformerInput::i0)>("i0"), rules::is_finite),
              make_input_rule(typed_field<decltype(TransformerInput::i0)>("i0"), rules::is_less_than_one),
              make_input_rule(typed_field<decltype(TransformerInput::p0)>("p0"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerInput::p0)>("p0"), rules::is_finite),
@@ -76,14 +78,35 @@ inline ComponentRules const& transformer_rule_table() {
              make_input_rule(typed_field<decltype(TransformerInput::tap_side)>("tap_side"), rules::is_enum<BranchSide>),
              make_input_rule(typed_field<decltype(TransformerInput::tap_min)>("tap_min"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerInput::tap_max)>("tap_max"), rules::is_required),
+             make_input_rule(std::tuple{typed_field<decltype(TransformerInput::tap_pos)>("tap_pos"),
+                                        typed_field<decltype(TransformerInput::tap_min)>("tap_min"),
+                                        typed_field<decltype(TransformerInput::tap_max)>("tap_max"),
+                                        typed_field<decltype(TransformerInput::tap_nom)>("tap_nom")},
+                             rules::valid_tap_position),
+             make_input_rule(std::tuple{typed_field<decltype(TransformerInput::tap_nom)>("tap_nom"),
+                                        typed_field<decltype(TransformerInput::tap_min)>("tap_min"),
+                                        typed_field<decltype(TransformerInput::tap_max)>("tap_max")},
+                             rules::valid_tap_nominal),
              make_input_rule(typed_field<decltype(TransformerInput::tap_size)>("tap_size"), rules::is_required),
              make_input_rule(typed_field<decltype(TransformerInput::tap_size)>("tap_size"), rules::is_finite),
              make_input_rule(typed_field<decltype(TransformerInput::tap_size)>("tap_size"),
                              rules::is_greater_than_or_equal_to_zero),
-             make_input_rule(typed_field<decltype(TransformerInput::uk_min)>("uk_min"), rules::is_greater_than_zero),
-             make_input_rule(typed_field<decltype(TransformerInput::uk_min)>("uk_min"), rules::is_less_than_one),
-             make_input_rule(typed_field<decltype(TransformerInput::uk_max)>("uk_max"), rules::is_greater_than_zero),
-             make_input_rule(typed_field<decltype(TransformerInput::uk_max)>("uk_max"), rules::is_less_than_one),
+             make_input_rule(typed_field<decltype(TransformerInput::uk_min)>("uk_min"), rules::is_finite),
+             make_input_rule(typed_field<decltype(TransformerInput::uk_max)>("uk_max"), rules::is_finite),
+             make_input_rule(typed_field<decltype(TransformerInput::uk_min)>("uk_min"), rules::is_between_zero_and_one),
+             make_input_rule(typed_field<decltype(TransformerInput::uk_max)>("uk_max"), rules::is_between_zero_and_one),
+             make_input_rule(std::tuple{typed_field<decltype(TransformerInput::uk_min)>("uk_min"),
+                                        typed_field<decltype(TransformerInput::pk_min)>("pk_min"),
+                                        typed_field<decltype(TransformerInput::uk)>("uk"),
+                                        typed_field<decltype(TransformerInput::pk)>("pk"),
+                                        typed_field<decltype(TransformerInput::sn)>("sn")},
+                             rules::effective_is_greater_or_equal_ratio),
+             make_input_rule(std::tuple{typed_field<decltype(TransformerInput::uk_max)>("uk_max"),
+                                        typed_field<decltype(TransformerInput::pk_max)>("pk_max"),
+                                        typed_field<decltype(TransformerInput::uk)>("uk"),
+                                        typed_field<decltype(TransformerInput::pk)>("pk"),
+                                        typed_field<decltype(TransformerInput::sn)>("sn")},
+                             rules::effective_is_greater_or_equal_ratio),
              make_input_rule(typed_field<decltype(TransformerInput::pk_min)>("pk_min"), rules::is_finite),
              make_input_rule(typed_field<decltype(TransformerInput::pk_min)>("pk_min"),
                              rules::is_greater_than_or_equal_to_zero),
@@ -100,7 +123,8 @@ inline ComponentRules const& transformer_rule_table() {
                              rules::is_finite)},
         .batch_rules = {
             make_update_rule(typed_field<decltype(TransformerUpdate::from_status)>("from_status"), rules::is_boolean),
-            make_update_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"), rules::is_boolean)}};
+            make_update_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"), rules::is_boolean),
+            specialized::make_tap_position_update_rule()}};
     return component_rules;
 }
 

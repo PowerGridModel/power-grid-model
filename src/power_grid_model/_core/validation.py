@@ -24,10 +24,11 @@ from power_grid_model._core.power_grid_core import (
 )
 from power_grid_model._core.power_grid_dataset import CConstDataset
 from power_grid_model.data_types import BatchDataset, SingleDataset
-from power_grid_model.enum import CalculationType
+from power_grid_model.enum import BranchSide, CalculationType, MeasuredTerminalType
 from power_grid_model.validation.errors import (
     FaultPhaseError,
     InfinityError,
+    InvalidAssociatedEnumValueError,
     InvalidEnumValueError,
     InvalidIdError,
     InvalidVoltageRegulationError,
@@ -36,6 +37,7 @@ from power_grid_model.validation.errors import (
     MixedCurrentAngleMeasurementTypeError,
     MixedPowerCurrentSensorError,
     MultiFieldValidationError,
+    NotBetweenError,
     NotBetweenOrAtError,
     NotBooleanError,
     NotGreaterOrEqualError,
@@ -47,6 +49,7 @@ from power_grid_model.validation.errors import (
     SameValueError,
     TransformerClockError,
     TwoValuesZeroError,
+    UnsupportedMeasuredTerminalType,
     ValidationError,
 )
 
@@ -64,8 +67,9 @@ def _cross_component_validation_issue_json_to_error(issue: Mapping[str, Any]) ->
 
 
 def _simple_validation_issue_json_to_error(  # noqa: PLR0911, PLR0912
-    rule: str, component: CT, field: AT, issue_ids: list[int], details: Mapping[str, Any]
+    rule: str, component: CT, fields: list[AT], issue_ids: list[int], details: Mapping[str, Any]
 ) -> ValidationError:
+    field = fields[0]
     match rule:
         case "missing_value":
             return MissingValueError(component, field, issue_ids)
@@ -76,15 +80,23 @@ def _simple_validation_issue_json_to_error(  # noqa: PLR0911, PLR0912
         case "not_greater_than_zero":
             return NotGreaterThanError(component, field, issue_ids, 0)
         case "not_greater_or_equal":
-            return NotGreaterOrEqualError(component, field, issue_ids, details["ref_value"])
+            ref_value = details.get("ref_value")
+            if ref_value is None:
+                ref_value = f"{fields[1]}/{fields[-1]}" if fields[2:] else fields[1]
+            return NotGreaterOrEqualError(component, field, issue_ids, ref_value)
+        case "not_between":
+            return NotBetweenError(component, field, issue_ids, (0, 1))
         case "not_less_than_one":
             return NotLessThanError(component, field, issue_ids, 1)
         case "not_less_than_or_equal_to":
-            return NotLessOrEqualError(component, field, issue_ids, details["ref_value"])
+            return NotLessOrEqualError(component, field, issue_ids, details.get("ref_value", 1e50))
         case "not_greater_than_or_equal_to_zero":
             return NotGreaterOrEqualError(component, field, issue_ids, 0)
         case "not_in_inclusive_range":
-            return NotBetweenOrAtError(component, field, issue_ids, details["ref_value"])
+            ref_value = details.get(
+                "ref_value", (-12, 12) if field in {AT.clock, AT.clock_12, AT.clock_13} else (AT.tap_min, AT.tap_max)
+            )
+            return NotBetweenOrAtError(component, field, issue_ids, ref_value)
         case "not_boolean":
             return NotBooleanError(component, field, issue_ids)
         case "not_unique":
@@ -96,6 +108,19 @@ def _simple_validation_issue_json_to_error(  # noqa: PLR0911, PLR0912
             return InvalidEnumValueError(component, field, issue_ids, enum_type)
         case "invalid_id":
             return InvalidIdError(component, field, issue_ids, details.get("ref_components"), details.get("filters"))
+        case "unsupported_measured_terminal_type":
+            return UnsupportedMeasuredTerminalType(
+                component,
+                field,
+                issue_ids,
+                [
+                    MeasuredTerminalType.branch_from,
+                    MeasuredTerminalType.branch_to,
+                    MeasuredTerminalType.branch3_1,
+                    MeasuredTerminalType.branch3_2,
+                    MeasuredTerminalType.branch3_3,
+                ],
+            )
         case _:
             raise ValueError(f"Unsupported validation rule '{rule}'.")
 
@@ -107,7 +132,9 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
 
     component = CT(issue["component"])
     fields = [AT(field) for field in issue.get("fields", [])]
-    field = fields[0] if fields else AT(issue["field"])
+    if not fields:
+        fields = [AT(issue["field"])]
+    field = fields[0]
     issue_ids = issue["ids"]
     multi_field_error = {
         "same_value": SameValueError,
@@ -122,7 +149,9 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
         return multi_field_error(component, fields, issue_ids)
     if rule == "invalid_voltage_regulation":
         return InvalidVoltageRegulationError(component, field, issue_ids)
-    return _simple_validation_issue_json_to_error(rule, component, field, issue_ids, issue.get("details", {}))
+    if rule == "invalid_associated_enum_value":
+        return InvalidAssociatedEnumValueError(component, fields, issue_ids, BranchSide)
+    return _simple_validation_issue_json_to_error(rule, component, fields, issue_ids, issue.get("details", {}))
 
 
 def _make_validation_options(calculation_type: CalculationType, symmetric: bool) -> Options:

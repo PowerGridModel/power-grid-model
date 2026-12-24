@@ -382,6 +382,34 @@ make_filtered_valid_id_rule(TypedField<ID> field, TypedField<FilterType> filter_
     });
 }
 
+inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
+    return {
+        .code = RuleCode::not_unique,
+        .apply =
+            [field](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
+                auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
+                auto const values =
+                    meta_data::get_attribute_view(context.get_input(), component_name, field.name).template as<ID>();
+                if (values.size() != ids.size()) {
+                    return;
+                }
+
+                std::unordered_map<ID, std::size_t> counts;
+                for (ID const value : values) {
+                    ++counts[value];
+                }
+                std::vector<ID> invalid_ids;
+                for (std::size_t row{}; row != values.size(); ++row) {
+                    if (counts.at(values[row]) > 1) {
+                        invalid_ids.push_back(ids[row]);
+                    }
+                }
+                add_issue(issues, RuleCode::not_unique, component_name, field.name, std::move(invalid_ids));
+            },
+        .condition = ConditionalValidationType::always,
+    };
+}
+
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
     // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.

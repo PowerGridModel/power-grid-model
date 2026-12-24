@@ -25,6 +25,7 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::not_greater_than_or_equal_to_zero)} ==
               "not_greater_than_or_equal_to_zero");
         CHECK(std::string_view{to_string(RuleCode::not_in_inclusive_range)} == "not_in_inclusive_range");
+        CHECK(std::string_view{to_string(RuleCode::not_between)} == "not_between");
         CHECK(std::string_view{to_string(RuleCode::not_valid_enum)} == "not_valid_enum");
         CHECK(std::string_view{to_string(RuleCode::not_greater_or_equal)} == "not_greater_or_equal");
         CHECK(std::string_view{to_string(RuleCode::not_boolean)} == "not_boolean");
@@ -40,6 +41,9 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::missing_voltage_angle_measurement)} ==
               "missing_voltage_angle_measurement");
         CHECK(std::string_view{to_string(RuleCode::invalid_voltage_regulation)} == "invalid_voltage_regulation");
+        CHECK(std::string_view{to_string(RuleCode::unsupported_measured_terminal_type)} ==
+              "unsupported_measured_terminal_type");
+        CHECK(std::string_view{to_string(RuleCode::invalid_associated_enum_value)} == "invalid_associated_enum_value");
         CHECK_THROWS_AS(to_string(static_cast<RuleCode>(255)), power_grid_model::BadInternalEnumValueError);
     }
 

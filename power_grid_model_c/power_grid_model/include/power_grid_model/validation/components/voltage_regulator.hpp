@@ -29,6 +29,7 @@ inline ComponentRules const& voltage_regulator_rule_table() {
                              rules::is_required),
              make_valid_id_rule(typed_field<decltype(VoltageRegulatorInput::regulated_object)>("regulated_object"),
                                 regulated_objects),
+             make_unique_field_rule(typed_field<decltype(VoltageRegulatorInput::regulated_object)>("regulated_object")),
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::status)>("status"), rules::is_required),
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::status)>("status"), rules::is_boolean),
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::u_ref)>("u_ref"), rules::is_required,
