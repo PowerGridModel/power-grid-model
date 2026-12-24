@@ -207,7 +207,7 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
 
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().rule == RuleCode::invalid_id);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::id_name});
+        CHECK(issues.front().fields == std::vector<std::string>{TestInput::id_name, TestInput::value_name});
         CHECK(issues.front().ids == std::vector<ID>{41, 44});
     }
 

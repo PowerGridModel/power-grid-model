@@ -391,6 +391,29 @@ TEST_CASE("Validation integration") {
         CHECK(issue->ids == std::vector<ID>{71});
     }
 
+    SUBCASE("input validation reports unresolved regulator targets only as invalid IDs") {
+        std::vector<VoltageRegulatorInput> const regulators{
+            {.id = 71, .regulated_object = 999, .status = 1, .u_ref = 1.0, .q_min = -1.0, .q_max = 1.0}};
+        ConstDataset input_dataset{false, 1, "input", meta_data};
+        input_dataset.add_buffer("voltage_regulator", regulators.size(), regulators.size(), nullptr, regulators.data());
+
+        auto const report =
+            validate_input_dataset(input_dataset, {.calculation_type = CalculationType::power_flow,
+                                                   .calculation_symmetry = CalculationSymmetry::symmetric});
+
+        REQUIRE(report.scopes.size() == 1);
+        auto const& issues = report.scopes.front().issues;
+        auto const invalid_id = std::ranges::find_if(issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::invalid_id && value.fields == std::vector<std::string>{"regulated_object"};
+        });
+        REQUIRE(invalid_id != issues.end());
+        CHECK(invalid_id->ids == std::vector<ID>{71});
+        CHECK(std::ranges::none_of(issues, [](ValidationIssue const& value) {
+            return value.rule == RuleCode::invalid_voltage_regulation &&
+                   value.fields == std::vector<std::string>{"regulated_object"};
+        }));
+    }
+
     SUBCASE("input validation applies transformer clock and fault phase rules") {
         std::vector<TransformerInput> const transformers{{.id = 72,
                                                           .from_node = 1,

@@ -339,43 +339,31 @@ inline CrossComponentRuleResult find_missing_voltage_angle_objects(std::string_v
     return result;
 }
 
-inline std::map<ID, std::pair<IntS, ID>> get_load_gen_status_and_nodes(ValidationContext const& context, Idx scenario) {
-    std::map<ID, std::pair<IntS, ID>> result;
-    auto const add_component = [&](std::string_view component) {
-        auto const fields = std::tuple{typed_field<IntS>("status"), typed_field<ID>("node")};
-        auto const data = get_effective_component_view(context, component, fields, scenario);
-        for (std::size_t row{}; row != data.size(); ++row) {
-            result.try_emplace(data.id(row), std::pair{data.template value<0>(row), data.template value<1>(row)});
-        }
-    };
-    add_component("sym_load");
-    add_component("sym_gen");
-    add_component("asym_load");
-    add_component("asym_gen");
-    return result;
-}
-
-inline std::vector<ID> find_invalid_voltage_regulator_target_ids(std::string_view component,
-                                                                 ValidationContext const& context) {
-    std::map<ID, LoadGenType> target_types;
-    auto const add_component = [&](std::string_view component) {
-        auto const fields = std::tuple{typed_field<LoadGenType>("type")};
-        auto const data = get_effective_component_view(context, component, fields, na_Idx);
-        for (std::size_t row{}; row != data.size(); ++row) {
-            target_types.try_emplace(data.id(row), data.template value<0>(row));
-        }
-    };
-    add_component("sym_load");
-    add_component("sym_gen");
-    add_component("asym_load");
-    add_component("asym_gen");
-
+inline std::vector<ID> find_non_const_pq_voltage_regulator_target_ids(std::string_view component,
+                                                                      ValidationContext const& context) {
     auto const regulator_fields = std::tuple{typed_field<ID>("regulated_object")};
     auto const regulators = get_effective_component_view(context, component, regulator_fields, na_Idx);
+    std::unordered_map<std::string_view, meta_data::ConstAttributeView> type_attributes;
     std::vector<ID> invalid_ids;
     for (std::size_t row{}; row != regulators.size(); ++row) {
-        auto const target = target_types.find(regulators.template value<0>(row));
-        if (target != target_types.end() && target->second != LoadGenType::const_pq) {
+        auto const target = context.id_to_component_element_map.find(regulators.template value<0>(row));
+        if (target == context.id_to_component_element_map.end()) {
+            continue;
+        }
+        auto const component_type = target->second.component_type;
+        if (component_type != "sym_load" && component_type != "asym_load" && component_type != "sym_gen" &&
+            component_type != "asym_gen") {
+            continue;
+        }
+        auto attribute_it = type_attributes.find(component_type);
+        if (attribute_it == type_attributes.end()) {
+            auto const attribute = meta_data::get_attribute_view(context.get_input(), component_type, "type");
+            [[maybe_unused]] auto const values = attribute.template as<LoadGenType>();
+            attribute_it = type_attributes.emplace(component_type, attribute).first;
+        }
+        auto const target_type = validation::detail::get_attribute_value<LoadGenType>(
+            attribute_it->second, narrow_cast<std::size_t>(target->second.element_idx));
+        if (target_type != LoadGenType::const_pq) {
             invalid_ids.push_back(regulators.id(row));
         }
     }
@@ -399,7 +387,8 @@ inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view c
         }
     }
 
-    auto const appliance_to_node = get_load_gen_status_and_nodes(context, scenario);
+    auto const load_gen_fields = std::tuple{typed_field<IntS>("status"), typed_field<ID>("node")};
+    std::unordered_map<std::string_view, EffectiveComponentView<decltype(load_gen_fields)>> load_gen_views;
     auto const regulator_fields =
         std::tuple{typed_field<IntS>("status"), typed_field<double>("u_ref"), typed_field<ID>("regulated_object")};
     auto const regulators = get_effective_component_view(context, component, regulator_fields, scenario);
@@ -408,11 +397,23 @@ inline std::vector<ID> find_voltage_regulator_u_ref_conflicts(std::string_view c
         if (regulators.template value<0>(row) == IntS{0}) {
             continue;
         }
-        auto const appliance = appliance_to_node.find(regulators.template value<2>(row));
-        if (appliance == appliance_to_node.end() || appliance->second.first == IntS{0}) {
+        auto const appliance = context.id_to_component_element_map.find(regulators.template value<2>(row));
+        if (appliance == context.id_to_component_element_map.end()) {
             continue;
         }
-        ID const node = appliance->second.second;
+        auto const component_type = appliance->second.component_type;
+        if (component_type != "sym_load" && component_type != "asym_load" && component_type != "sym_gen" &&
+            component_type != "asym_gen") {
+            continue;
+        }
+        auto const load_gen_it =
+            load_gen_views.try_emplace(component_type, context, component_type, load_gen_fields, scenario).first;
+        auto const target_row = narrow_cast<std::size_t>(appliance->second.element_idx);
+        assert(target_row < load_gen_it->second.size());
+        if (load_gen_it->second.template value<0>(target_row) == IntS{0}) {
+            continue;
+        }
+        ID const node = load_gen_it->second.template value<1>(target_row);
         node_u_refs[node].insert(regulators.template value<1>(row));
         regulators_by_node[node].push_back(regulators.id(row));
     }
@@ -476,12 +477,12 @@ inline RuleDefinition make_global_current_voltage_angle_rule() {
         ConditionalValidationType::only_state_estimation);
 }
 
-inline RuleDefinition make_voltage_regulator_target_type_rule() {
+inline RuleDefinition make_voltage_regulator_target_const_pq_rule() {
     auto const fields = std::tuple{typed_field<ID>("regulated_object")};
     return detail::make_component_rule(
         RuleCode::invalid_voltage_regulation, fields,
         [](std::string_view component, ValidationContext const& context, Idx) {
-            return detail::find_invalid_voltage_regulator_target_ids(component, context);
+            return detail::find_non_const_pq_voltage_regulator_target_ids(component, context);
         },
         ConditionalValidationType::always);
 }

@@ -246,12 +246,32 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
     return invalid_ids;
 }
 
+template <class RuleOrFactory> struct InputRuleType {
+    using type = std::remove_cvref_t<RuleOrFactory>;
+};
+
+template <class RuleOrFactory>
+    requires(!requires { RuleOrFactory::code; })
+struct InputRuleType<RuleOrFactory> {
+    using type = std::remove_cvref_t<std::invoke_result_t<RuleOrFactory const&, ValidationContext const&>>;
+};
+
+template <class RuleOrFactory>
+inline auto get_input_rule(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
+    if constexpr (requires { RuleOrFactory::code; }) {
+        return rule_or_factory;
+    } else {
+        return std::invoke(rule_or_factory, context);
+    }
+}
+
 } // namespace detail
 
-template <class... Values, class RuleType>
-inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, RuleType rule,
+template <class... Values, class RuleOrFactory>
+inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, RuleOrFactory rule_or_factory,
                                       ConditionalValidationType condition = ConditionalValidationType::always) {
     using FieldsTuple = decltype(fields);
+    using RuleType = typename detail::InputRuleType<RuleOrFactory>::type;
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
     static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
@@ -259,12 +279,13 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
     return {
         .code = RuleType::code,
         .apply =
-            [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                           Idx /*scenario_idx*/) {
+            [fields, rule_or_factory](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                      Idx /*scenario_idx*/) {
                 auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 constexpr auto indices = std::make_index_sequence<field_count>{};
+                auto const rule = detail::get_input_rule(rule_or_factory, context);
                 auto invalid_ids =
                     detail::find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
@@ -331,49 +352,21 @@ make_greater_or_equal_ratio_rule(TypedField<Value> tested_field, TypedField<Valu
 }
 
 inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components) {
-    return {
-        .code = RuleCode::invalid_id,
-        .apply =
-            [field, ref_components](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                                    Idx /*scenario_idx*/) {
-                auto const fields = std::tuple{field};
-                auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
-                auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                    ConstDataset::invalid_index);
-                auto const rule = rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
-                                                 .ref_components = ref_components};
-                auto invalid_ids = detail::find_invalid_ids(attributes, ids, fields, rule, std::index_sequence<0>{});
-                add_issue(issues, rule.code, component_name, field.name, std::move(invalid_ids));
-            },
-        .condition = ConditionalValidationType::always,
-    };
+    return make_input_rule(std::tuple{field}, [ref_components](ValidationContext const& context) {
+        return rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
+                              .ref_components = ref_components};
+    });
 }
 
 template <class FilterType>
 inline RuleDefinition
 make_filtered_valid_id_rule(TypedField<ID> field, TypedField<FilterType> filter_field,
                             typename rules::FilteredValidId<FilterType>::FilterTable filter_to_ref_components) {
-    return {
-        .code = RuleCode::invalid_id,
-        .apply =
-            [field, filter_field, filter_to_ref_components](std::string_view component_name,
-                                                            ValidationContext const& context, Issues& issues,
-                                                            Idx /*scenario_idx*/) {
-                auto const fields = std::tuple{field, filter_field};
-                auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
-                auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
-                                                                    ConstDataset::invalid_index);
-                if (attributes[0].size == 0 || attributes[1].size == 0) {
-                    return;
-                }
-                auto const rule = rules::FilteredValidId<FilterType>{
-                    .id_to_component_element_map = context.id_to_component_element_map,
-                    .filter_to_ref_components = filter_to_ref_components};
-                auto invalid_ids = detail::find_invalid_ids(attributes, ids, fields, rule, std::index_sequence<0, 1>{});
-                add_issue(issues, rule.code, component_name, field.name, std::move(invalid_ids));
-            },
-        .condition = ConditionalValidationType::always,
-    };
+    return make_input_rule(std::tuple{field, filter_field}, [filter_to_ref_components](
+                                                                ValidationContext const& context) {
+        return rules::FilteredValidId<FilterType>{.id_to_component_element_map = context.id_to_component_element_map,
+                                                  .filter_to_ref_components = filter_to_ref_components};
+    });
 }
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
