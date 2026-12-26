@@ -10,7 +10,6 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
-#include "../specialized_rules.hpp"
 
 #include <array>
 #include <string_view>
@@ -317,13 +316,18 @@ inline ComponentRules const& three_winding_transformer_rule_table() {
              make_input_rule(std::tuple{typed_field<decltype(ThreeWindingTransformerInput::node_2)>("node_2"),
                                         typed_field<decltype(ThreeWindingTransformerInput::node_3)>("node_3")},
                              rules::not_two_values_equal)},
-        .batch_rules = {make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_1)>("status_1"),
-                                         rules::is_boolean),
-                        make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_2)>("status_2"),
-                                         rules::is_boolean),
-                        make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_3)>("status_3"),
-                                         rules::is_boolean),
-                        specialized::make_tap_position_update_rule()}};
+        .batch_rules = {
+            make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_1)>("status_1"),
+                             rules::is_boolean),
+            make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_2)>("status_2"),
+                             rules::is_boolean),
+            make_update_rule(typed_field<decltype(ThreeWindingTransformerUpdate::status_3)>("status_3"),
+                             rules::is_boolean),
+            make_update_rule(std::tuple{typed_field<decltype(ThreeWindingTransformerUpdate::tap_pos)>("tap_pos"),
+                                        typed_field<decltype(ThreeWindingTransformerInput::tap_min)>("tap_min"),
+                                        typed_field<decltype(ThreeWindingTransformerInput::tap_max)>("tap_max"),
+                                        typed_field<decltype(ThreeWindingTransformerInput::tap_nom)>("tap_nom")},
+                             rules::valid_tap_position)}};
     return component_rules;
 }
 

@@ -10,7 +10,6 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
-#include "../specialized_rules.hpp"
 
 #include <array>
 #include <string_view>
@@ -126,7 +125,11 @@ inline ComponentRules const& transformer_rule_table() {
         .batch_rules = {
             make_update_rule(typed_field<decltype(TransformerUpdate::from_status)>("from_status"), rules::is_boolean),
             make_update_rule(typed_field<decltype(TransformerUpdate::to_status)>("to_status"), rules::is_boolean),
-            specialized::make_tap_position_update_rule()}};
+            make_update_rule(std::tuple{typed_field<decltype(TransformerUpdate::tap_pos)>("tap_pos"),
+                                        typed_field<decltype(TransformerInput::tap_min)>("tap_min"),
+                                        typed_field<decltype(TransformerInput::tap_max)>("tap_max"),
+                                        typed_field<decltype(TransformerInput::tap_nom)>("tap_nom")},
+                             rules::valid_tap_position)}};
     return component_rules;
 }
 

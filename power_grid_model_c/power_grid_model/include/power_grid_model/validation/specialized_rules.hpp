@@ -57,33 +57,6 @@ inline RuleDefinition make_component_rule(RuleCode code, FieldsTuple fields, Eva
     };
 }
 
-template <class FieldsTuple, std::size_t... indices>
-inline auto get_update_attribute_views(ConstDataset const& dataset, std::string_view component_name,
-                                       FieldsTuple const& fields, Idx scenario, std::index_sequence<indices...>) {
-    std::array<meta_data::ConstAttributeView, sizeof...(indices)> result;
-    auto const& component = dataset.dataset().get_component(component_name);
-    (
-        [&] {
-            auto const& field = std::get<indices>(fields);
-            if (!component.has_attribute(field.name)) {
-                return;
-            }
-            auto& attribute = result[indices];
-            attribute = meta_data::get_attribute_view(dataset, component_name, field.name, scenario);
-            [[maybe_unused]] auto const values =
-                attribute.template as<typename std::tuple_element_t<indices, FieldsTuple>::value_type>();
-        }(),
-        ...);
-    return result;
-}
-
-template <class FieldsTuple>
-inline auto get_update_attribute_views(ConstDataset const& dataset, std::string_view component_name,
-                                       FieldsTuple const& fields, Idx scenario) {
-    return get_update_attribute_views(dataset, component_name, fields, scenario,
-                                      std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
-}
-
 template <class FieldsTuple> class EffectiveComponentView {
   public:
     static constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
@@ -94,9 +67,9 @@ template <class FieldsTuple> class EffectiveComponentView {
           input_ids_{meta_data::get_attribute_view(context.get_input(), component, "id")},
           input_attributes_{validation::detail::get_attribute_views(context.get_input(), component, fields,
                                                                     ConstDataset::invalid_index)},
-          update_attributes_{scenario == na_Idx
-                                 ? std::array<meta_data::ConstAttributeView, field_count>{}
-                                 : get_update_attribute_views(context.get_update(), component, fields, scenario)},
+          update_attributes_{scenario == na_Idx ? std::array<meta_data::ConstAttributeView, field_count>{}
+                                                : validation::detail::get_attribute_views(context.get_update(),
+                                                                                          component, fields, scenario)},
           positional_updates_{scenario != na_Idx} {
         if (scenario == na_Idx ||
             std::ranges::all_of(update_attributes_, [](auto const& attribute) { return attribute.size == 0; })) {
@@ -168,21 +141,6 @@ template <class Value> constexpr bool has_finite_value(Value const& value) {
     } else {
         return std::isfinite(value);
     }
-}
-
-inline std::vector<ID> find_invalid_tap_positions(std::string_view component, ValidationContext const& context,
-                                                  Idx scenario) {
-    auto const fields = std::tuple{typed_field<IntS>("tap_pos"), typed_field<IntS>("tap_min"),
-                                   typed_field<IntS>("tap_max"), typed_field<IntS>("tap_nom")};
-    auto const data = EffectiveComponentView{context, component, fields, scenario};
-    std::vector<ID> invalid_ids;
-    for (std::size_t row{}; row != data.size(); ++row) {
-        if (rules::valid_tap_position(data.template value<0>(row), data.template value<1>(row),
-                                      data.template value<2>(row), data.template value<3>(row))) {
-            invalid_ids.push_back(data.id(row));
-        }
-    }
-    return invalid_ids;
 }
 
 template <class Value, class Status>
@@ -412,17 +370,6 @@ inline RuleDefinition make_current_angle_measurement_rule() {
             return detail::find_inconsistent_current_angle_ids(component, context);
         },
         ConditionalValidationType::only_state_estimation);
-}
-
-inline RuleDefinition make_tap_position_update_rule() {
-    auto const fields = std::tuple{typed_field<IntS>("tap_pos"), typed_field<IntS>("tap_min"),
-                                   typed_field<IntS>("tap_max"), typed_field<IntS>("tap_nom")};
-    return detail::make_component_rule(
-        RuleCode::not_in_inclusive_range, fields,
-        [](std::string_view component, ValidationContext const& context, Idx scenario) {
-            return detail::find_invalid_tap_positions(component, context, scenario);
-        },
-        ConditionalValidationType::always);
 }
 
 inline RuleDefinition make_mixed_sensor_rule() {

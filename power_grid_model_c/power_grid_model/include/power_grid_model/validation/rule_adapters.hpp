@@ -67,6 +67,10 @@ inline auto get_attribute_views(ConstDataset const& dataset, std::string_view co
     (
         [&] {
             auto const& field = std::get<indices>(fields);
+            if (std::string_view{dataset.dataset().name} == "update" && dataset.contains_component(component_name) &&
+                !dataset.dataset().get_component(component_name).has_attribute(field.name)) {
+                return;
+            }
             auto& attribute = result[indices];
             attribute = meta_data::get_attribute_view(dataset, component_name, field.name, scenario);
             [[maybe_unused]] auto const values =
