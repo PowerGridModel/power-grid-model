@@ -79,6 +79,9 @@
         "PreferredToolArchitecture": "x64",
         "PLATFORM_C_FLAGS": "/DWIN32 /D_WINDOWS /W4 /WX /GR /EHsc /utf-8 /bigobj /FC"
       },
+      "cacheVariables": {
+        "CMAKE_INTERMEDIATE_DIR_STRATEGY": "SHORT"
+      },
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
