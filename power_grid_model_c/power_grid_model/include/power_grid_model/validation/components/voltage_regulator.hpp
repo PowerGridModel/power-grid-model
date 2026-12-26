@@ -38,8 +38,9 @@ inline ComponentRules const& voltage_regulator_rule_table() {
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::u_ref)>("u_ref"), rules::is_greater_than_zero),
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min"), rules::is_finite),
              make_input_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"), rules::is_finite),
-             make_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
-                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")),
+             make_input_rule(std::tuple{typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
+                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")},
+                             rules::is_greater_or_equal),
              make_voltage_regulator_target_const_pq_rule(
                  typed_field<decltype(VoltageRegulatorInput::regulated_object)>("regulated_object")),
              specialized::make_voltage_regulator_u_ref_rule()},
@@ -50,8 +51,9 @@ inline ComponentRules const& voltage_regulator_rule_table() {
                              rules::is_greater_than_zero),
             make_update_rule(typed_field<decltype(VoltageRegulatorUpdate::q_min)>("q_min"), rules::is_finite),
             make_update_rule(typed_field<decltype(VoltageRegulatorUpdate::q_max)>("q_max"), rules::is_finite),
-            make_update_greater_or_equal_rule(typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
-                                              typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")),
+            make_update_rule(std::tuple{typed_field<decltype(VoltageRegulatorInput::q_max)>("q_max"),
+                                        typed_field<decltype(VoltageRegulatorInput::q_min)>("q_min")},
+                             rules::is_greater_or_equal),
             specialized::make_voltage_regulator_u_ref_rule()}};
     return component_rules;
 }

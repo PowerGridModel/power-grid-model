@@ -328,29 +328,6 @@ inline RuleDefinition make_update_rule(TypedField<Value> field, RuleType rule,
     return make_update_rule(std::tuple{field}, std::move(rule), condition);
 }
 
-template <class Value>
-inline RuleDefinition
-make_greater_or_equal_rule(TypedField<Value> tested_field, TypedField<Value> reference_field,
-                           ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_input_rule(std::tuple{tested_field, reference_field}, rules::is_greater_or_equal, condition);
-}
-
-template <class Value>
-inline RuleDefinition
-make_update_greater_or_equal_rule(TypedField<Value> tested_field, TypedField<Value> reference_field,
-                                  ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_update_rule(std::tuple{tested_field, reference_field}, rules::is_greater_or_equal, condition);
-}
-
-template <class Value>
-inline RuleDefinition
-make_greater_or_equal_ratio_rule(TypedField<Value> tested_field, TypedField<Value> numerator,
-                                 TypedField<Value> denominator,
-                                 ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_input_rule(std::tuple{tested_field, numerator, denominator}, rules::is_greater_or_equal_ratio,
-                           condition);
-}
-
 inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components) {
     return make_input_rule(std::tuple{field}, [ref_components](ValidationContext const& context) {
         return rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,

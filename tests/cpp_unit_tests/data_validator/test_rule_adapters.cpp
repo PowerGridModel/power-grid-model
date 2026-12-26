@@ -633,8 +633,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
     }
 
     SUBCASE("comparison rules report all participating fields") {
-        auto const rule = make_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                     typed_field<decltype(TestInput::value)>(TestInput::value_name));
+        auto const rule = make_input_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                     typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                          rules::is_greater_or_equal);
 
         Issues issues;
         rule.apply(TestComponent::name, context, issues, na_Idx);
@@ -799,9 +800,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues id_issues;
         check_input_ids(update_context, id_issues);
         CHECK(id_issues.empty());
-        auto const rule =
-            make_update_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                              typed_field<decltype(TestInput::value)>(TestInput::value_name));
+        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                           rules::is_greater_or_equal);
 
         Issues issues;
         rule.apply(TestComponent::name, update_context, issues, 0);
@@ -822,9 +823,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         update.add_buffer(TestComponent::name, update_value.size(), update_value.size(), nullptr, nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
         ValidationContext update_context{.input = input, .update = update};
-        auto const rule =
-            make_update_greater_or_equal_rule(typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                              typed_field<decltype(TestInput::value)>(TestInput::value_name));
+        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
+                                           rules::is_greater_or_equal);
 
         Issues issues;
         rule.apply(TestComponent::name, update_context, issues, 0);
