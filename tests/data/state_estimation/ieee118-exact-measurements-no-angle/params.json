@@ -1,0 +1,15 @@
+{
+  "calculation_method": [
+    "iterative_linear",
+    "newton_raphson"
+  ],
+  "rtol": 1e-08,
+  "atol": 1e-08,
+  "extra_params": {
+    "iterative_linear": {
+      "rtol": 1e-05,
+      "atol": 1e-05,
+      "max_iterations": 300
+    }
+  }
+}
