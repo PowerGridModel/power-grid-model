@@ -37,6 +37,7 @@ struct OrderedRule {
 
     bool operator()(ID id, double value) const { return id == 44 && value == 2.0; }
 };
+
 } // namespace
 
 TEST_CASE("Unary rule adapter behavior for input data") {
@@ -151,6 +152,50 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
         CHECK(issues.empty());
         CHECK(calls == 0);
+    }
+
+    SUBCASE("direct rules and factories support mixed row and columnar components") {
+        std::array<TestInput, 2> const row_data{{{.id = 51, .value = -1.0}, {.id = 52, .value = 1.0}}};
+        std::array<ID, 2> const columnar_ids{61, 62};
+        std::array<double, 2> const columnar_values{-2.0, 2.0};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, row_data.size(), row_data.size(), nullptr, row_data.data());
+        dataset.add_buffer(TestComponent2::name, columnar_ids.size(), columnar_ids.size(), nullptr, nullptr);
+        dataset.add_attribute_buffer(TestComponent2::name, TestInput::id_name, columnar_ids.data());
+        dataset.add_attribute_buffer(TestComponent2::name, TestInput::value_name, columnar_values.data());
+        ValidationContext const context{.input = dataset, .options = {.calculation_type = CalculationType::power_flow}};
+
+        auto const check_rule = [&context](auto const& rule) {
+            Issues issues;
+            rule.apply(TestComponent::name, context, issues, na_Idx);
+            rule.apply(TestComponent2::name, context, issues, na_Idx);
+
+            REQUIRE(issues.size() == 2);
+            CHECK(issues[0].component == TestComponent::name);
+            CHECK(issues[0].fields == std::vector<std::string>{TestInput::value_name});
+            CHECK(issues[0].ids == std::vector<ID>{51});
+            CHECK(issues[1].component == TestComponent2::name);
+            CHECK(issues[1].fields == std::vector<std::string>{TestInput::value_name});
+            CHECK(issues[1].ids == std::vector<ID>{61});
+        };
+
+        SUBCASE("direct rule") {
+            auto const rule =
+                make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), mock_is_negative);
+            check_rule(rule);
+        }
+
+        SUBCASE("context-dependent factory") {
+            int factory_calls{};
+            auto const factory = [&factory_calls](ValidationContext const& factory_context) {
+                ++factory_calls;
+                CHECK(factory_context.options.calculation_type == CalculationType::power_flow);
+                return mock_is_negative;
+            };
+            auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), factory);
+            check_rule(rule);
+            CHECK(factory_calls == 2);
+        }
     }
 }
 
