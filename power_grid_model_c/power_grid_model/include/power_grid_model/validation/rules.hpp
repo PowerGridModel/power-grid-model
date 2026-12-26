@@ -63,18 +63,14 @@ enum class RuleCode : std::uint8_t {
 
 namespace power_grid_model::validation::rules {
 
-template <class RuleType, class ValueType>
-concept rule_c = requires(RuleType const& rule, ValueType const& value) {
+template <class RuleType, class... ValueTypes>
+concept rule_c = requires(RuleType const& rule, ValueTypes const&... values) {
     { RuleType::code } -> std::convertible_to<RuleCode>;
-    { rule(value) } -> std::convertible_to<bool>;
+    { std::invoke(rule, values...) } -> std::convertible_to<bool>;
 };
 
 template <class RuleType, class ValueType, class FilterType>
-concept filtered_rule_c = std::same_as<ValueType, FilterType> &&
-                          requires(RuleType const& rule, ValueType const& value, FilterType const& filter) {
-                              { RuleType::code } -> std::convertible_to<RuleCode>;
-                              { rule(value, filter) } -> std::convertible_to<bool>;
-                          };
+concept filtered_rule_c = std::same_as<ValueType, FilterType> && rule_c<RuleType, ValueType, FilterType>;
 
 namespace detail {
 
@@ -337,9 +333,13 @@ struct ReferencedLoadGenType {
 };
 
 struct AssociatedControlSide {
+    using ControlSides = std::span<ControlSide const>;
+    using ComponentTable = std::span<std::pair<std::string_view, ControlSides> const>;
+
     static constexpr RuleCode code{RuleCode::invalid_associated_enum_value};
 
     std::reference_wrapper<IDToComponentElementMap const> id_to_component_element_map;
+    ComponentTable component_to_control_sides;
 
     bool operator()(ControlSide control_side, ID regulated_object) const {
         auto const& id_map = id_to_component_element_map.get();
@@ -347,14 +347,10 @@ struct AssociatedControlSide {
         if (target == id_map.end()) {
             return false;
         }
-        if (target->second.component_type == "transformer") {
-            return control_side != ControlSide::from && control_side != ControlSide::to;
-        }
-        if (target->second.component_type == "three_winding_transformer") {
-            return control_side != ControlSide::side_1 && control_side != ControlSide::side_2 &&
-                   control_side != ControlSide::side_3;
-        }
-        return false;
+        auto const component_it = std::ranges::find(component_to_control_sides, target->second.component_type,
+                                                    &std::pair<std::string_view, ControlSides>::first);
+        return component_it != component_to_control_sides.end() &&
+               !std::ranges::contains(component_it->second, control_side);
     }
 };
 

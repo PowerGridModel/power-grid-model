@@ -46,6 +46,22 @@ template <class Value> constexpr TypedField<Value> typed_field(std::string_view 
 
 namespace detail {
 
+template <class RuleOrFactory, class... ValueTypes>
+concept input_rule_factory_c =
+    std::invocable<RuleOrFactory const&, ValidationContext const&> &&
+    rules::rule_c<std::remove_cvref_t<std::invoke_result_t<RuleOrFactory const&, ValidationContext const&>>,
+                  ValueTypes...>;
+
+template <class RuleOrFactory, class... ValueTypes> struct InputRuleType {
+    using type = std::remove_cvref_t<RuleOrFactory>;
+};
+
+template <class RuleOrFactory, class... ValueTypes>
+    requires input_rule_factory_c<RuleOrFactory, ValueTypes...>
+struct InputRuleType<RuleOrFactory, ValueTypes...> {
+    using type = std::remove_cvref_t<std::invoke_result_t<RuleOrFactory const&, ValidationContext const&>>;
+};
+
 template <class Value> inline Value apply_update(Value const& input_value, Value const& update_value) {
     if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
         Value result{update_value};
@@ -94,15 +110,6 @@ inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields, 
 
 template <class FieldsTuple> inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields) {
     return get_field_names(fields, std::make_index_sequence<std::tuple_size_v<FieldsTuple>>{});
-}
-
-template <class RuleType, class FieldsTuple, std::size_t... indices>
-inline constexpr bool rule_supports_fields(std::index_sequence<indices...>) {
-    return requires(RuleType const& rule) {
-        {
-            std::invoke(rule, typename std::tuple_element_t<indices, FieldsTuple>::value_type{}...)
-        } -> std::convertible_to<bool>;
-    };
 }
 
 template <class Value>
@@ -250,22 +257,12 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
     return invalid_ids;
 }
 
-template <class RuleOrFactory> struct InputRuleType {
-    using type = std::remove_cvref_t<RuleOrFactory>;
-};
-
-template <class RuleOrFactory>
-    requires(!requires { RuleOrFactory::code; })
-struct InputRuleType<RuleOrFactory> {
-    using type = std::remove_cvref_t<std::invoke_result_t<RuleOrFactory const&, ValidationContext const&>>;
-};
-
-template <class RuleOrFactory>
+template <class... ValueTypes, class RuleOrFactory>
 inline auto get_input_rule(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
-    if constexpr (requires { RuleOrFactory::code; }) {
-        return rule_or_factory;
-    } else {
+    if constexpr (input_rule_factory_c<RuleOrFactory, ValueTypes...>) {
         return std::invoke(rule_or_factory, context);
+    } else {
+        return rule_or_factory;
     }
 }
 
@@ -275,11 +272,10 @@ template <class... Values, class RuleOrFactory>
 inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, RuleOrFactory rule_or_factory,
                                       ConditionalValidationType condition = ConditionalValidationType::always) {
     using FieldsTuple = decltype(fields);
-    using RuleType = typename detail::InputRuleType<RuleOrFactory>::type;
+    using RuleType = typename detail::InputRuleType<RuleOrFactory, Values...>::type;
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
-    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
-                  "Validation rule must support the typed fields.");
+    static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
     return {
         .code = RuleType::code,
         .apply =
@@ -289,7 +285,7 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 constexpr auto indices = std::make_index_sequence<field_count>{};
-                auto const rule = detail::get_input_rule(rule_or_factory, context);
+                auto const rule = detail::get_input_rule<Values...>(rule_or_factory, context);
                 auto invalid_ids =
                     detail::find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
@@ -299,10 +295,10 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
     };
 }
 
-template <class Value, class RuleType>
-inline RuleDefinition make_input_rule(TypedField<Value> field, RuleType rule,
+template <class Value, class RuleOrFactory>
+inline RuleDefinition make_input_rule(TypedField<Value> field, RuleOrFactory rule_or_factory,
                                       ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_input_rule(std::tuple{field}, std::move(rule), condition);
+    return make_input_rule(std::tuple{field}, std::move(rule_or_factory), condition);
 }
 
 template <class... Values, class RuleType>
@@ -311,8 +307,7 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
     using FieldsTuple = decltype(fields);
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
-    static_assert(detail::rule_supports_fields<RuleType, FieldsTuple>(std::make_index_sequence<field_count>{}),
-                  "Validation rule must support the typed fields.");
+    static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
     return {
         .code = RuleType::code,
         .apply =

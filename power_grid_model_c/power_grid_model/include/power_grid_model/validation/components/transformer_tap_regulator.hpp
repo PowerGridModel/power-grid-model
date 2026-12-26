@@ -13,15 +13,25 @@
 #include "../rules.hpp"
 
 #include <array>
+#include <span>
 #include <string_view>
+#include <utility>
 
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& transformer_tap_regulator_rule_table() {
     using namespace std::string_view_literals;
+    using enum ControlSide;
     using ConditionalValidationType::only_power_flow;
+    using ControlSidesTableEntry = std::pair<std::string_view, std::span<ControlSide const>>;
 
     static constexpr std::array regulated_objects{"transformer"sv, "three_winding_transformer"sv};
+    static constexpr std::array transformer_control_sides{from, to};
+    static constexpr std::array three_winding_transformer_control_sides{side_1, side_2, side_3};
+    static constexpr std::array component_to_control_sides{
+        ControlSidesTableEntry{"transformer"sv, transformer_control_sides},
+        ControlSidesTableEntry{"three_winding_transformer"sv, three_winding_transformer_control_sides},
+    };
     static ComponentRules const component_rules{
         .component = "transformer_tap_regulator",
         .input_rules =
@@ -43,7 +53,8 @@ inline ComponentRules const& transformer_tap_regulator_rule_table() {
                             typed_field<decltype(TransformerTapRegulatorInput::regulated_object)>("regulated_object")},
                  [](ValidationContext const& context) {
                      return rules::AssociatedControlSide{.id_to_component_element_map =
-                                                             context.id_to_component_element_map};
+                                                             context.id_to_component_element_map,
+                                                         .component_to_control_sides = component_to_control_sides};
                  }),
              make_input_rule(typed_field<decltype(TransformerTapRegulatorInput::u_set)>("u_set"), rules::is_required,
                              only_power_flow),
