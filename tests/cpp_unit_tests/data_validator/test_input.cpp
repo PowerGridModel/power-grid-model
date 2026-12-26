@@ -118,6 +118,56 @@ TEST_CASE("Input validation orchestration") {
         CHECK(report.valid());
     }
 
+    SUBCASE("applies rules only for matching calculation options") {
+        using enum ConditionalValidationType;
+        using enum CalculationType;
+        using enum CalculationSymmetry;
+
+        struct Case {
+            ConditionalValidationType condition{always};
+            DataValidatorOptions options;
+            bool applied{};
+        };
+        std::array const cases{
+            Case{.condition = always, .options = {}, .applied = true},
+            Case{.condition = always,
+                 .options = {.calculation_type = short_circuit, .calculation_symmetry = symmetric},
+                 .applied = true},
+            Case{.condition = only_asymmetric, .options = {}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = asymmetric}, .applied = true},
+            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = symmetric}, .applied = false},
+            Case{.condition = only_power_flow, .options = {}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = power_flow}, .applied = true},
+            Case{.condition = only_power_flow, .options = {.calculation_type = state_estimation}, .applied = false},
+            Case{.condition = only_state_estimation, .options = {}, .applied = true},
+            Case{
+                .condition = only_state_estimation, .options = {.calculation_type = state_estimation}, .applied = true},
+            Case{.condition = only_state_estimation, .options = {.calculation_type = short_circuit}, .applied = false},
+            Case{.condition = only_short_circuit, .options = {}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = short_circuit}, .applied = true},
+            Case{.condition = only_short_circuit, .options = {.calculation_type = power_flow}, .applied = false},
+        };
+
+        std::array<TestInput, 1> const rows{{{.id = 41}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        for (auto const& [condition, options, applied] : cases) {
+            CAPTURE(static_cast<int>(condition));
+            bool called{};
+            RuleDefinition const rule{
+                .code = RuleCode::missing_value,
+                .apply = [&called](std::string_view, ValidationContext const&, Issues&, Idx) { called = true; },
+                .condition = condition,
+            };
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
+
+            CHECK_NOTHROW(validate_input_with_registry(dataset, options, registry));
+            CHECK(called == applied);
+        }
+    }
+
     SUBCASE("validates dataset type before running rules") {
         auto const update = make_empty_dataset(false, "update");
         bool called = false;

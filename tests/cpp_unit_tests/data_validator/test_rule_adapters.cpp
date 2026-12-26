@@ -38,9 +38,28 @@ struct OrderedRule {
     bool operator()(ID id, double value) const { return id == 44 && value == 2.0; }
 };
 
+void check_single_issue(Issues const& issues, RuleCode code, std::string_view component,
+                        std::vector<std::string> const& fields, std::vector<ID> const& ids) {
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().rule == code);
+    CHECK(issues.front().component == component);
+    CHECK(issues.front().fields == fields);
+    CHECK(issues.front().ids == ids);
+    CHECK(issues.front().reference.empty());
+}
+
+ValidationContext make_update_context(ConstDataset const& input, ConstDataset const& update,
+                                      DataValidatorOptions options = {}) {
+    ValidationContext context{.input = input, .update = update, .options = options};
+    Issues id_issues;
+    check_input_ids(context, id_issues);
+    CHECK(id_issues.empty());
+    return context;
+}
+
 } // namespace
 
-TEST_CASE("Unary rule adapter behavior for input data") {
+TEST_CASE("make_input_rule single-field behavior") {
     SUBCASE("maps one field to an issue") {
         auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>("value"), mock_is_nan);
         CHECK(rule.code == RuleCode::missing_value);
@@ -54,10 +73,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
 
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().component == TestComponent::name);
-            CHECK(issues.front().fields == std::vector<std::string>{TestInput::value_name});
-            CHECK(issues.front().ids == std::vector<ID>{41});
+            check_single_issue(issues, RuleCode::missing_value, TestComponent::name, {TestInput::value_name}, {41});
         }
 
         SUBCASE("columnar data") {
@@ -72,8 +88,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
 
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().ids == std::vector<ID>{41});
+            check_single_issue(issues, RuleCode::missing_value, TestComponent::name, {TestInput::value_name}, {41});
         }
 
         SUBCASE("missing column defaults to the field's missing value") {
@@ -86,54 +101,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
 
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().ids == std::vector<ID>{41});
-        }
-    }
-
-    SUBCASE("conditional rules are only applied for applicable calculation options") {
-        using enum ConditionalValidationType;
-        using enum CalculationType;
-        using enum CalculationSymmetry;
-
-        struct Case {
-            ConditionalValidationType condition{always};
-            DataValidatorOptions options;
-            bool applied{false};
-        };
-        std::array const cases{
-            Case{.condition = always, .options = {}, .applied = true},
-            Case{.condition = always,
-                 .options = {.calculation_type = short_circuit, .calculation_symmetry = symmetric},
-                 .applied = true},
-            Case{.condition = only_asymmetric, .options = {}, .applied = true},
-            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = asymmetric}, .applied = true},
-            Case{.condition = only_asymmetric, .options = {.calculation_symmetry = symmetric}, .applied = false},
-            Case{.condition = only_power_flow, .options = {}, .applied = true},
-            Case{.condition = only_power_flow, .options = {.calculation_type = power_flow}, .applied = true},
-            Case{.condition = only_power_flow, .options = {.calculation_type = state_estimation}, .applied = false},
-            Case{.condition = only_state_estimation, .options = {}, .applied = true},
-            Case{
-                .condition = only_state_estimation, .options = {.calculation_type = state_estimation}, .applied = true},
-            Case{.condition = only_state_estimation, .options = {.calculation_type = short_circuit}, .applied = false},
-            Case{.condition = only_short_circuit, .options = {}, .applied = true},
-            Case{.condition = only_short_circuit, .options = {.calculation_type = short_circuit}, .applied = true},
-            Case{.condition = only_short_circuit, .options = {.calculation_type = power_flow}, .applied = false},
-        };
-
-        std::array<TestInput, 1> const rows{{{.id = 41, .value = power_grid_model::nan}}};
-        auto dataset = make_empty_dataset(false, "input");
-        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-
-        for (auto const& [condition, options, applied] : cases) {
-            CAPTURE(static_cast<int>(condition));
-            auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>("value"), mock_is_nan, condition);
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            auto const report = validation::detail::validate_input_with_registry(dataset, options, registry);
-
-            CHECK(report.valid() != applied);
+            check_single_issue(issues, RuleCode::missing_value, TestComponent::name, {TestInput::value_name}, {41});
         }
     }
 
@@ -171,9 +139,11 @@ TEST_CASE("Unary rule adapter behavior for input data") {
             rule.apply(TestComponent2::name, context, issues, na_Idx);
 
             REQUIRE(issues.size() == 2);
+            CHECK(issues[0].rule == RuleCode::not_greater_than_zero);
             CHECK(issues[0].component == TestComponent::name);
             CHECK(issues[0].fields == std::vector<std::string>{TestInput::value_name});
             CHECK(issues[0].ids == std::vector<ID>{51});
+            CHECK(issues[1].rule == RuleCode::not_greater_than_zero);
             CHECK(issues[1].component == TestComponent2::name);
             CHECK(issues[1].fields == std::vector<std::string>{TestInput::value_name});
             CHECK(issues[1].ids == std::vector<ID>{61});
@@ -270,7 +240,7 @@ TEST_CASE("Filtered valid id rule adapter behavior") {
     }
 }
 
-TEST_CASE("Unary rule adapter behavior for update data") {
+TEST_CASE("make_update_rule single-field behavior") {
     std::array<TestInput, 2> const input_rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
     std::array<ID, 2> const input_ids{input_rows[0].id, input_rows[1].id};
     std::array<double, 2> const input_values{input_rows[0].value, input_rows[1].value};
@@ -290,14 +260,6 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
         }
         return input;
-    };
-
-    auto const make_context = [](auto const& input, auto const& update, DataValidatorOptions options = {}) {
-        ValidationContext context{.input = input, .update = update, .options = options};
-        Issues id_issues;
-        check_input_ids(context, id_issues);
-        CHECK(id_issues.empty());
-        return context;
     };
 
     SUBCASE("maps one field to an issue and skips nan updates") {
@@ -321,24 +283,24 @@ TEST_CASE("Unary rule adapter behavior for update data") {
                                   update_rows.data());
             }
 
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             Issues issues;
             nan_rule.apply(TestComponent::name, context, issues, 0);
             CHECK(issues.empty());
 
             negative_rule.apply(TestComponent::name, context, issues, 0);
-            REQUIRE(issues.size() == 1);
-            CHECK(issues.front().rule == RuleCode::not_greater_than_zero);
-            CHECK(issues.front().component == TestComponent::name);
-            CHECK(issues.front().fields == std::vector<std::string>{TestUpdate::value_name});
-            CHECK(issues.front().ids == std::vector<ID>{41});
+            check_single_issue(issues, RuleCode::not_greater_than_zero, TestComponent::name, {TestUpdate::value_name},
+                               {41});
         };
 
-        SUBCASE("row input and row update") { check_formats(false, false); }
-        SUBCASE("row input and columnar update") { check_formats(false, true); }
-        SUBCASE("columnar input and row update") { check_formats(true, false); }
-        SUBCASE("columnar input and columnar update") { check_formats(true, true); }
+        for (bool const input_columnar : {false, true}) {
+            for (bool const update_columnar : {false, true}) {
+                CAPTURE(input_columnar);
+                CAPTURE(update_columnar);
+                check_formats(input_columnar, update_columnar);
+            }
+        }
     }
 
     SUBCASE("omitted update column skips rule evaluation") {
@@ -348,7 +310,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
             update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
 
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             Issues issues;
             int calls{};
@@ -361,8 +323,10 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             CHECK(calls == 0);
         };
 
-        SUBCASE("row input") { check_missing_update_column(false); }
-        SUBCASE("columnar input") { check_missing_update_column(true); }
+        for (bool const input_columnar : {false, true}) {
+            CAPTURE(input_columnar);
+            check_missing_update_column(input_columnar);
+        }
     }
 
     SUBCASE("sparse updates are evaluated independently per scenario") {
@@ -384,7 +348,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             } else {
                 update.add_buffer(TestComponent::name, -1, sparse_rows.size(), indptr.data(), sparse_rows.data());
             }
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             Issues issues;
             rule.apply(TestComponent::name, context, issues, 0);
@@ -395,10 +359,13 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             CHECK(issues.size() == 1);
         };
 
-        SUBCASE("row input and row update") { check_formats(false, false); }
-        SUBCASE("row input and columnar update") { check_formats(false, true); }
-        SUBCASE("columnar input and row update") { check_formats(true, false); }
-        SUBCASE("columnar input and columnar update") { check_formats(true, true); }
+        for (bool const input_columnar : {false, true}) {
+            for (bool const update_columnar : {false, true}) {
+                CAPTURE(input_columnar);
+                CAPTURE(update_columnar);
+                check_formats(input_columnar, update_columnar);
+            }
+        }
     }
 
     SUBCASE("handles non-provided IDs equivalently to providing all IDs from the input data") {
@@ -411,7 +378,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             }
             update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_values.data());
 
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             Issues issues;
             auto const rule =
@@ -445,7 +412,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, repeated_ids.data());
             update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, repeated_values.data());
 
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             int calls{};
             auto const rule = make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name),
@@ -480,7 +447,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, single_id.data());
             update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, single_value.data());
 
-            auto context = make_context(input, update);
+            auto context = make_update_context(input, update);
 
             auto const rule =
                 make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_negative);
@@ -494,35 +461,6 @@ TEST_CASE("Unary rule adapter behavior for update data") {
         }
     }
 
-    SUBCASE("conditional update rules are only applied for applicable calculation options") {
-        auto const input = make_input(false);
-        auto update = make_empty_dataset(true, "update");
-        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-
-        auto const rule = make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name),
-                                           mock_is_negative, ConditionalValidationType::only_power_flow);
-
-        SUBCASE("not applicable skips rule") {
-            DataValidatorOptions const options{.calculation_type = CalculationType::state_estimation};
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
-
-            auto const report = validation::detail::validate_batch_with_registry(input, update, options, registry);
-            CHECK(report.valid());
-        }
-
-        SUBCASE("applicable evaluates rule") {
-            DataValidatorOptions const options{.calculation_type = CalculationType::power_flow};
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
-
-            auto const report = validation::detail::validate_batch_with_registry(input, update, options, registry);
-            REQUIRE(report.scopes.size() == 1);
-            REQUIRE(report.scopes.front().issues.size() == 1);
-            CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{41});
-        }
-    }
-
     SUBCASE("multiple rules on the same attribute are evaluated independently") {
         auto const input = make_input(false);
         std::array<TestUpdate, 4> const multi_scenario_rows{{{.id = 41, .value = -1.0},
@@ -531,7 +469,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
                                                              {.id = 42, .value = 2.0}}};
         auto update = make_empty_dataset(true, "update", 2);
         update.add_buffer(TestComponent::name, 2, multi_scenario_rows.size(), nullptr, multi_scenario_rows.data());
-        auto context = make_context(input, update);
+        auto context = make_update_context(input, update);
 
         int calls{};
         auto const negative_rule =
@@ -561,7 +499,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     }
 }
 
-TEST_CASE("Unary rule metadata dispatch") {
+TEST_CASE("make_input_rule metadata behavior") {
     SUBCASE("absent component is not evaluated") {
         auto const dataset = make_empty_dataset(false, "input");
         ValidationContext context{.input = dataset};
@@ -588,7 +526,7 @@ TEST_CASE("Unary rule metadata dispatch") {
     }
 }
 
-TEST_CASE("Multi-field rule adapter behavior") {
+TEST_CASE("make_input_rule tuple-field behavior") {
     std::array<TestInput, 4> const rows{{{.id = 41, .other = 0.0, .value = 0.0},
                                          {.id = 42, .other = power_grid_model::nan, .value = 1.0},
                                          {.id = 43, .other = power_grid_model::nan, .value = power_grid_model::nan},
@@ -607,9 +545,8 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues issues;
         rule.apply(TestComponent::name, context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name, TestInput::value_name});
-        CHECK(issues.front().ids == std::vector<ID>{41});
+        check_single_issue(issues, RuleCode::two_values_zero, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {41});
     }
 
     SUBCASE("missing-group adapters retain field names and ID selection") {
@@ -624,13 +561,13 @@ TEST_CASE("Multi-field rule adapter behavior") {
 
         Issues partial_issues;
         partial_rule.apply(TestComponent::name, context, partial_issues, na_Idx);
-        REQUIRE(partial_issues.size() == 1);
-        CHECK(partial_issues.front().ids == std::vector<ID>{42});
+        check_single_issue(partial_issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {42});
 
         Issues all_missing_issues;
         all_missing_rule.apply(TestComponent::name, context, all_missing_issues, na_Idx);
-        REQUIRE(all_missing_issues.size() == 1);
-        CHECK(all_missing_issues.front().ids == std::vector<ID>{43});
+        check_single_issue(all_missing_issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {43});
     }
 
     SUBCASE("supports heterogeneous typed fields") {
@@ -641,8 +578,8 @@ TEST_CASE("Multi-field rule adapter behavior") {
 
         heterogeneous_rule.apply(TestComponent::name, context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{43});
+        check_single_issue(issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::id_name, TestInput::value_name}, {43});
     }
 
     SUBCASE("passes heterogeneous fields to the rule in tuple order") {
@@ -652,8 +589,8 @@ TEST_CASE("Multi-field rule adapter behavior") {
 
         ordered_rule.apply(TestComponent::name, context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{44});
+        check_single_issue(issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::id_name, TestInput::value_name}, {44});
     }
 
     SUBCASE("supports columnar input without materializing records") {
@@ -673,8 +610,8 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues issues;
         rule.apply(TestComponent::name, columnar_context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{71});
+        check_single_issue(issues, RuleCode::two_values_zero, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {71});
     }
 
     SUBCASE("comparison rules report all participating fields") {
@@ -685,13 +622,12 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues issues;
         rule.apply(TestComponent::name, context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().rule == RuleCode::not_greater_or_equal);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name, TestInput::value_name});
-        CHECK(issues.front().reference.empty());
-        CHECK(issues.front().ids == std::vector<ID>{44});
+        check_single_issue(issues, RuleCode::not_greater_or_equal, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {44});
     }
+}
 
+TEST_CASE("Specialized component rule adapters") {
     SUBCASE("enabled-identical reports all enabled IDs") {
         std::array<TestInput, 3> const rows_with_status{{{.id = 10, .other = 1.0, .value = 2.0},
                                                          {.id = 11, .other = 1.0, .value = 3.0},
@@ -707,11 +643,37 @@ TEST_CASE("Multi-field rule adapter behavior") {
         Issues issues;
         rule.apply(TestComponent::name, status_context, issues, na_Idx);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().rule == RuleCode::not_identical);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::value_name, TestInput::other_name});
-        CHECK(issues.front().ids == std::vector<ID>{10, 11});
+        check_single_issue(issues, RuleCode::not_identical, TestComponent::name,
+                           {TestInput::value_name, TestInput::other_name}, {10, 11});
     }
+
+    SUBCASE("enabled-identical update rules aggregate effective input rows") {
+        std::array<TestInput, 2> const input_rows{
+            {{.id = 61, .other = 1.0, .value = 3.0}, {.id = 62, .other = 1.0, .value = 3.0}}};
+        std::array<TestUpdate, 1> const update_rows{{{.id = 62, .value = 4.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+        auto update_context = make_update_context(input, update);
+        auto const rule = specialized::make_all_enabled_identical_rule(
+            typed_field<decltype(TestInput::value)>(TestInput::value_name),
+            typed_field<decltype(TestInput::other)>(TestInput::other_name));
+
+        Issues issues;
+        rule.apply(TestComponent::name, update_context, issues, 0);
+
+        check_single_issue(issues, RuleCode::not_identical, TestComponent::name,
+                           {TestInput::value_name, TestInput::other_name}, {61, 62});
+    }
+}
+
+TEST_CASE("make_update_rule tuple-field behavior") {
+    auto const fields = std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
+                                   typed_field<decltype(TestInput::value)>(TestInput::value_name)};
+    auto const not_both_zero_rule = make_update_rule(fields, rules::not_both_zero);
+    auto const partial_missing_rule = make_update_rule(fields, rules::no_strict_subset_missing);
+    auto const comparison_rule = make_update_rule(fields, rules::is_greater_or_equal);
 
     SUBCASE("update rules combine partial updates with input values") {
         std::array<TestInput, 2> const input_rows{
@@ -722,20 +684,13 @@ TEST_CASE("Multi-field rule adapter behavior") {
         input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::not_both_zero);
+        auto update_context = make_update_context(input, update);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        not_both_zero_rule.apply(TestComponent::name, update_context, issues, 0);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{52});
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name, TestInput::value_name});
+        check_single_issue(issues, RuleCode::two_values_zero, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {52});
     }
 
     SUBCASE("update rules skip unchanged rows and only resolve updated rows from the input") {
@@ -748,16 +703,10 @@ TEST_CASE("Multi-field rule adapter behavior") {
         input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::not_both_zero);
+        auto update_context = make_update_context(input, update);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        not_both_zero_rule.apply(TestComponent::name, update_context, issues, 0);
 
         CHECK(issues.empty());
     }
@@ -772,16 +721,10 @@ TEST_CASE("Multi-field rule adapter behavior") {
         update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
         update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::not_both_zero);
+        auto update_context = make_update_context(input, update);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        not_both_zero_rule.apply(TestComponent::name, update_context, issues, 0);
 
         CHECK(issues.empty());
     }
@@ -797,19 +740,13 @@ TEST_CASE("Multi-field rule adapter behavior") {
         update.add_buffer(TestComponent::name, update_ids.size(), update_ids.size(), nullptr, nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, update_ids.data());
         update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::no_strict_subset_missing);
+        auto update_context = make_update_context(input, update);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        partial_missing_rule.apply(TestComponent::name, update_context, issues, 0);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{91});
+        check_single_issue(issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {91});
     }
 
     SUBCASE("update rules reject row-count mismatch when IDs are omitted") {
@@ -824,12 +761,9 @@ TEST_CASE("Multi-field rule adapter behavior") {
         update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
         update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
         ValidationContext update_context{.input = input, .update = update};
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::not_both_zero);
         Issues issues;
 
-        CHECK_THROWS_AS(rule.apply(TestComponent::name, update_context, issues, 0), DatasetError);
+        CHECK_THROWS_AS(not_both_zero_rule.apply(TestComponent::name, update_context, issues, 0), DatasetError);
     }
 
     SUBCASE("update comparison rules use effective input values") {
@@ -841,21 +775,13 @@ TEST_CASE("Multi-field rule adapter behavior") {
         input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::is_greater_or_equal);
+        auto update_context = make_update_context(input, update);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        comparison_rule.apply(TestComponent::name, update_context, issues, 0);
 
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().ids == std::vector<ID>{52});
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::other_name, TestInput::value_name});
-        CHECK(issues.front().reference.empty());
+        check_single_issue(issues, RuleCode::not_greater_or_equal, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {52});
     }
 
     SUBCASE("update comparison rules support a missing leading update column") {
@@ -868,39 +794,11 @@ TEST_CASE("Multi-field rule adapter behavior") {
         update.add_buffer(TestComponent::name, update_value.size(), update_value.size(), nullptr, nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
         ValidationContext update_context{.input = input, .update = update};
-        auto const rule = make_update_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
-                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
-                                           rules::is_greater_or_equal);
 
         Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
+        comparison_rule.apply(TestComponent::name, update_context, issues, 0);
 
         CHECK(issues.empty());
-    }
-
-    SUBCASE("enabled-identical update rules aggregate effective input rows") {
-        std::array<TestInput, 2> const input_rows{
-            {{.id = 61, .other = 1.0, .value = 3.0}, {.id = 62, .other = 1.0, .value = 3.0}}};
-        std::array<TestUpdate, 1> const update_rows{{{.id = 62, .value = 4.0}}};
-        auto input = make_empty_dataset(false, "input");
-        input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
-        auto update = make_empty_dataset(true, "update");
-        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues id_issues;
-        check_input_ids(update_context, id_issues);
-        CHECK(id_issues.empty());
-        auto const rule = specialized::make_all_enabled_identical_rule(
-            typed_field<decltype(TestInput::value)>(TestInput::value_name),
-            typed_field<decltype(TestInput::other)>(TestInput::other_name));
-
-        Issues issues;
-        rule.apply(TestComponent::name, update_context, issues, 0);
-
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().rule == RuleCode::not_identical);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::value_name, TestInput::other_name});
-        CHECK(issues.front().ids == std::vector<ID>{61, 62});
     }
 }
 

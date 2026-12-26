@@ -94,6 +94,35 @@ TEST_CASE("Batch validation orchestration") {
         CHECK_FALSE(called);
     }
 
+    SUBCASE("applies batch rules only for matching calculation options") {
+        std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
+        std::array<TestUpdate, 1> const update_rows{{{.id = 3, .value = 2.0}}};
+        auto input = make_empty_dataset(false, "input");
+        input.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+
+        for (auto const& [calculation_type, called] : std::array{
+                 std::pair{CalculationType::state_estimation, false},
+                 std::pair{CalculationType::power_flow, true},
+             }) {
+            CAPTURE(static_cast<int>(calculation_type));
+            bool actual_called{};
+            RuleDefinition const rule{
+                .code = RuleCode::missing_value,
+                .apply = [&actual_called](std::string_view, ValidationContext const&, Issues&,
+                                          Idx) { actual_called = true; },
+                .condition = ConditionalValidationType::only_power_flow,
+            };
+            ValidationRegistry const registry{
+                {.component = TestComponent::name, .input_rules = {}, .batch_rules = {rule}}};
+
+            CHECK_NOTHROW(
+                validate_batch_with_registry(input, update, {.calculation_type = calculation_type}, registry));
+            CHECK(actual_called == called);
+        }
+    }
+
     SUBCASE("reports issues only for failing scenarios in order") {
         std::array<TestInput, 1> const rows{{{.id = 3, .value = 1.0}}};
         auto input = make_empty_dataset(false, "input");
