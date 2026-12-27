@@ -766,13 +766,32 @@ struct ConstAttributeView {
     Idx stride{};
     Idx size{};
 
-    template <typename UnderlyingType> auto as() const {
+    constexpr bool empty() const { return size == 0; }
+    constexpr bool has_data() const { return !empty() && first != nullptr; }
+
+    template <typename UnderlyingType> void check_type() const {
         if (meta_attribute != nullptr && meta_attribute->ctype != ctype_v<UnderlyingType>) {
-            throw UnreachableHit{"ConstAttributeView::as", "Requested type must match the attribute ctype"};
+            throw UnreachableHit{"ConstAttributeView::check_type", "Requested type must match the attribute ctype"};
         }
+    }
+
+    template <typename UnderlyingType> auto as() const {
+        check_type<UnderlyingType>();
         return IdxRange{size} | std::views::transform([first = first, stride = stride](Idx idx) {
                    return *reinterpret_cast<UnderlyingType const*>(first + idx * stride);
                });
+    }
+
+    template <typename UnderlyingType> UnderlyingType get_value(std::size_t row) const {
+        check_type<UnderlyingType>();
+        return get_value_unchecked<UnderlyingType>(row);
+    }
+
+    // The caller must check the type once before repeated access.
+    template <typename UnderlyingType> UnderlyingType get_value_unchecked(std::size_t row) const {
+        assert(has_data());
+        assert(row < narrow_cast<std::size_t>(size));
+        return *reinterpret_cast<UnderlyingType const*>(first + narrow_cast<Idx>(row) * stride);
     }
 };
 
@@ -818,7 +837,7 @@ inline ConstAttributeView get_attribute_view(Dataset<const_dataset_t> const& dat
         assert(scenario == Dataset<const_dataset_t>::invalid_index || scenario >= 0);
         assert(scenario == Dataset<const_dataset_t>::invalid_index || info.elements_per_scenario == -1 ||
                info.elements_per_scenario >= 0);
-        assert(result.first != nullptr || result.size == 0);
+        assert(result.has_data() || result.empty());
     }
     return result;
 }

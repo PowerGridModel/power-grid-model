@@ -71,8 +71,8 @@ template <class FieldsTuple> class EffectiveComponentView {
                                                 : validation::detail::get_attribute_views(context.get_update(),
                                                                                           component, fields, scenario)},
           positional_updates_{scenario != na_Idx} {
-        if (scenario == na_Idx ||
-            std::ranges::all_of(update_attributes_, [](auto const& attribute) { return attribute.size == 0; })) {
+        input_ids_.check_type<ID>();
+        if (scenario == na_Idx || std::ranges::all_of(update_attributes_, &meta_data::ConstAttributeView::empty)) {
             positional_updates_ = false;
             return;
         }

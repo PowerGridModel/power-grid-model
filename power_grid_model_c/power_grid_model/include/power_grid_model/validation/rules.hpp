@@ -327,8 +327,10 @@ struct ReferencedLoadGenType {
         if (component_idx == narrow_cast<Idx>(component_types.size())) {
             return false;
         }
-        auto const target_types = type_attributes[narrow_cast<std::size_t>(component_idx)].template as<LoadGenType>();
-        return target_types[narrow_cast<std::size_t>(target->second.element_idx)] != LoadGenType::const_pq;
+        auto const& type_attribute = type_attributes[narrow_cast<std::size_t>(component_idx)];
+        return !type_attribute.empty() &&
+               type_attribute.template get_value_unchecked<LoadGenType>(
+                   narrow_cast<std::size_t>(target->second.element_idx)) != LoadGenType::const_pq;
     }
 };
 

@@ -89,8 +89,7 @@ inline auto get_attribute_views(ConstDataset const& dataset, std::string_view co
             }
             auto& attribute = result[indices];
             attribute = meta_data::get_attribute_view(dataset, component_name, field.name, scenario);
-            [[maybe_unused]] auto const values =
-                attribute.template as<typename std::tuple_element_t<indices, FieldsTuple>::value_type>();
+            attribute.template check_type<typename std::tuple_element_t<indices, FieldsTuple>::value_type>();
         }(),
         ...);
     return result;
@@ -114,11 +113,10 @@ template <class FieldsTuple> inline std::vector<std::string_view> get_field_name
 
 template <class Value>
 inline Value get_attribute_value(meta_data::ConstAttributeView const& attribute, std::size_t row) {
-    if (attribute.size == 0) {
+    if (attribute.empty()) {
         return meta_data::nan_value<Value>();
     }
-    assert(row < narrow_cast<std::size_t>(attribute.size));
-    return *reinterpret_cast<Value const*>(attribute.first + narrow_cast<Idx>(row) * attribute.stride);
+    return attribute.template get_value_unchecked<Value>(row);
 }
 
 template <class Value> inline bool has_missing_value(Value const& value) {
@@ -144,7 +142,7 @@ template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids,
 inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
                                         Ids const& ids, FieldsTuple const&, RuleType const& rule,
                                         std::index_sequence<indices...>) {
-    if (std::ranges::all_of(attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+    if (std::ranges::any_of(attributes, &meta_data::ConstAttributeView::empty)) {
         if constexpr (RuleType::code == RuleCode::missing_value) {
             return ids | std::ranges::to<std::vector<ID>>();
         } else {
@@ -226,7 +224,7 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
     auto const input_attributes =
         get_attribute_views(context.get_input(), component_name, fields, ConstDataset::invalid_index);
     auto const update_attributes = get_attribute_views(context.get_update(), component_name, fields, scenario_idx);
-    if (std::ranges::all_of(update_attributes, [](auto const& attribute) { return attribute.size == 0; })) {
+    if (std::ranges::all_of(update_attributes, &meta_data::ConstAttributeView::empty)) {
         return {};
     }
 
@@ -340,7 +338,7 @@ inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID>
         for (auto const [attribute, component] :
              std::views::zip(type_attributes, rules::ReferencedLoadGenType::component_types)) {
             attribute = meta_data::get_attribute_view(context.get_input(), component, "type");
-            [[maybe_unused]] auto const values = attribute.template as<LoadGenType>();
+            attribute.template check_type<LoadGenType>();
         }
         return rules::ReferencedLoadGenType{.id_to_component_element_map = &context.id_to_component_element_map,
                                             .type_attributes = std::move(type_attributes)};

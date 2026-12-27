@@ -305,6 +305,10 @@ TEST_CASE("Reference validation rules resolve component context") {
         CHECK_FALSE(rule(4));
         CHECK_FALSE(rule(5));
         CHECK_FALSE(rule(6));
+
+        rules::ReferencedLoadGenType const rule_with_omitted_type_attribute{.id_to_component_element_map = &id_map,
+                                                                            .type_attributes = {}};
+        CHECK_FALSE(rule_with_omitted_type_attribute(1));
     }
 
     SUBCASE("tap-regulator control side follows the referenced transformer type") {

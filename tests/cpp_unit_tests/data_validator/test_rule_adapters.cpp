@@ -38,6 +38,19 @@ struct OrderedRule {
     bool operator()(ID id, double value) const { return id == 44 && value == 2.0; }
 };
 
+struct CountingMultiFieldRule {
+    static constexpr RuleCode code{RuleCode::multi_field_validation};
+
+    explicit CountingMultiFieldRule(int& calls) : calls_{&calls} {}
+    bool operator()(double, double) const {
+        ++(*calls_);
+        return true;
+    }
+
+  private:
+    int* calls_;
+};
+
 static_assert(rules::rule_c<OrderedRule, ID, double>);
 static_assert(!rules::rule_c<OrderedRule, ID>);
 static_assert(!rules::rule_c<OrderedRule, ID, std::string_view>);
@@ -610,6 +623,25 @@ TEST_CASE("make_input_rule tuple-field behavior") {
 
         check_single_issue(issues, RuleCode::two_values_zero, TestComponent::name,
                            {TestInput::other_name, TestInput::value_name}, {71});
+    }
+
+    SUBCASE("skips multi-field rules when any input column is omitted") {
+        std::array<ID, 1> const ids{71};
+        std::array<double, 1> const other{1.0};
+        auto columnar = make_empty_dataset(false, "input");
+        columnar.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
+        columnar.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
+        columnar.add_attribute_buffer(TestComponent::name, TestInput::other_name, other.data());
+        ValidationContext columnar_context{.input = columnar};
+        int calls{};
+        auto const rule = make_input_rule(
+            std::tuple{typed_field<double>(TestInput::other_name), typed_field<double>(TestInput::value_name)},
+            CountingMultiFieldRule{calls});
+
+        auto const issues = apply_rule(rule, columnar_context);
+
+        CHECK(issues.empty());
+        CHECK(calls == 0);
     }
 
     SUBCASE("comparison rules report all participating fields") {
