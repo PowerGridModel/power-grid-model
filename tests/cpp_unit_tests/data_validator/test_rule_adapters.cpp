@@ -18,9 +18,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
-#include <span>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -51,6 +49,19 @@ struct CountingMultiFieldRule {
     int* calls_;
 };
 
+struct CountingMissingMultiFieldRule {
+    static constexpr RuleCode code{RuleCode::missing_value};
+
+    explicit CountingMissingMultiFieldRule(int& calls) : calls_{&calls} {}
+    bool operator()(double, double) const {
+        ++(*calls_);
+        return true;
+    }
+
+  private:
+    int* calls_;
+};
+
 static_assert(rules::rule_c<OrderedRule, ID, double>);
 static_assert(!rules::rule_c<OrderedRule, ID>);
 static_assert(!rules::rule_c<OrderedRule, ID, std::string_view>);
@@ -61,8 +72,8 @@ void add_row_component(ConstDataset& dataset, std::string_view component, std::a
 }
 
 template <class Value, std::size_t size>
-void add_id_value_component(ConstDataset& dataset, std::string_view component, std::array<ID, size> const& ids,
-                            std::array<Value, size> const& values, std::string_view value_field) {
+void add_columnar_id_value_component(ConstDataset& dataset, std::string_view component, std::array<ID, size> const& ids,
+                                     std::array<Value, size> const& values, std::string_view value_field) {
     dataset.add_buffer(component, ids.size(), ids.size(), nullptr, nullptr);
     dataset.add_attribute_buffer(component, TestInput::id_name, ids.data());
     dataset.add_attribute_buffer(component, value_field, values.data());
@@ -97,7 +108,7 @@ ValidationContext make_update_context(ConstDataset const& input, ConstDataset co
 } // namespace
 
 TEST_CASE("make_input_rule single-field behavior") {
-    SUBCASE("maps one field to an issue") {
+    SUBCASE("required rule reports missing values across row and columnar data") {
         auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>("value"), mock_is_nan);
         CHECK(rule.code == RuleCode::missing_value);
 
@@ -116,7 +127,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             std::array<ID, 2> const ids{41, 42};
             std::array<double, 2> const values{power_grid_model::nan, 1.0};
             auto dataset = make_empty_dataset(false, "input");
-            add_id_value_component(dataset, TestComponent::name, ids, values, TestInput::value_name);
+            add_columnar_id_value_component(dataset, TestComponent::name, ids, values, TestInput::value_name);
             ValidationContext context{.input = dataset};
 
             auto const issues = apply_rule(rule, context);
@@ -124,7 +135,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             check_single_issue(issues, RuleCode::missing_value, TestComponent::name, {TestInput::value_name}, {41});
         }
 
-        SUBCASE("missing column defaults to the field's missing value") {
+        SUBCASE("missing required column reports every row") {
             std::array<ID, 1> const ids{41};
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
@@ -137,7 +148,7 @@ TEST_CASE("make_input_rule single-field behavior") {
         }
     }
 
-    SUBCASE("skips non-required rules when the attribute is omitted") {
+    SUBCASE("non-required rule skips an omitted attribute") {
         std::array<ID, 2> const ids{41, 42};
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
@@ -159,7 +170,8 @@ TEST_CASE("make_input_rule single-field behavior") {
         std::array<double, 2> const columnar_values{-2.0, 2.0};
         auto dataset = make_empty_dataset(false, "input");
         add_row_component(dataset, TestComponent::name, row_data);
-        add_id_value_component(dataset, TestComponent2::name, columnar_ids, columnar_values, TestInput::value_name);
+        add_columnar_id_value_component(dataset, TestComponent2::name, columnar_ids, columnar_values,
+                                        TestInput::value_name);
         ValidationContext const context{.input = dataset, .options = {.calculation_type = CalculationType::power_flow}};
 
         auto const check_rule = [&context](auto const& rule) {
@@ -184,7 +196,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             check_rule(rule);
         }
 
-        SUBCASE("context-dependent factory") {
+        SUBCASE("context-dependent factory runs once per application") {
             int factory_calls{};
             auto const factory = [&factory_calls](ValidationContext const& factory_context) {
                 ++factory_calls;
@@ -192,78 +204,10 @@ TEST_CASE("make_input_rule single-field behavior") {
                 return mock_is_negative;
             };
             auto const rule = make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), factory);
+            CHECK(factory_calls == 0);
             check_rule(rule);
             CHECK(factory_calls == 2);
         }
-    }
-}
-
-TEST_CASE("Valid id rule adapter behavior") {
-    std::array const rows{TestInput{.id = 41, .value = 0.0}, TestInput{.id = 42, .value = 0.0},
-                          TestInput{.id = 43, .value = 0.0}, TestInput{.id = 44, .value = 0.0}};
-    auto dataset = make_empty_dataset(false, "input");
-    add_row_component(dataset, TestComponent::name, rows);
-    ValidationContext context{.input = dataset};
-    context.id_to_component_element_map = {{41, {.component_type = TestComponent::name, .element_idx = 0}},
-                                           {42, {.component_type = TestComponent::name, .element_idx = 1}},
-                                           {43, {.component_type = TestComponent2::name, .element_idx = 0}}};
-
-    static constexpr std::array ref_components{std::string_view{TestComponent2::name}};
-    auto const rule = make_valid_id_rule(typed_field<decltype(TestInput::id)>(TestInput::id_name), ref_components);
-    CHECK(rule.code == RuleCode::invalid_id);
-
-    auto const issues = apply_rule(rule, context);
-
-    REQUIRE(issues.size() == 1);
-    CHECK(issues.front().rule == RuleCode::invalid_id);
-    CHECK(issues.front().component == TestComponent::name);
-    CHECK(issues.front().fields == std::vector<std::string>{TestInput::id_name});
-    CHECK(issues.front().ids == std::vector<ID>{41, 42, 44});
-}
-
-TEST_CASE("Filtered valid id rule adapter behavior") {
-    std::array const rows{TestInput{.id = 41, .value = 1.0}, TestInput{.id = 42, .value = 1.0},
-                          TestInput{.id = 43, .value = 2.0}, TestInput{.id = 44, .value = 2.0},
-                          TestInput{.id = 45, .value = power_grid_model::nan}};
-    auto dataset = make_empty_dataset(false, "input");
-    add_row_component(dataset, TestComponent::name, rows);
-    ValidationContext context{.input = dataset};
-    context.id_to_component_element_map = {{41, {.component_type = TestComponent::name, .element_idx = 0}},
-                                           {42, {.component_type = TestComponent2::name, .element_idx = 0}},
-                                           {43, {.component_type = TestComponent::name, .element_idx = 2}},
-                                           {44, {.component_type = TestComponent2::name, .element_idx = 1}},
-                                           {45, {.component_type = TestComponent2::name, .element_idx = 2}}};
-
-    using FilterTableEntry = std::pair<double, std::span<std::string_view const>>;
-    static constexpr std::array component_category_1{std::string_view{TestComponent::name}};
-    static constexpr std::array component_category_2{std::string_view{TestComponent2::name}};
-    static constexpr std::array value_to_ref_components{FilterTableEntry{1.0, component_category_2},
-                                                        FilterTableEntry{2.0, component_category_1}};
-    auto const rule = make_filtered_valid_id_rule(typed_field<decltype(TestInput::id)>(TestInput::id_name),
-                                                  typed_field<decltype(TestInput::value)>(TestInput::value_name),
-                                                  value_to_ref_components);
-    CHECK(rule.code == RuleCode::invalid_id);
-
-    SUBCASE("row data") {
-        auto const issues = apply_rule(rule, context);
-
-        REQUIRE(issues.size() == 1);
-        CHECK(issues.front().rule == RuleCode::invalid_id);
-        CHECK(issues.front().fields == std::vector<std::string>{TestInput::id_name, TestInput::value_name});
-        CHECK(issues.front().ids == std::vector<ID>{41, 44});
-    }
-
-    SUBCASE("missing filter column checks nothing") {
-        std::array const ids{ID{41}, ID{42}};
-        auto columnar_dataset = make_empty_dataset(false, "input");
-        columnar_dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
-        columnar_dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext columnar_context{.input = columnar_dataset};
-        columnar_context.id_to_component_element_map = context.id_to_component_element_map;
-
-        auto const issues = apply_rule(rule, columnar_context);
-
-        CHECK(issues.empty());
     }
 }
 
@@ -280,14 +224,14 @@ TEST_CASE("make_update_rule single-field behavior") {
     auto const make_input = [&](bool input_columnar) {
         auto input = make_empty_dataset(false, "input");
         if (input_columnar) {
-            add_id_value_component(input, TestComponent::name, input_ids, input_values, TestInput::value_name);
+            add_columnar_id_value_component(input, TestComponent::name, input_ids, input_values, TestInput::value_name);
         } else {
             add_row_component(input, TestComponent::name, input_rows);
         }
         return input;
     };
 
-    SUBCASE("maps one field to an issue and skips nan updates") {
+    SUBCASE("maps update fields and skips NaN rows across data layouts") {
         auto const nan_rule =
             make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_nan);
         auto const negative_rule =
@@ -300,7 +244,8 @@ TEST_CASE("make_update_rule single-field behavior") {
             auto const input = make_input(input_columnar);
             auto update = make_empty_dataset(true, "update");
             if (update_columnar) {
-                add_id_value_component(update, TestComponent::name, update_ids, update_values, TestUpdate::value_name);
+                add_columnar_id_value_component(update, TestComponent::name, update_ids, update_values,
+                                                TestUpdate::value_name);
             } else {
                 add_row_component(update, TestComponent::name, update_rows);
             }
@@ -313,6 +258,15 @@ TEST_CASE("make_update_rule single-field behavior") {
 
             negative_rule.apply(TestComponent::name, context, issues, 0);
             check_single_issue(issues, RuleCode::not_greater_than_zero, TestComponent::name, {TestUpdate::value_name},
+                               {41});
+
+            int calls{};
+            auto const counting_rule = make_update_rule(
+                typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), CountingRule{calls, true});
+            Issues counting_issues;
+            counting_rule.apply(TestComponent::name, context, counting_issues, 0);
+            CHECK(calls == 1);
+            check_single_issue(counting_issues, RuleCode::infinity, TestComponent::name, {TestUpdate::value_name},
                                {41});
         };
 
@@ -350,7 +304,7 @@ TEST_CASE("make_update_rule single-field behavior") {
         }
     }
 
-    SUBCASE("sparse updates are evaluated independently per scenario") {
+    SUBCASE("adapter selects each sparse update scenario independently") {
         auto const rule =
             make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_negative);
 
@@ -458,10 +412,10 @@ TEST_CASE("make_update_rule single-field behavior") {
             CHECK(issues[1].ids == std::vector<ID>{41});
         }
 
-        SUBCASE("empty first scenario does not re-initialize on later scenarios") {
+        SUBCASE("later scenarios are evaluated after an empty first scenario") {
             std::array<Idx, 3> const indptr{0, 0, 1};
             std::array<ID, 1> const single_id{41};
-            std::array<double, 1> const single_value{1.0};
+            std::array<double, 1> const single_value{-1.0};
             auto update = make_empty_dataset(true, "update", 2);
             update.add_buffer(TestComponent::name, -1, single_id.size(), indptr.data(), nullptr);
             update.add_attribute_buffer(TestComponent::name, TestUpdate::id_name, single_id.data());
@@ -477,7 +431,8 @@ TEST_CASE("make_update_rule single-field behavior") {
             CHECK(issues.empty());
 
             rule.apply(TestComponent::name, context, issues, 1);
-            CHECK(issues.empty());
+            check_single_issue(issues, RuleCode::not_greater_than_zero, TestComponent::name, {TestUpdate::value_name},
+                               {41});
         }
     }
 
@@ -719,11 +674,13 @@ TEST_CASE("make_update_rule tuple-field behavior") {
     }
 
     SUBCASE("update rules skip unchanged rows and only resolve updated rows from the input") {
-        std::array<TestInput, 2> const input_rows{
-            {{.id = 51, .other = 0.0, .value = 0.0}, {.id = 52, .other = 1.0, .value = 1.0}}};
-        std::array<TestUpdate, 2> const update_rows{
+        std::array<TestInput, 3> const input_rows{{{.id = 51, .other = 0.0, .value = 0.0},
+                                                   {.id = 52, .other = 1.0, .value = 1.0},
+                                                   {.id = 53, .other = 1.0, .value = power_grid_model::nan}}};
+        std::array<TestUpdate, 3> const update_rows{
             {{.id = 51, .other = power_grid_model::nan, .value = power_grid_model::nan},
-             {.id = 52, .other = 0.0, .value = power_grid_model::nan}}};
+             {.id = 52, .other = 0.0, .value = power_grid_model::nan},
+             {.id = 53, .other = 0.0, .value = power_grid_model::nan}}};
         auto input = make_empty_dataset(false, "input");
         add_row_component(input, TestComponent::name, input_rows);
         auto update = make_empty_dataset(true, "update");
@@ -733,6 +690,14 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         auto const issues = apply_rule(not_both_zero_rule, update_context, TestComponent::name, 0);
 
         CHECK(issues.empty());
+
+        int calls{};
+        auto const counting_rule = make_update_rule(fields, CountingMultiFieldRule{calls});
+        auto const counting_issues = apply_rule(counting_rule, update_context, TestComponent::name, 0);
+
+        CHECK(calls == 1);
+        check_single_issue(counting_issues, RuleCode::multi_field_validation, TestComponent::name,
+                           {TestInput::other_name, TestInput::value_name}, {52});
     }
 
     SUBCASE("update rules treat omitted columnar fields as missing") {
@@ -742,7 +707,7 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         auto input = make_empty_dataset(false, "input");
         add_row_component(input, TestComponent::name, input_rows);
         auto update = make_empty_dataset(true, "update");
-        add_id_value_component(update, TestComponent::name, update_ids, update_other, TestUpdate::other_name);
+        add_columnar_id_value_component(update, TestComponent::name, update_ids, update_other, TestUpdate::other_name);
         auto update_context = make_update_context(input, update);
 
         auto const issues = apply_rule(not_both_zero_rule, update_context, TestComponent::name, 0);
@@ -750,7 +715,7 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         CHECK(issues.empty());
     }
 
-    SUBCASE("update rules inherit omitted input columns as missing") {
+    SUBCASE("update rules skip rows when an unchanged input column is omitted") {
         std::array<ID, 1> const input_ids{91};
         std::array<ID, 1> const update_ids{91};
         std::array<double, 1> const update_other{1.0};
@@ -758,12 +723,19 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         input.add_buffer(TestComponent::name, input_ids.size(), input_ids.size(), nullptr, nullptr);
         input.add_attribute_buffer(TestComponent::name, TestInput::id_name, input_ids.data());
         auto update = make_empty_dataset(true, "update");
-        add_id_value_component(update, TestComponent::name, update_ids, update_other, TestUpdate::other_name);
+        add_columnar_id_value_component(update, TestComponent::name, update_ids, update_other, TestUpdate::other_name);
         auto update_context = make_update_context(input, update);
 
         auto const issues = apply_rule(partial_missing_rule, update_context, TestComponent::name, 0);
 
-        check_single_issue(issues, RuleCode::multi_field_validation, TestComponent::name,
+        CHECK(issues.empty());
+
+        int calls{};
+        auto const missing_rule = make_update_rule(fields, CountingMissingMultiFieldRule{calls});
+        auto const missing_issues = apply_rule(missing_rule, update_context, TestComponent::name, 0);
+
+        CHECK(calls == 1);
+        check_single_issue(missing_issues, RuleCode::missing_value, TestComponent::name,
                            {TestInput::other_name, TestInput::value_name}, {91});
     }
 

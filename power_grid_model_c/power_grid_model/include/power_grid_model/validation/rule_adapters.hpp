@@ -174,9 +174,17 @@ inline bool update_rule_matches(std::array<meta_data::ConstAttributeView, field_
                                 std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
                                 FieldsTuple const&, RuleType const& rule, std::size_t input_row, std::size_t update_row,
                                 std::index_sequence<indices...> /*unused*/) {
-    return std::invoke(rule,
-                       get_effective_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
-                           input_attributes[indices], update_attributes[indices], input_row, update_row)...);
+    auto const effective_values =
+        std::tuple{get_effective_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+            input_attributes[indices], update_attributes[indices], input_row, update_row)...};
+    if constexpr (RuleType::code != RuleCode::missing_value) {
+        bool const has_missing_effective_value =
+            std::apply([](auto const&... values) { return (has_missing_value(values) || ...); }, effective_values);
+        if (has_missing_effective_value) {
+            return false;
+        }
+    }
+    return std::apply(rule, effective_values);
 }
 
 template <std::size_t field_count>
