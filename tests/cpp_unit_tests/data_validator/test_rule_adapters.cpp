@@ -49,19 +49,6 @@ struct CountingMultiFieldRule {
     int* calls_;
 };
 
-struct CountingMissingMultiFieldRule {
-    static constexpr RuleCode code{RuleCode::missing_value};
-
-    explicit CountingMissingMultiFieldRule(int& calls) : calls_{&calls} {}
-    bool operator()(double, double) const {
-        ++(*calls_);
-        return true;
-    }
-
-  private:
-    int* calls_;
-};
-
 static_assert(rules::rule_c<OrderedRule, ID, double>);
 static_assert(!rules::rule_c<OrderedRule, ID>);
 static_assert(!rules::rule_c<OrderedRule, ID, std::string_view>);
@@ -232,12 +219,9 @@ TEST_CASE("make_update_rule single-field behavior") {
     };
 
     SUBCASE("maps update fields and skips NaN rows across data layouts") {
-        auto const nan_rule =
-            make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_nan);
         auto const negative_rule =
             make_update_rule(typed_field<decltype(TestUpdate::value)>(TestUpdate::value_name), mock_is_negative);
 
-        CHECK(nan_rule.code == RuleCode::missing_value);
         CHECK(negative_rule.code == RuleCode::not_greater_than_zero);
 
         auto const check_formats = [&](bool input_columnar, bool update_columnar) {
@@ -253,9 +237,6 @@ TEST_CASE("make_update_rule single-field behavior") {
             auto context = make_update_context(input, update);
 
             Issues issues;
-            nan_rule.apply(TestComponent::name, context, issues, 0);
-            CHECK(issues.empty());
-
             negative_rule.apply(TestComponent::name, context, issues, 0);
             check_single_issue(issues, RuleCode::not_greater_than_zero, TestComponent::name, {TestUpdate::value_name},
                                {41});
@@ -729,14 +710,6 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         auto const issues = apply_rule(partial_missing_rule, update_context, TestComponent::name, 0);
 
         CHECK(issues.empty());
-
-        int calls{};
-        auto const missing_rule = make_update_rule(fields, CountingMissingMultiFieldRule{calls});
-        auto const missing_issues = apply_rule(missing_rule, update_context, TestComponent::name, 0);
-
-        CHECK(calls == 1);
-        check_single_issue(missing_issues, RuleCode::missing_value, TestComponent::name,
-                           {TestInput::other_name, TestInput::value_name}, {91});
     }
 
     SUBCASE("update rules reject row-count mismatch when IDs are omitted") {

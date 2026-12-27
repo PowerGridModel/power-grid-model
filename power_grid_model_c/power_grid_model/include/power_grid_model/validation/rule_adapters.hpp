@@ -152,8 +152,8 @@ inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView
 
     std::vector<ID> invalid_ids;
     for (std::size_t row{}; row != ids.size(); ++row) {
-        if (std::invoke(rule, get_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
-                                  attributes[indices], row)...)) {
+        if (std::invoke(rule, attributes[indices].template get_value_unchecked<
+                                  typename std::tuple_element_t<indices, FieldsTuple>::value_type>(row)...)) {
             invalid_ids.push_back(ids[row]);
         }
     }
@@ -177,12 +177,10 @@ inline bool update_rule_matches(std::array<meta_data::ConstAttributeView, field_
     auto const effective_values =
         std::tuple{get_effective_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
             input_attributes[indices], update_attributes[indices], input_row, update_row)...};
-    if constexpr (RuleType::code != RuleCode::missing_value) {
-        bool const has_missing_effective_value =
-            std::apply([](auto const&... values) { return (has_missing_value(values) || ...); }, effective_values);
-        if (has_missing_effective_value) {
-            return false;
-        }
+    bool const has_missing_effective_value =
+        std::apply([](auto const&... values) { return (has_missing_value(values) || ...); }, effective_values);
+    if (has_missing_effective_value) {
+        return false;
     }
     return std::apply(rule, effective_values);
 }
@@ -314,6 +312,8 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
+    static_assert(RuleType::code != RuleCode::missing_value,
+                  "Missing-value rules apply to input validation, not update validation.");
     return {
         .code = RuleType::code,
         .apply =
