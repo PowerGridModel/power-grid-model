@@ -70,6 +70,8 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "invalid_voltage_regulation";
     case invalid_id:
         return "invalid_id";
+    case id_not_in_dataset:
+        return "id_not_in_dataset";
     case unsupported_measured_terminal_type:
         return "unsupported_measured_terminal_type";
     case invalid_associated_enum_value:

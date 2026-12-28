@@ -29,6 +29,7 @@ TEST_CASE("Validation issues and reports") {
         CHECK(std::string_view{to_string(RuleCode::not_valid_enum)} == "not_valid_enum");
         CHECK(std::string_view{to_string(RuleCode::not_greater_or_equal)} == "not_greater_or_equal");
         CHECK(std::string_view{to_string(RuleCode::not_boolean)} == "not_boolean");
+        CHECK(std::string_view{to_string(RuleCode::id_not_in_dataset)} == "id_not_in_dataset");
         CHECK(std::string_view{to_string(RuleCode::same_value)} == "same_value");
         CHECK(std::string_view{to_string(RuleCode::two_values_zero)} == "two_values_zero");
         CHECK(std::string_view{to_string(RuleCode::multi_field_validation)} == "multi_field_validation");
