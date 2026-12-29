@@ -399,6 +399,20 @@ template <dataset_type_tag dataset_type_> class Dataset {
         return indptr[1] - indptr[0];
     }
 
+    constexpr Idx get_component_scenario_size(std::string_view component, Idx scenario) const {
+        return get_component_scenario_size(find_component(component, true), scenario);
+    }
+    constexpr Idx get_component_scenario_size(Idx component_idx, Idx scenario) const {
+        assert(component_idx >= 0 && component_idx < n_components());
+        assert(scenario >= 0 && scenario < batch_size());
+        auto const& info = get_component_info(component_idx);
+        if (info.elements_per_scenario >= 0) {
+            return info.elements_per_scenario;
+        }
+        auto const& indptr = get_buffer(component_idx).indptr;
+        return indptr[scenario + 1] - indptr[scenario];
+    }
+
     Idx find_component(std::string_view component, bool required = false) const {
         auto const found = std::ranges::find_if(dataset_info_.component_info, [component](ComponentInfo const& x) {
             return x.component->name == component;
@@ -545,9 +559,7 @@ template <dataset_type_tag dataset_type_> class Dataset {
         result.dataset_info_.is_batch = false;
         result.dataset_info_.batch_size = 1;
         for (auto&& [buffer, component_info] : std::views::zip(result.buffers_, result.dataset_info_.component_info)) {
-            Idx const size = component_info.elements_per_scenario >= 0
-                                 ? component_info.elements_per_scenario
-                                 : buffer.indptr[scenario + 1] - buffer.indptr[scenario];
+            Idx const size = get_component_scenario_size(component_info.component->name, scenario);
             Idx const offset = component_info.elements_per_scenario >= 0 ? size * scenario : buffer.indptr[scenario];
             component_info.total_elements = size;
             component_info.elements_per_scenario = size;

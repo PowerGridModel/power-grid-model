@@ -72,6 +72,8 @@ constexpr std::string_view to_string(RuleCode rule) {
         return "invalid_id";
     case id_not_in_dataset:
         return "id_not_in_dataset";
+    case invalid_id_mode:
+        return "invalid_id_mode";
     case unsupported_measured_terminal_type:
         return "unsupported_measured_terminal_type";
     case invalid_associated_enum_value:

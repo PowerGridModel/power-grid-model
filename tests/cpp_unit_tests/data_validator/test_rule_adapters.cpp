@@ -681,6 +681,26 @@ TEST_CASE("make_update_rule tuple-field behavior") {
                            {TestInput::other_name, TestInput::value_name}, {52});
     }
 
+    SUBCASE("update rules skip row-count mismatches when IDs are omitted") {
+        std::array<TestInput, 2> const input_rows{
+            {{.id = 51, .other = 1.0, .value = 1.0}, {.id = 52, .other = 2.0, .value = 2.0}}};
+        std::array<double, 1> const update_other{0.0};
+        auto input = make_empty_dataset(false, "input");
+        add_row_component(input, TestComponent::name, input_rows);
+        auto update = make_empty_dataset(true, "update");
+        update.add_buffer(TestComponent::name, update_other.size(), update_other.size(), nullptr, nullptr);
+        update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
+        auto context = make_update_context(input, update);
+        int calls{};
+        auto const counting_rule =
+            make_update_rule(typed_field<double>(TestUpdate::other_name), CountingRule{calls, true});
+
+        auto const issues = apply_rule(counting_rule, context, TestComponent::name, 0);
+
+        CHECK(issues.empty());
+        CHECK(calls == 0);
+    }
+
     SUBCASE("update rules treat omitted columnar fields as missing") {
         std::array<TestInput, 1> const input_rows{{{.id = 81, .other = 1.0, .value = 2.0}}};
         std::array<ID, 1> const update_ids{81};
@@ -710,23 +730,6 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         auto const issues = apply_rule(partial_missing_rule, update_context, TestComponent::name, 0);
 
         CHECK(issues.empty());
-    }
-
-    SUBCASE("update rules reject row-count mismatch when IDs are omitted") {
-        std::array<TestInput, 2> const input_rows{
-            {{.id = 51, .other = 1.0, .value = 1.0}, {.id = 52, .other = 2.0, .value = 2.0}}};
-        std::array<double, 1> const update_other{0.0};
-        std::array<double, 1> const update_value{0.0};
-        auto input = make_empty_dataset(false, "input");
-        add_row_component(input, TestComponent::name, input_rows);
-        auto update = make_empty_dataset(true, "update");
-        update.add_buffer(TestComponent::name, update_other.size(), update_other.size(), nullptr, nullptr);
-        update.add_attribute_buffer(TestComponent::name, TestUpdate::other_name, update_other.data());
-        update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
-        ValidationContext update_context{.input = input, .update = update};
-        Issues issues;
-
-        CHECK_THROWS_AS(not_both_zero_rule.apply(TestComponent::name, update_context, issues, 0), DatasetError);
     }
 
     SUBCASE("update comparison rules use effective input values") {

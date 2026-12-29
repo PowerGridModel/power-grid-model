@@ -55,7 +55,8 @@ enum class RuleCode : std::uint8_t {
     missing_voltage_angle_measurement,
     invalid_voltage_regulation,
     invalid_id,
-    id_not_in_dataset,  // TODO (nitbharambe): This is yet to be implemented. Can be done via the "all updated" sweep 
+    id_not_in_dataset,
+    invalid_id_mode,
     unsupported_measured_terminal_type,
     invalid_associated_enum_value
 };

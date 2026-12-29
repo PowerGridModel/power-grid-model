@@ -41,14 +41,21 @@ TEST_CASE("Validation integration") {
         CHECK_FALSE(options.calculation_symmetry.has_value());
     }
 
-    SUBCASE("batch validation checks line status without node or r1 validation") {
-        std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = power_grid_model::nan}}};
+    SUBCASE("batch validation keeps base findings outside the update fields") {
+        std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = 110.0}}};
         std::array<LineInput, 1> const lines{{{.id = 10,
                                                .from_node = 1,
-                                               .to_node = 2,
+                                               .to_node = 1,
                                                .from_status = 2,
                                                .to_status = 1,
-                                               .r1 = std::numeric_limits<double>::infinity()}}};
+                                               .r1 = std::numeric_limits<double>::infinity(),
+                                               .x1 = 1.0,
+                                               .c1 = 1.0,
+                                               .tan1 = 1.0,
+                                               .r0 = 1.0,
+                                               .x0 = 1.0,
+                                               .c0 = 1.0,
+                                               .tan0 = 1.0}}};
         std::array<BranchUpdate, 1> const updates{{{.id = 10, .from_status = 0, .to_status = 1}}};
         ConstDataset input_dataset{false, 1, "input", meta_data};
         input_dataset.add_buffer("node", nodes.size(), nodes.size(), nullptr, nodes.data());
@@ -59,8 +66,13 @@ TEST_CASE("Validation integration") {
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
         CHECK(report.is_batch);
-        CHECK(report.scopes.empty());
-        CHECK(report.is_valid);
+        CHECK_FALSE(report.is_valid);
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(report.scopes.front().scenario == na_Idx);
+        REQUIRE(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::infinity);
+        CHECK(report.scopes.front().issues.front().component == "line");
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"r1"});
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
@@ -581,9 +593,22 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
 
-    std::vector<LineInput> const lines{
-        {.id = 10, .from_node = 1, .to_node = 2, .from_status = 1, .to_status = 1, .r1 = 1.0}};
+    std::vector<LineInput> const lines{{.id = 10,
+                                        .from_node = 1,
+                                        .to_node = 1,
+                                        .from_status = 1,
+                                        .to_status = 1,
+                                        .r1 = 1.0,
+                                        .x1 = 1.0,
+                                        .c1 = 1.0,
+                                        .tan1 = 1.0,
+                                        .r0 = 1.0,
+                                        .x0 = 1.0,
+                                        .c0 = 1.0,
+                                        .tan0 = 1.0}};
+    std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = 110.0}}};
     ConstDataset input_dataset{false, 1, "input", meta_data};
+    input_dataset.add_buffer("node", nodes.size(), nodes.size(), nullptr, nodes.data());
     input_dataset.add_buffer("line", lines.size(), lines.size(), nullptr, lines.data());
 
     std::vector<BranchUpdate> const updates{
@@ -629,19 +654,21 @@ TEST_CASE("Batch validation reports focused transformer and source update rules"
         input_dataset, update_dataset,
         {.calculation_type = CalculationType::short_circuit, .calculation_symmetry = CalculationSymmetry::symmetric});
 
-    REQUIRE(report.scopes.size() == 1);
-    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+    auto const scenario =
+        std::ranges::find_if(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; });
+    REQUIRE(scenario != report.scopes.end());
+    CHECK(std::ranges::any_of(scenario->issues, [](ValidationIssue const& issue) {
         return issue.rule == RuleCode::not_in_inclusive_range &&
                issue.fields == std::vector<std::string>{"tap_pos", "tap_min", "tap_max", "tap_nom"} &&
                issue.ids == std::vector<ID>{20};
     }));
-    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+    CHECK(std::ranges::any_of(scenario->issues, [](ValidationIssue const& issue) {
         return issue.rule == RuleCode::infinity && issue.fields == std::vector<std::string>{"sk"} &&
                issue.ids == std::vector<ID>{21};
     }));
 }
 
-TEST_CASE("Batch validation skips immutable specialized rules") {
+TEST_CASE("Batch validation retains immutable specialized input findings") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
@@ -665,8 +692,12 @@ TEST_CASE("Batch validation skips immutable specialized rules") {
                                                 {.calculation_type = CalculationType::state_estimation,
                                                  .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        CHECK(report.scopes.empty());
-        CHECK(report.valid());
+        CHECK_FALSE(report.valid());
+        REQUIRE_FALSE(report.scopes.empty());
+        CHECK(report.scopes.front().scenario == na_Idx);
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::mixed_power_current_sensor;
+        }));
     }
 
     SUBCASE("current angle measurement type consistency") {
@@ -694,8 +725,12 @@ TEST_CASE("Batch validation skips immutable specialized rules") {
                                                 {.calculation_type = CalculationType::state_estimation,
                                                  .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        CHECK(report.scopes.empty());
-        CHECK(report.valid());
+        CHECK_FALSE(report.valid());
+        REQUIRE_FALSE(report.scopes.empty());
+        CHECK(report.scopes.front().scenario == na_Idx);
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::mixed_current_angle_measurement_type;
+        }));
     }
 
     SUBCASE("voltage regulator target type") {
@@ -713,12 +748,17 @@ TEST_CASE("Batch validation skips immutable specialized rules") {
             input_dataset, update_dataset,
             {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        CHECK(report.scopes.empty());
-        CHECK(report.valid());
+        CHECK_FALSE(report.valid());
+        REQUIRE_FALSE(report.scopes.empty());
+        CHECK(report.scopes.front().scenario == na_Idx);
+        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+            return issue.rule == RuleCode::invalid_voltage_regulation &&
+                   issue.fields == std::vector<std::string>{"regulated_object"};
+        }));
     }
 }
 
-TEST_CASE("Batch validation ignores non-updateable transformer clock fields") {
+TEST_CASE("Batch validation retains non-updateable transformer clock findings") {
     using namespace power_grid_model;
     using namespace power_grid_model::validation;
     using meta_data::meta_data_gen::meta_data;
@@ -746,8 +786,15 @@ TEST_CASE("Batch validation ignores non-updateable transformer clock fields") {
 
     auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
-    CHECK(report.scopes.empty());
-    CHECK(report.valid());
+    CHECK_FALSE(report.valid());
+    REQUIRE_FALSE(report.scopes.empty());
+    CHECK(report.scopes.front().scenario == na_Idx);
+    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+        return issue.fields == std::vector<std::string>{"clock", "winding_from", "winding_to"};
+    }));
+    CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& issue) {
+        return issue.fields == std::vector<std::string>{"clock_12", "winding_1", "winding_2"};
+    }));
 }
 
 TEST_CASE("Batch validation reports effective multi-field values") {
@@ -775,8 +822,10 @@ TEST_CASE("Batch validation reports effective multi-field values") {
                                              .calculation_symmetry = CalculationSymmetry::symmetric});
 
     CHECK_FALSE(report.valid());
-    REQUIRE(report.scopes.size() == 1);
-    auto const& issues = report.scopes.front().issues;
+    auto const scenario =
+        std::ranges::find_if(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; });
+    REQUIRE(scenario != report.scopes.end());
+    auto const& issues = scenario->issues;
     auto const issue = std::ranges::find_if(
         issues, [](ValidationIssue const& value) { return value.rule == RuleCode::pq_sigma_pair; });
     REQUIRE(issue != issues.end());
@@ -810,7 +859,8 @@ TEST_CASE("Batch validation merges partial asymmetric multi-field updates") {
                                             {.calculation_type = CalculationType::state_estimation,
                                              .calculation_symmetry = CalculationSymmetry::asymmetric});
 
-    CHECK(report.valid());
+    CHECK_FALSE(report.valid());
+    CHECK(std::ranges::none_of(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; }));
 }
 
 TEST_CASE("Batch validation reports effective dynamic comparisons") {
@@ -832,12 +882,12 @@ TEST_CASE("Batch validation reports effective dynamic comparisons") {
         {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
 
     CHECK_FALSE(report.valid());
-    REQUIRE(report.scopes.size() == 1);
-    CHECK(report.scopes.front().scenario == 0);
-    auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
-        return value.rule == RuleCode::not_greater_or_equal;
-    });
-    REQUIRE(issue != report.scopes.front().issues.end());
+    auto const scenario =
+        std::ranges::find_if(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; });
+    REQUIRE(scenario != report.scopes.end());
+    auto const issue = std::ranges::find_if(
+        scenario->issues, [](ValidationIssue const& value) { return value.rule == RuleCode::not_greater_or_equal; });
+    REQUIRE(issue != scenario->issues.end());
     CHECK(issue->fields == std::vector<std::string>{"q_max", "q_min"});
     CHECK(issue->reference.empty());
 }
@@ -876,8 +926,8 @@ TEST_CASE("Batch validation updates specialized effective values") {
                                                 {.calculation_type = CalculationType::state_estimation,
                                                  .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        CHECK(report.scopes.empty());
-        CHECK(report.valid());
+        CHECK_FALSE(report.valid());
+        CHECK(std::ranges::none_of(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; }));
     }
 
     SUBCASE("regulator u_ref update can introduce a node conflict") {
@@ -898,12 +948,14 @@ TEST_CASE("Batch validation updates specialized effective values") {
             input_dataset, update_dataset,
             {.calculation_type = CalculationType::power_flow, .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        REQUIRE(report.scopes.size() == 1);
-        auto const issue = std::ranges::find_if(report.scopes.front().issues, [](ValidationIssue const& value) {
+        auto const scenario =
+            std::ranges::find_if(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; });
+        REQUIRE(scenario != report.scopes.end());
+        auto const issue = std::ranges::find_if(scenario->issues, [](ValidationIssue const& value) {
             return value.rule == RuleCode::invalid_voltage_regulation &&
                    value.fields == std::vector<std::string>{"u_ref"};
         });
-        REQUIRE(issue != report.scopes.front().issues.end());
+        REQUIRE(issue != scenario->issues.end());
         CHECK(issue->ids == std::vector<ID>{92, 93});
     }
 
@@ -925,8 +977,10 @@ TEST_CASE("Batch validation updates specialized effective values") {
                                                 {.calculation_type = CalculationType::short_circuit,
                                                  .calculation_symmetry = CalculationSymmetry::symmetric});
 
-        REQUIRE(report.scopes.size() == 1);
-        CHECK(std::ranges::any_of(report.scopes.front().issues, [](ValidationIssue const& value) {
+        auto const scenario =
+            std::ranges::find_if(report.scopes, [](ValidationScope const& scope) { return scope.scenario == 0; });
+        REQUIRE(scenario != report.scopes.end());
+        CHECK(std::ranges::any_of(scenario->issues, [](ValidationIssue const& value) {
             return value.rule == RuleCode::fault_phase && value.ids == std::vector<ID>{94};
         }));
     }

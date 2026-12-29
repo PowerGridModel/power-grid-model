@@ -19,7 +19,6 @@
 #include <array>
 #include <cmath>
 #include <concepts>
-#include <format>
 #include <map>
 #include <ranges>
 #include <set>
@@ -83,9 +82,7 @@ template <class FieldsTuple> class EffectiveComponentView {
         std::size_t const update_row_count = validation::detail::get_attribute_row_count(update_attributes_);
         if (!has_explicit_ids) {
             if (update_row_count != size()) {
-                throw DatasetError{
-                    std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
-                                update_row_count, size())};
+                valid_update_layout_ = false;
             }
             return;
         }
@@ -105,7 +102,9 @@ template <class FieldsTuple> class EffectiveComponentView {
         }
     }
 
-    std::size_t size() const { return narrow_cast<std::size_t>(input_ids_.size); }
+    std::size_t size() const {
+        return valid_update_layout_ ? narrow_cast<std::size_t>(input_ids_.size) : std::size_t{0};
+    }
 
     ID id(std::size_t row) const { return validation::detail::get_attribute_value<ID>(input_ids_, row); }
 
@@ -132,6 +131,7 @@ template <class FieldsTuple> class EffectiveComponentView {
     std::array<meta_data::ConstAttributeView, field_count> input_attributes_;
     std::array<meta_data::ConstAttributeView, field_count> update_attributes_;
     bool positional_updates_{false};
+    bool valid_update_layout_{true};
     std::unordered_map<std::size_t, std::size_t> update_rows_by_input_row_{};
 };
 

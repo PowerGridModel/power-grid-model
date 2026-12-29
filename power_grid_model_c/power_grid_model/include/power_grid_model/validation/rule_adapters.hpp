@@ -22,7 +22,6 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
-#include <format>
 #include <functional>
 #include <optional>
 #include <ranges>
@@ -152,8 +151,11 @@ inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView
 
     std::vector<ID> invalid_ids;
     for (std::size_t row{}; row != ids.size(); ++row) {
-        if (std::invoke(rule, attributes[indices].template get_value_unchecked<
-                                  typename std::tuple_element_t<indices, FieldsTuple>::value_type>(row)...)) {
+        if (std::invoke(
+                rule,
+                attributes[indices]
+                    .template get_value_unchecked<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
+                        row)...)) {
             invalid_ids.push_back(ids[row]);
         }
     }
@@ -179,7 +181,7 @@ inline bool update_rule_matches(std::array<meta_data::ConstAttributeView, field_
             input_attributes[indices], update_attributes[indices], input_row, update_row)...};
     bool const has_missing_effective_value =
         std::apply([](auto const&... values) { return (has_missing_value(values) || ...); }, effective_values);
-    if (has_missing_effective_value) {
+    if (has_missing_effective_value && RuleType::code != RuleCode::pq_sigma_pair) {
         return false;
     }
     return std::apply(rule, effective_values);
@@ -239,8 +241,7 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
         !update_ids.empty() && !std::ranges::all_of(update_ids, [](ID id) { return is_nan(id); });
     std::size_t const update_row_count = get_attribute_row_count(update_attributes);
     if (!has_explicit_ids && update_row_count != input_ids.size()) {
-        throw DatasetError{std::format("Update data without explicit IDs has {} rows, but input data has {} rows\n",
-                                       update_row_count, input_ids.size())};
+        return {};
     }
 
     std::vector<ID> invalid_ids;
