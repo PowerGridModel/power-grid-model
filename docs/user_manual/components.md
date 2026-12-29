@@ -307,6 +307,8 @@ $$
 \end{aligned}
 $$
 
+For `YNyn` transformers in asymmetric calculations, the zero-sequence two-port admittances are derived from a $T$-equivalent circuit in which $Z_{\text{series}}$ is split equally on either side of the zero-sequence magnetizing shunt $Y_{0,\text{shunt}}$, with the neutral grounding impedances $3 Z_{\text{grounding,from}}$ and $3 Z_{\text{grounding,to}}$ placed in the respective terminal arms so that zero-sequence magnetizing current does not bypass neutral grounding impedances.
+
 ### Generic Branch
 
 * type name: `generic_branch`
