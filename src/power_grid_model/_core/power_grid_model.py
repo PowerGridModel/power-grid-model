@@ -716,6 +716,7 @@ class PowerGridModel:
                 Fill the output of failed scenarios with the empty value of each attribute when
                 continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
                 data type for integer attributes, e.g., id. Default False: that output is left unspecified.
+                It has no effect when continue_on_batch_error is False, because the error is then raised.
             calculation_initialization (an enumeration or string): The start of the Newton-Raphson iteration;
                 other calculation methods ignore it.
 
@@ -738,7 +739,7 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
-            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error is True,
             unless nan_on_error is True.
 
         Raises:
@@ -930,6 +931,7 @@ class PowerGridModel:
                 Fill the output of failed scenarios with the empty value of each attribute when
                 continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
                 data type for integer attributes, e.g., id. Default False: that output is left unspecified.
+                It has no effect when continue_on_batch_error is False, because the error is then raised.
 
         Returns:
             Dictionary of results of all components.
@@ -943,7 +945,7 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
-            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error is True,
             unless nan_on_error is True.
 
         Raises:
@@ -1111,6 +1113,7 @@ class PowerGridModel:
                 Fill the output of failed scenarios with the empty value of each attribute when
                 continue_on_batch_error is True: NaN for floating point attributes and the minimum value of the
                 data type for integer attributes, e.g., id. Default False: that output is left unspecified.
+                It has no effect when continue_on_batch_error is False, because the error is then raised.
             short_circuit_voltage_scaling ({ShortCircuitVoltageSaling, str}, optional):
                 Whether to use the maximum or minimum voltage scaling.
                 By default, the maximum voltage scaling is used to calculate the short circuit.
@@ -1127,7 +1130,7 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
-            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error,
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error is True,
             unless nan_on_error is True.
 
         Raises:

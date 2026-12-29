@@ -349,6 +349,18 @@ def test_batch_calculation_error(model: PowerGridModel, update_batch):
     assert "The id cannot be found:" in error.error_messages[0]
 
 
+def test_batch_calculation_error_nan_on_error_without_continue(model: PowerGridModel, update_batch):
+    # wrong id
+    update_batch[CT.sym_load]["data"][AT.id][1] = 5
+    # nan_on_error has no effect: the error is still raised
+    with pytest.raises(PowerGridBatchError) as e:
+        model.calculate_power_flow(update_data=update_batch, continue_on_batch_error=False, nan_on_error=True)
+    error = e.value
+    np.testing.assert_array_equal(error.failed_scenarios, [1])
+    np.testing.assert_array_equal(error.succeeded_scenarios, [0])
+    assert "The id cannot be found:" in error.error_messages[0]
+
+
 def test_batch_calculation_error_continue(model: PowerGridModel, update_batch, sym_output_batch):
     # wrong id
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
