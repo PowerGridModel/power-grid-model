@@ -333,7 +333,7 @@ class PowerGridModel:
         if not isinstance(output_component_types, (list, set, dict)):
             return
         if isinstance(experimental_features, str):
-            experimental_features = _ExperimentalFeatures[experimental_features]
+            experimental_features = _ExperimentalFeatures.__members__[experimental_features]
         enforce = experimental_features == _ExperimentalFeatures.enabled
         excluded = _EXCLUDED_OUTPUT_COMPONENTS.get(calculation_type, frozenset())
         for component in map(_str_to_component_type, output_component_types):

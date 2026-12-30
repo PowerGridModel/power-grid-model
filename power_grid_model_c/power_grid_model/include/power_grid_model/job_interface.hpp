@@ -18,8 +18,9 @@ class JobInterface {
     template <typename Self> bool is_scenario_order_dependent(this Self const& self) {
         if constexpr (requires { self.is_scenario_order_dependent_impl(); }) {
             return self.is_scenario_order_dependent_impl();
+        } else {
+            return false;
         }
-        return false;
     }
 
     template <typename Self> void scenario_failed(this Self& self) {
