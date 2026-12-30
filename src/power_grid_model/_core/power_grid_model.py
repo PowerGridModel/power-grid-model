@@ -15,7 +15,10 @@ from typing import Any, Literal, cast, overload
 
 import numpy as np
 
-from power_grid_model._core._v2_compatibility import deprecate_positional_arguments as _deprecate_positional_arguments
+from power_grid_model._core._v2_compatibility import (
+    deprecate_output_component,
+    deprecate_positional_arguments as _deprecate_positional_arguments,
+)
 from power_grid_model._core.data_handling import (
     create_output_data,
     get_output_type,
@@ -24,16 +27,17 @@ from power_grid_model._core.data_handling import (
     prepare_update_view,
 )
 from power_grid_model._core.data_types import (
-    BatchDataset,
+    BatchDatasetLike,
     Dataset,
+    DatasetLike,
     DenseBatchColumnarOutputDataset,
     DenseBatchOutputDataset,
     DenseBatchRowBasedOutputDataset,
     SingleColumnarOutputDataset,
-    SingleDataset,
+    SingleDatasetLike,
     SingleOutputDataset,
-    SingleRowBasedDataset,
     SingleRowBasedOutputDataset,
+    SingleRowBasedResult,
 )
 from power_grid_model._core.dataset_definitions import (
     ComponentType,
@@ -67,6 +71,24 @@ from power_grid_model._core.power_grid_core import (
     get_power_grid_core as get_pgc,
 )
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
+
+_SENSORS = frozenset(
+    {
+        ComponentType.sym_voltage_sensor,
+        ComponentType.asym_voltage_sensor,
+        ComponentType.sym_power_sensor,
+        ComponentType.asym_power_sensor,
+        ComponentType.sym_current_sensor,
+        ComponentType.asym_current_sensor,
+    }
+)
+_REGULATORS = frozenset({ComponentType.transformer_tap_regulator, ComponentType.voltage_regulator})
+_EXCLUDED_OUTPUT_COMPONENTS = {
+    CalculationType.power_flow: _SENSORS | {ComponentType.fault},
+    CalculationType.state_estimation: _REGULATORS | {ComponentType.fault},
+    CalculationType.short_circuit: _SENSORS | _REGULATORS,
+}
+"""Components for which a calculation type produces no output."""
 
 
 def _prepare_state_requests(
@@ -179,11 +201,11 @@ class PowerGridModel:
         return instance
 
     @overload  # TODO(mgovers): v2: make this the only remaining overload
-    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0): ...
+    def __init__(self, input_data: SingleDatasetLike, *, system_frequency: float = 50.0): ...
     @overload  # TODO(mgovers): v2: remove this legacy overload
-    def __init__(self, input_data: SingleDataset, system_frequency: float): ...
+    def __init__(self, input_data: SingleDatasetLike, system_frequency: float): ...
     @_deprecate_positional_arguments  # TODO(mgovers): v2: remove this compatibility
-    def __init__(self, input_data: SingleDataset, *, system_frequency: float = 50.0):
+    def __init__(self, input_data: SingleDatasetLike, *, system_frequency: float = 50.0):
         """
         Initialize the model from an input data set.
 
@@ -204,7 +226,7 @@ class PowerGridModel:
         assert_no_error()
         self._all_component_count = {k: v for k, v in prepared_input.get_info().total_elements().items() if v > 0}
 
-    def update(self, *, update_data: Dataset):
+    def update(self, *, update_data: DatasetLike):
         """
         Update the model with changes.
 
@@ -255,37 +277,8 @@ class PowerGridModel:
         return indexer
 
     def _get_output_component_count(self, calculation_type: CalculationType):
-        exclude_types = {
-            CalculationType.power_flow: [
-                ComponentType.sym_voltage_sensor,
-                ComponentType.asym_voltage_sensor,
-                ComponentType.sym_power_sensor,
-                ComponentType.asym_power_sensor,
-                ComponentType.sym_current_sensor,
-                ComponentType.asym_current_sensor,
-                ComponentType.fault,
-            ],
-            CalculationType.state_estimation: [
-                ComponentType.fault,
-                ComponentType.transformer_tap_regulator,
-                ComponentType.voltage_regulator,
-            ],
-            CalculationType.short_circuit: [
-                ComponentType.sym_voltage_sensor,
-                ComponentType.asym_voltage_sensor,
-                ComponentType.sym_power_sensor,
-                ComponentType.asym_power_sensor,
-                ComponentType.sym_current_sensor,
-                ComponentType.asym_current_sensor,
-                ComponentType.transformer_tap_regulator,
-                ComponentType.voltage_regulator,
-            ],
-        }.get(calculation_type, [])
-
-        def include_type(component_type: ComponentType):
-            return all(exclude_type.value not in component_type.value for exclude_type in exclude_types)
-
-        return {ComponentType[k]: v for k, v in self.all_component_count.items() if include_type(k)}
+        excluded = _EXCLUDED_OUTPUT_COMPONENTS.get(calculation_type, frozenset())
+        return {ComponentType[k]: v for k, v in self.all_component_count.items() if k not in excluded}
 
     def _construct_output(
         self,
@@ -331,17 +324,34 @@ class PowerGridModel:
             decode_error=decode_error,
         )
 
+    @staticmethod
+    def _deprecate_requested_output_components(
+        output_component_types: ComponentAttributeMapping,
+        calculation_type: CalculationType,
+        experimental_features: _ExperimentalFeatures | str,
+    ) -> None:
+        if not isinstance(output_component_types, (list, set, dict)):
+            return
+        if isinstance(experimental_features, str):
+            experimental_features = _ExperimentalFeatures[experimental_features]
+        enforce = experimental_features == _ExperimentalFeatures.enabled
+        excluded = _EXCLUDED_OUTPUT_COMPONENTS.get(calculation_type, frozenset())
+        for component in map(_str_to_component_type, output_component_types):
+            if component in excluded:
+                # stacklevel points at the user's call to calculate_*()
+                deprecate_output_component(calculation_type, component, enforce=enforce, stacklevel=6)
+
     def _calculate_impl(  # noqa: PLR0913
         self,
         *,
         calculation_type: CalculationType,
         symmetric: bool,
-        update_data: Dataset | list[Dataset] | None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None,
         output_component_types: ComponentAttributeMapping,
         options: Options,
         continue_on_batch_error: bool,
         decode_error: bool,
-        experimental_features: _ExperimentalFeatures | str,  # NOSONAR # noqa: ARG002
+        experimental_features: _ExperimentalFeatures | str,
         get_model_state: bool | Sequence[StateOutputRequest] = False,
     ) -> Dataset | tuple[Dataset, ModelState | list[ModelState | None] | None]:
         """
@@ -359,15 +369,17 @@ class PowerGridModel:
         Returns:
         """
         self._batch_error = None
+        self._deprecate_requested_output_components(
+            output_component_types=output_component_types,
+            calculation_type=calculation_type,
+            experimental_features=experimental_features,
+        )
+        is_batch = update_data is not None
         if update_data is None:
-            is_batch = False
             update_data = []
-        else:
-            is_batch = True
-        if not isinstance(update_data, list):
+        elif not isinstance(update_data, list):
             update_data = [update_data]
-        update_data = [_map_to_component_types(x) for x in update_data]
-        prepared_update = [prepare_update_view(x) for x in update_data]
+        prepared_update = [prepare_update_view(_map_to_component_types(x)) for x in update_data]
         for this_dataset, next_dataset in itertools.pairwise(prepared_update):
             this_dataset.set_next_cartesian_product_dimension(next_dataset)
         update_ptr: ConstDatasetPtr = prepared_update[0].get_dataset_ptr() if prepared_update else ConstDatasetPtr()
@@ -432,7 +444,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.newton_raphson,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -475,7 +487,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.iterative_linear,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -510,7 +522,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = CalculationMethod.iec60909,
-        update_data: Dataset | list[Dataset] | None = None,
+        update_data: DatasetLike | list[DatasetLike] | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -560,7 +572,7 @@ class PowerGridModel:
         calculation_initialization: CalculationInitialization | str = ...,
         batch_initialization: BatchInitialization | str = ...,
         experimental_features: ExperimentalFeatures | str = ...,
-    ) -> SingleRowBasedDataset: ...
+    ) -> SingleRowBasedResult: ...
     @overload
     def calculate_power_flow(
         self,
@@ -605,7 +617,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -623,7 +635,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -641,7 +653,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -679,7 +691,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.newton_raphson,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -696,7 +708,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.newton_raphson,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -769,6 +781,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             calculation_initialization (an enumeration or string): The start of the Newton-Raphson iteration;
@@ -803,8 +817,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_power_flow(
             symmetric=symmetric,
@@ -873,7 +889,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -887,7 +903,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -901,7 +917,7 @@ class PowerGridModel:
         error_tolerance: float = ...,
         max_iterations: int = ...,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -914,7 +930,7 @@ class PowerGridModel:
         error_tolerance: float = 1e-8,
         max_iterations: int = 20,
         calculation_method: CalculationMethod | str = CalculationMethod.iterative_linear,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -979,6 +995,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
 
@@ -994,8 +1012,10 @@ class PowerGridModel:
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
 
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_state_estimation(
             symmetric=symmetric,
@@ -1020,7 +1040,7 @@ class PowerGridModel:
         continue_on_batch_error: bool = ...,
         decode_error: bool = ...,
         short_circuit_voltage_scaling: ShortCircuitVoltageScaling | str = ...,
-    ) -> SingleRowBasedDataset: ...
+    ) -> SingleRowBasedResult: ...
     @overload
     def calculate_short_circuit(
         self,
@@ -1050,7 +1070,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: set[ComponentTypeVar] | list[ComponentTypeVar] | None = ...,
         continue_on_batch_error: bool = ...,
@@ -1062,7 +1082,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeFilterOptions = ...,
         continue_on_batch_error: bool = ...,
@@ -1074,7 +1094,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = ...,
-        update_data: BatchDataset | list[BatchDataset] = ...,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] = ...,
         threading: int = ...,
         output_component_types: ComponentAttributeMappingDict = ...,
         continue_on_batch_error: bool = ...,
@@ -1085,7 +1105,7 @@ class PowerGridModel:
         self,
         *,
         calculation_method: CalculationMethod | str = CalculationMethod.iec60909,
-        update_data: BatchDataset | list[BatchDataset] | None = None,
+        update_data: BatchDatasetLike | list[BatchDatasetLike] | None = None,
         threading: int = -1,
         output_component_types: ComponentAttributeMapping = None,
         continue_on_batch_error: bool = False,
@@ -1143,6 +1163,8 @@ class PowerGridModel:
             continue_on_batch_error (bool, optional):
                 Continue the program (instead of throwing error) if some scenarios fail.
                 You can still retrieve the errors and succeeded/failed scenarios via the batch_error.
+
+                **WARNING:** The output is unspecified for failing scenarios.
             decode_error (bool, optional):
                 Decode error messages to their derived types if possible.
             short_circuit_voltage_scaling ({ShortCircuitVoltageSaling, str}, optional):
@@ -1160,8 +1182,11 @@ class PowerGridModel:
 
                         - Dimension 0: Each batch.
                         - Dimension 1: The result of each element for this component type.
+
+            **WARNING:** The output is unspecified for failing scenarios when continue_on_batch_error.
+
         Raises:
-            Exception: In case an error in the core occurs, an exception will be thrown.
+            Exception: In case an error in the core occurs and not continue_on_batch_error, an exception will be thrown.
         """
         return self._calculate_short_circuit(
             calculation_method=calculation_method,

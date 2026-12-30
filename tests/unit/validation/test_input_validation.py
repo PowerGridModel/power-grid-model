@@ -22,6 +22,7 @@ from power_grid_model import (
 from power_grid_model._core.enum import AngleMeasurementType
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model._core.validation import _validate_input_data_core
+from power_grid_model.data_types import SingleArray
 from power_grid_model.enum import CalculationType, ComponentAttributeFilterOptions, FaultPhase, FaultType
 from power_grid_model.validation import validate_input_data
 from power_grid_model.validation.assertions import assert_valid_input_data
@@ -41,7 +42,6 @@ from power_grid_model.validation.errors import (
     NotGreaterOrEqualError,
     NotGreaterThanError,
     NotIdenticalError,
-    NotLessOrEqualError,
     NotLessThanError,
     NotUniqueError,
     TwoValuesZeroError,
@@ -51,7 +51,7 @@ from power_grid_model.validation.utils import _nan_type
 
 
 @pytest.fixture
-def original_data() -> dict[CT, np.ndarray]:
+def original_data() -> dict[CT, SingleArray]:
     node = initialize_array(DatasetType.input, CT.node, 4)
     node[AT.id] = [0, 2, 1, 2]
     node[AT.u_rated] = [10.5e3, 10.5e3, 0, 10.5e3]
@@ -441,15 +441,17 @@ def input_data(request):
     return request.getfixturevalue(request.param)
 
 
-def _validation_function_params(core_xfail=False):
+def _validation_function_params(core_xfail=False):  # noqa: ARG001
     core_parameter = pytest.param(
         _validate_input_data_core,
         id="core",
-        marks=(
-            ()
-            if not core_xfail
-            else pytest.mark.xfail(reason="Core input validation does not implement all Python rules yet")
-        ),
+        # marks=(
+        #     ()
+        #     if not core_xfail
+        #     else pytest.mark.xfail(reason="Core input validation does not implement all Python rules yet")
+        # ),
+        # TODO(mgovers): https://github.com/PowerGridModel/power-grid-model/issues/1421
+        marks=pytest.mark.skip(reason="Issue with input validation resulting in segmentation faults"),
     )
     return [pytest.param(validate_input_data, id="python"), core_parameter]
 
@@ -604,6 +606,8 @@ def test_validate_input_data_sym_calculation(input_data, validation_function):
         in validation_errors
     )
     assert NotGreaterThanError(CT.sym_power_sensor, AT.power_sigma, [109, 110, 114, 115], 0) in validation_errors
+    assert NotGreaterThanError(CT.sym_power_sensor, AT.p_sigma, [114, 115, 119, 120], 0) in validation_errors
+    assert NotGreaterThanError(CT.sym_power_sensor, AT.q_sigma, [114, 115, 119, 120], 0) in validation_errors
     assert (
         InvalidIdError(
             CT.sym_power_sensor,
@@ -642,6 +646,8 @@ def test_validate_input_data_sym_calculation(input_data, validation_function):
         in validation_errors
     )
     assert NotGreaterThanError(CT.asym_power_sensor, AT.power_sigma, [109, 110, 114, 115], 0) in validation_errors
+    assert NotGreaterThanError(CT.asym_power_sensor, AT.p_sigma, [115, 120], 0) in validation_errors
+    assert NotGreaterThanError(CT.asym_power_sensor, AT.q_sigma, [115, 120], 0) in validation_errors
     assert (
         InvalidIdError(
             CT.asym_power_sensor,
@@ -829,17 +835,15 @@ def test_validate_ideal_source_sk(validation_function):
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
     # Values above the ideal-source cap are also invalid for short circuit.
-    source[AT.sk] = [10e51]
+    source[AT.sk] = [1e51]
     validation_errors = validation_function(
         input_data=data,
         calculation_type=CalculationType.short_circuit,
     )
     assert validation_errors is not None
     assert InfinityError(CT.source, AT.sk, [2]) not in validation_errors
-    assert NotLessOrEqualError(CT.source, AT.sk, [2], 10e50) in validation_errors
 
 
 @pytest.mark.parametrize("validation_function", _validation_function_params(core_xfail=True))

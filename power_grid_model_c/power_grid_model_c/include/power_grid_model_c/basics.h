@@ -35,6 +35,20 @@
 #define PGM_API PGM_HELPER_DLL_IMPORT
 #endif // PGM_DLL_EXPORTS
 #define PGM_LOCAL PGM_HELPER_DLL_LOCAL
+
+// PGM_DEPRECATED(msg): [[deprecated]] where the language supports the standard attribute (C++14, C23); else nothing
+#if (defined(__cplusplus) && __cplusplus >= 201402L) || (defined(_MSVC_LANG) && _MSVC_LANG >= 201402L)
+#define PGM_DEPRECATED(msg) [[deprecated(msg)]]
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L
+#if defined(__has_c_attribute)
+#if __has_c_attribute(deprecated)
+#define PGM_DEPRECATED(msg) [[deprecated(msg)]]
+#endif
+#endif
+#endif
+#ifndef PGM_DEPRECATED
+#define PGM_DEPRECATED(msg)
+#endif
 // API_MACRO_BLOCK
 
 // Function attributes for more restricted user interface

@@ -22,7 +22,7 @@ from power_grid_model._core.dataset_definitions import ComponentType, ComponentT
 from power_grid_model._core.enum import CalculationType, ComponentAttributeFilterOptions
 from power_grid_model._core.errors import PowerGridUnreachableHitError
 from power_grid_model._core.power_grid_dataset import CConstDataset, CMutableDataset
-from power_grid_model._core.power_grid_meta import initialize_array, power_grid_meta_data
+from power_grid_model._core.power_grid_meta import _power_grid_meta_data, initialize_array
 from power_grid_model._core.typing import ComponentAttributeMapping, ComponentAttributeMappingDict
 from power_grid_model._core.utils import process_data_filter
 from power_grid_model.data_types import DenseBatchColumnarData
@@ -179,7 +179,7 @@ def create_output_data(
         shape: tuple[int, int] | int = (batch_size, count) if is_batch else count
 
         requested_component = processed_output_types[name]
-        dtype = power_grid_meta_data[output_type][name].dtype
+        dtype = _power_grid_meta_data[output_type][name].dtype
         if dtype.names is None:
             raise PowerGridUnreachableHitError
         if requested_component is None:

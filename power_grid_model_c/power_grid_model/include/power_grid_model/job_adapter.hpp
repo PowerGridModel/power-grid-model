@@ -10,6 +10,7 @@
 #include "main_model_fwd.hpp"
 
 #include "auxiliary/dataset.hpp"
+#include "calculation_state.hpp"
 #include "common/common.hpp"
 #include "common/exception.hpp"
 #include "common/logging.hpp"

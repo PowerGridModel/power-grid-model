@@ -124,7 +124,7 @@ Markdown, JSON, and other formats directly into the IDE.
 for development containers.
 Note that the _Professional_ edition is required to have native development container support in PyCharm.
 
-#### Setup
+#### PyCharm Setup
 
 * Open the [welcome screen](https://www.jetbrains.com/help/pycharm/welcome-screen.html) of PyCharm.
 * Click `Remote Development`, choose `Dev Containers` and click the `Create Dev Containers` button.
