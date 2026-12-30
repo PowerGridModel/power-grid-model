@@ -144,13 +144,16 @@ class Model {
         std::vector<PGM_StateOutputRequest> raw_requests;
         raw_requests.reserve(requests.size());
         for (auto const& request : requests) {
+            // NOLINTNEXTLINE(modernize-use-designated-initializers) // This public header supports C++17.
             raw_requests.push_back({static_cast<Idx>(request.y_bus), static_cast<Idx>(request.jacobian),
                                     static_cast<Idx>(request.nodal_state)});
         }
-        RawStateOutput* state_output{};
-        handle_.call_with(PGM_calculate_with_state, get(), opt.get(), output_dataset.get(), batch_dataset,
-                          raw_requests.data(), static_cast<Idx>(raw_requests.size()), &state_output);
-        return StateOutput{state_output};
+        RawStateOutput* raw_state_output{};
+        PGM_calculate_with_state(handle_.get(), get(), opt.get(), output_dataset.get(), batch_dataset,
+                                 raw_requests.data(), static_cast<Idx>(raw_requests.size()), &raw_state_output);
+        detail::UniquePtr<RawStateOutput, &PGM_destroy_state_output> state_output{raw_state_output};
+        handle_.check_error();
+        return StateOutput{state_output.release()};
     }
 
     Handle handle_{};

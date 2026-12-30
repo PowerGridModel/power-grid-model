@@ -250,16 +250,24 @@ template <component_c Component, class ComponentContainer, non_owning_view_c Upd
           std::output_iterator<Idx2D> OutputIterator>
     requires common::component_container_c<ComponentContainer, Component>
 inline UpdateChange update_component(ComponentContainer& components, Updates component_updates,
-                                     OutputIterator changed_it, std::span<Idx2D const> sequence_idx) {
+                                     OutputIterator changed_it, std::span<Idx2D const> sequence_idx,
+                                     bool is_restore = false) {
     using UpdateType = Component::UpdateType;
 
     UpdateChange state_changed;
 
     detail::iterate_component_sequence<Component>(
-        [&state_changed, &changed_it, &components](UpdateType const& update_data, Idx2D const& sequence_single) {
+        [&](UpdateType const& update_data, Idx2D const& sequence_single) {
             auto& comp = get_component<Component>(components, sequence_single);
             assert(components.get_id_by_idx(sequence_single) == comp.id());
-            auto const comp_changed = comp.update(update_data);
+            auto const comp_changed = [&] {
+                if constexpr (requires { comp.restore(update_data); }) {
+                    if (is_restore) {
+                        return comp.restore(update_data);
+                    }
+                }
+                return comp.update(update_data);
+            }();
             state_changed = state_changed || comp_changed;
 
             if (comp_changed.param || comp_changed.topo) {
@@ -274,10 +282,10 @@ template <component_c Component, class ComponentContainer, non_owning_view_c Com
           std::output_iterator<Idx2D> OutputIterator>
     requires common::component_container_c<ComponentContainer, Component>
 inline UpdateChange update_component(ComponentContainer& components, ComponentUpdates component_updates,
-                                     OutputIterator changed_it) {
+                                     OutputIterator changed_it, bool is_restore = false) {
     return update_component<Component>(
         components, component_updates, changed_it,
-        detail::get_component_sequence_by_iter<Component>(components, component_updates));
+        detail::get_component_sequence_by_iter<Component>(components, component_updates), is_restore);
 }
 
 // template to get the inverse update for components

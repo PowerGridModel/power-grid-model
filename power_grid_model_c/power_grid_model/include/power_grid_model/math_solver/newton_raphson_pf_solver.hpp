@@ -249,7 +249,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
     // Initialize the unknown variable in polar form, from a linear voltage guess or a flat start
     // (PowerFlowInput::initialization). Either way, PV buses then start at their reference magnitude.
     void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
-                                   SolverOutput<sym>& output) {
+                                   SolverOutput<sym>& output, bool use_input_initial_voltage) {
         // Reset reused buffers to zero
         std::ranges::fill(data_jac_, PFJacBlock<sym>{});
         std::ranges::fill(del_x_pq_, PolarPhasor<sym>{});
@@ -261,7 +261,7 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
         const bool has_usable_limits = set_bus_types_and_q_limits(input);
         limit_check_countdown_ = has_usable_limits ? limit_check_at_iteration : no_limit_check;
 
-        if (!this->make_input_voltage_start(input, output.u)) {
+        if (!use_input_initial_voltage || !this->make_input_voltage_start(input, output.u)) {
             switch (input.initialization) {
                 using enum CalculationInitialization;
             case flat:
@@ -274,7 +274,9 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
                 make_linear_start(y_bus, input, output.u);
                 break;
             }
-            this->apply_input_voltage_start(input, output.u);
+            if (use_input_initial_voltage) {
+                this->apply_input_voltage_start(input, output.u);
+            }
         }
 
         set_reference_voltage_for_pv_buses(output.u);

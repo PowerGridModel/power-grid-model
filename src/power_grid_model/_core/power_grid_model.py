@@ -697,6 +697,7 @@ class PowerGridModel:
         continue_on_batch_error: bool = False,
         decode_error: bool = True,
         tap_changing_strategy: TapChangingStrategy | str = TapChangingStrategy.disabled,
+        calculation_initialization: CalculationInitialization | str = CalculationInitialization.default,
         batch_initialization: BatchInitialization | str = BatchInitialization.independent,
         experimental_features: ExperimentalFeatures | str = ExperimentalFeatures.disabled,
     ) -> Dataset | tuple[Dataset, ModelState | list[ModelState | None] | None]: ...

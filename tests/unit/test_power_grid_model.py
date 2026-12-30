@@ -27,6 +27,7 @@ from power_grid_model import (
     Logger,
     LoggerType,
     MeasuredTerminalType,
+    ModelStateBusKind,
     PowerGridModel,
     StateOutputRequest,
     initialize_array,
@@ -280,6 +281,39 @@ def test_power_flow_model_state_nodal_state_only(model: PowerGridModel):
     assert group.nodal_states
 
 
+def test_power_flow_model_state_mapping_with_link_reduction():
+    case_dir = Path(__file__).parent.parent / "data" / "power_flow" / "three-winding-transformer"
+    input_data = json_deserialize_from_file(file_path=case_dir / "input.json")
+    input_data[CT.three_winding_transformer][AT.status_1] = 1
+    input_data[CT.three_winding_transformer][AT.status_2] = 1
+    input_data[CT.three_winding_transformer][AT.status_3] = 1
+
+    extra_node = initialize_array(DT.input, CT.node, 1)
+    extra_node[AT.id] = 8
+    extra_node[AT.u_rated] = 138000.0
+    input_data[CT.node] = np.concatenate((input_data[CT.node], extra_node))
+
+    link = initialize_array(DT.input, CT.link, 1)
+    link[AT.id] = 9
+    link[AT.from_node] = 1
+    link[AT.to_node] = 8
+    link[AT.from_status] = 1
+    link[AT.to_status] = 1
+    input_data[CT.link] = link
+
+    _, state = PowerGridModel(input_data).calculate_power_flow(get_model_state=True)
+
+    assert state is not None
+    assert state.input_node_id.tolist() == [1, 2, 3, 8]
+    assert state.input_node_group[0] == state.input_node_group[3]
+    assert state.input_node_bus[0] == state.input_node_bus[3]
+    assert len(state.groups) == 1
+    mapping = state.groups[0].mapping
+    synthetic_buses = np.flatnonzero(mapping.bus_kind == ModelStateBusKind.synthetic_branch3)
+    assert synthetic_buses.size == 1
+    assert mapping.origin_branch3_id[synthetic_buses[0]] == 4
+
+
 def test_power_flow_model_state_batch_requests(model: PowerGridModel, update_batch):
     _, states = model.calculate_power_flow(
         update_data=update_batch,
@@ -347,6 +381,18 @@ def test_node_initial_voltage_start(input_row, calculation_method):
         calculation_method=calculation_method, max_iterations=1, error_tolerance=1e6
     )
     assert not np.allclose(default_result[CT.node][AT.u_pu], custom_result[CT.node][AT.u_pu])
+
+
+def test_linear_current_ignores_custom_initial_voltage(input_row):
+    custom_input = deepcopy(input_row)
+    custom_input[CT.node][AT.u_pu] = 0.7
+    custom_input[CT.node][AT.u_angle] = 1.0
+
+    default_result = PowerGridModel(input_row).calculate_power_flow(calculation_method="linear_current")
+    custom_result = PowerGridModel(custom_input).calculate_power_flow(calculation_method="linear_current")
+
+    np.testing.assert_allclose(custom_result[CT.node][AT.u_pu], default_result[CT.node][AT.u_pu])
+    np.testing.assert_allclose(custom_result[CT.node][AT.u_angle], default_result[CT.node][AT.u_angle])
 
 
 def test_initial_voltage_averages_nodes_joined_by_link(input_row):
@@ -759,6 +805,18 @@ def test_node_initial_voltage_update_batch_requires_experimental_features(input)
         PowerGridModel(input).calculate_power_flow(update_data={CT.node: node_update})
 
 
+def test_node_initial_voltage_update_in_second_batch_dimension_requires_experimental_features(input):
+    source_update = initialize_array(DT.update, CT.source, (1, 1))
+    source_update[AT.id] = [[1]]
+    source_update[AT.u_ref] = [[1.0]]
+    node_update = initialize_array(DT.update, CT.node, (1, 1))
+    node_update[AT.id] = [[0]]
+    node_update[AT.u_pu] = [[0.95]]
+
+    with pytest.raises(PowerGridError, match="Updating node initial voltage in a batch"):
+        PowerGridModel(input).calculate_power_flow(update_data=[{CT.source: source_update}, {CT.node: node_update}])
+
+
 def test_results_fit_plain_numpy_annotations(model: PowerGridModel, update_batch_row: BatchDataset) -> None:
     # Users annotate results with plain numpy arrays. dict is invariant, so returning labelled arrays would make
     # these assignments fail static type checking; mypy checks this test.
@@ -767,10 +825,16 @@ def test_results_fit_plain_numpy_annotations(model: PowerGridModel, update_batch
         output_component_types=ComponentAttributeFilterOptions.relevant
     )
     batch: dict[CT, np.ndarray] = model.calculate_power_flow(update_data=update_batch_row)
+    _, batch_states = model.calculate_power_flow(
+        update_data=update_batch_row,
+        get_model_state=True,
+        calculation_initialization=CalculationInitialization.flat,
+    )
 
     assert isinstance(single[CT.node], np.ndarray)
     assert isinstance(columnar[CT.node][AT.u], np.ndarray)
     assert batch[CT.node].shape == (2, 1)
+    assert isinstance(batch_states, list)
 
 
 def test_inputs_accept_plain_numpy_annotations(input_row, update_batch_row) -> None:
@@ -820,13 +884,20 @@ def test_batch_calculation_error(model: PowerGridModel, update_batch):
 def test_batch_calculation_error_continue(model: PowerGridModel, update_batch, sym_output_batch):
     # wrong id
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
-    result = model.calculate_power_flow(update_data=update_batch, continue_on_batch_error=True)
+    result, model_states = model.calculate_power_flow(
+        update_data=update_batch,
+        continue_on_batch_error=True,
+        get_model_state=True,
+    )
     # assert error
     error = model.batch_error
     assert error is not None
     np.testing.assert_allclose(error.failed_scenarios, [1])
     np.testing.assert_allclose(error.succeeded_scenarios, [0])
     assert "The id cannot be found:" in error.error_messages[0]
+    assert isinstance(model_states, list)
+    assert model_states[0] is not None
+    assert model_states[1] is None
     # assert value result for scenario 0
     result = {CT.node: result[CT.node][error.succeeded_scenarios, :]}
     expected_result = {CT.node: sym_output_batch[CT.node][error.succeeded_scenarios, :]}

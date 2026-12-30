@@ -27,11 +27,11 @@ namespace {
 constexpr Idx n_warm_start_scenarios = 2;
 constexpr ID load_id = 4;
 
-MainModel make_warm_start_test_model(MathSolverDispatcher const& dispatcher) {
-    std::array<NodeInput, 2> const nodes{{
-        {.id = 0, .u_rated = 10.0e3},
-        {.id = 1, .u_rated = 10.0e3, .u_pu = 0.7, .u_angle = 0.0},
-    }};
+MainModel make_warm_start_test_model(MathSolverDispatcher const& dispatcher, bool include_initial_voltage = true) {
+    NodeInput const node_without_start{.id = 1, .u_rated = 10.0e3};
+    NodeInput const node_with_start{.id = 1, .u_rated = 10.0e3, .u_pu = 0.7, .u_angle = 0.0};
+    std::array<NodeInput, 2> const nodes{{{.id = 0, .u_rated = 10.0e3},
+                                          include_initial_voltage ? node_with_start : node_without_start}};
     SourceInput const source{.id = 2,
                              .node = 0,
                              .status = 1,
@@ -125,6 +125,29 @@ std::vector<std::optional<ModelStateOutput>> calculate_batch_with_failed_scenari
                     BatchCalculationError);
     return state_outputs;
 }
+
+std::vector<std::optional<ModelStateOutput>> calculate_batch_after_failed_initial_voltage_update() {
+    constexpr Idx n_scenarios = 2;
+    MathSolverDispatcher const dispatcher{math_solver::math_solver_tag<math_solver::MathSolver>{}};
+    auto model = make_warm_start_test_model(dispatcher, false);
+
+    std::array<NodeUpdate, n_scenarios> const node_updates{{
+        {.id = 1, .u_pu = -1.0, .u_angle = 0.0},
+        {.id = 1},
+    }};
+    auto const& metadata = meta_data::meta_data_gen::meta_data;
+    ConstDataset update{true, n_scenarios, "update", metadata};
+    update.add_buffer("node", 1, n_scenarios, nullptr, node_updates.data());
+    MutableDataset const output{true, n_scenarios, "sym_output", metadata};
+
+    std::array<ModelStateRequest, n_scenarios> const requests{
+        {{.nodal_state = true}, {.nodal_state = true}}};
+    std::vector<std::optional<ModelStateOutput>> state_outputs(n_scenarios);
+    auto options = MainModelOptions{};
+    options.threading = -1;
+    CHECK_THROWS_AS(model.calculate_with_state(options, output, update, requests, state_outputs), BatchCalculationError);
+    return state_outputs;
+}
 } // namespace
 
 TEST_CASE("Batch power flow warm start uses the previous scenario solution") {
@@ -173,5 +196,15 @@ TEST_CASE("Batch power flow clears its warm start after a failed scenario") {
     REQUIRE_FALSE(first_scenario.empty());
     REQUIRE_FALSE(scenario_after_failure.empty());
     CHECK(scenario_after_failure.size() == first_scenario.size());
+}
+
+TEST_CASE("Batch rollback restores an unset initial voltage after a failed update") {
+    auto const states = calculate_batch_after_failed_initial_voltage_update();
+
+    REQUIRE(states.size() == 2);
+    CHECK_FALSE(states[0].has_value());
+    REQUIRE(states[1].has_value());
+    REQUIRE(states[1]->groups.size() == 1);
+    CHECK_FALSE(states[1]->groups[0].nodal_states.empty());
 }
 } // namespace power_grid_model

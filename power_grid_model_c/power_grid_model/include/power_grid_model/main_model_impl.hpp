@@ -136,7 +136,7 @@ class MainModelImpl {
     // different selection based on component type
     // if sequence_idx is given, it will be used to load the object instead of using IDs via hash map.
     template <class CompType, cache_type_c CacheType, non_owning_view_c Updates>
-    void update_component(Updates updates, std::span<Idx2D const> sequence_idx) {
+    void update_component(Updates updates, std::span<Idx2D const> sequence_idx, bool is_restore = false) {
         constexpr auto comp_index = ModelType::template index_of_component<CompType>;
 
         assert(construction_complete_);
@@ -150,7 +150,8 @@ class MainModelImpl {
 
         UpdateChange const changed = main_core::update::update_component<CompType>(
             state_.components, updates,
-            std::back_inserter(std::get<comp_index>(solvers_cache_status_.changed_components_indices())), sequence_idx);
+            std::back_inserter(std::get<comp_index>(solvers_cache_status_.changed_components_indices())), sequence_idx,
+            is_restore);
 
         // update, get changed variable
         solvers_cache_status_.update(changed);
@@ -247,7 +248,7 @@ class MainModelImpl {
         auto const& component_sequence = std::get<component_index>(sequence_idx);
 
         if (!cached_inverse_update.empty()) {
-            update_component<CompType, permanent_update_t>(by_ref(cached_inverse_update), component_sequence);
+            update_component<CompType, permanent_update_t>(by_ref(cached_inverse_update), component_sequence, true);
             cached_inverse_update.clear();
         }
     }
@@ -355,11 +356,10 @@ class MainModelImpl {
             .origin_branch3_id = std::vector<ID>(static_cast<size_t>(n_bus), static_cast<ID>(-1)),
         };
 
-        auto const& node_coupling = state_.topo_comp_coup->node;
         auto const nodes = state_.components.template citer<Node>();
         std::vector<std::vector<std::pair<Idx, ID>>> user_nodes_per_bus(static_cast<size_t>(n_bus));
         for (Idx user_sequence = 0; user_sequence < static_cast<Idx>(std::ranges::size(nodes)); ++user_sequence) {
-            Idx2D const math_idx = node_coupling[user_sequence];
+            Idx2D const math_idx = main_core::get_user_node_math_id(state_, user_sequence);
             if (math_idx.group == group) {
                 user_nodes_per_bus[math_idx.pos].emplace_back(user_sequence, nodes[user_sequence].id());
                 mapping.bus_kind[math_idx.pos] = ModelStateBusKind::input_node;
@@ -367,10 +367,10 @@ class MainModelImpl {
         }
 
         auto const branch3s = state_.components.template citer<Branch3>();
-        Idx const n_user_nodes = static_cast<Idx>(std::ranges::size(nodes));
         for (Idx branch3_sequence = 0; branch3_sequence < static_cast<Idx>(std::ranges::size(branch3s));
              ++branch3_sequence) {
-            Idx2D const math_idx = node_coupling[n_user_nodes + branch3_sequence];
+            Idx2D const math_idx = main_core::get_math_id<Node>(
+                state_, state_.reduced_topology->reduced_comp_topo.n_node + branch3_sequence);
             if (math_idx.group == group && user_nodes_per_bus[math_idx.pos].empty()) {
                 mapping.origin_branch3_id[math_idx.pos] = branch3s[branch3_sequence].id();
             }
@@ -460,13 +460,13 @@ class MainModelImpl {
                 model_state.jacobian_requested = state_request.jacobian;
                 model_state.nodal_state_requested = state_request.nodal_state;
                 auto const nodes = state_.components.template citer<Node>();
-                auto const& node_coupling = state_.topo_comp_coup->node;
                 model_state.input_node_group.reserve(std::ranges::size(nodes));
                 model_state.input_node_bus.reserve(std::ranges::size(nodes));
                 model_state.input_node_id.reserve(std::ranges::size(nodes));
                 for (Idx sequence = 0; sequence < static_cast<Idx>(std::ranges::size(nodes)); ++sequence) {
-                    model_state.input_node_group.push_back(node_coupling[sequence].group);
-                    model_state.input_node_bus.push_back(node_coupling[sequence].pos);
+                    Idx2D const math_idx = main_core::get_user_node_math_id(state_, sequence);
+                    model_state.input_node_group.push_back(math_idx.group);
+                    model_state.input_node_bus.push_back(math_idx.pos);
                     model_state.input_node_id.push_back(nodes[sequence].id());
                 }
                 for (auto& solver_output : result.solver_output) {
@@ -577,17 +577,28 @@ class MainModelImpl {
         bool const state_has_q_limits =
             std::ranges::any_of(state_.components.template citer<VoltageRegulator>(), regulator_has_q_limits);
 
-        bool const batch_has_q_limits =
-            batch_dataset != nullptr && batch_dataset->for_each_component<meta_data::update_getter_s, VoltageRegulator>(
-                                            regulator_update_has_q_limits);
+        bool batch_has_q_limits = false;
+        for (auto const* dimension = batch_dataset; dimension != nullptr;
+             dimension = dimension->get_next_cartesian_product_dimension()) {
+            if (dimension->for_each_component<meta_data::update_getter_s, VoltageRegulator>(
+                    regulator_update_has_q_limits)) {
+                batch_has_q_limits = true;
+                break;
+            }
+        }
 
         auto const node_update_has_initial_voltage = [&has_valid_value](auto const& span) {
             return has_valid_value(meta_data::get_attribute_span(span, &NodeUpdate::u_pu, "u_pu")) ||
                    has_valid_value(meta_data::get_attribute_span(span, &NodeUpdate::u_angle, "u_angle"));
         };
-        bool const batch_has_node_initial_voltage =
-            batch_dataset != nullptr &&
-            batch_dataset->for_each_component<meta_data::update_getter_s, Node>(node_update_has_initial_voltage);
+        bool batch_has_node_initial_voltage = false;
+        for (auto const* dimension = batch_dataset; dimension != nullptr;
+             dimension = dimension->get_next_cartesian_product_dimension()) {
+            if (dimension->for_each_component<meta_data::update_getter_s, Node>(node_update_has_initial_voltage)) {
+                batch_has_node_initial_voltage = true;
+                break;
+            }
+        }
 
         if (uses_previous_scenario) {
             throw ExperimentalFeature{"Batch initialization from the previous power-flow scenario is an experimental "

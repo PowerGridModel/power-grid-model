@@ -471,11 +471,17 @@ void PGM_calculate_with_state(PGM_Handle* handle, PGM_PowerGridModel* model, PGM
             auto result = std::make_unique<PGM_StateOutput>();
             result->scenarios.resize(static_cast<size_t>(n_scenarios));
 
+            auto& state_output_ref = safe_ptr_get(state_output);
             auto& cpp_model = safe_ptr_get(cast_to_cpp(model));
             ScopedModuleLogger const logger_guard{cpp_model, get_logger(safe_ptr_get(handle).logger)};
-            calculate_impl(cpp_model, safe_ptr_get(opt), safe_ptr_get(cast_to_cpp(output_dataset)), cpp_batch_dataset,
-                           converted_requests, result->scenarios);
-            safe_ptr_get(state_output) = result.release();
+            try {
+                calculate_impl(cpp_model, safe_ptr_get(opt), safe_ptr_get(cast_to_cpp(output_dataset)),
+                               cpp_batch_dataset, converted_requests, result->scenarios);
+            } catch (BatchCalculationError const&) {
+                state_output_ref = result.release();
+                throw;
+            }
+            state_output_ref = result.release();
         },
         batch_exception_handler);
 }

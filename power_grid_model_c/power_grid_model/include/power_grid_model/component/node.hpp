@@ -43,10 +43,16 @@ class Node final : public Base {
         }
         return {.topo = false, .param = false};
     }
+    UpdateChange restore(NodeUpdate const& update_data) {
+        assert(update_data.id == this->id() || is_nan(update_data.id));
+        u_pu_ = update_data.u_pu;
+        u_angle_ = update_data.u_angle;
+        return {.topo = false, .param = false};
+    }
     NodeUpdate inverse(NodeUpdate update_data) const {
         assert(update_data.id == this->id() || is_nan(update_data.id));
-        set_if_not_nan(update_data.u_pu, u_pu_);
-        set_if_not_nan(update_data.u_angle, u_angle_);
+        update_data.u_pu = u_pu_;
+        update_data.u_angle = u_angle_;
         return update_data;
     }
 

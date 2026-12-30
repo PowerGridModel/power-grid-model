@@ -218,6 +218,7 @@ typedef struct PGM_StateNodalStateView { // NOLINT(modernize-use-using): part of
  * flattened batch scenario count. Requests are in output scenario order.
  * The caller owns *state_output and must release it with
  * PGM_destroy_state_output(). The component output dataset remains caller-owned.
+ * For a batch error, successful scenario state captures are still returned.
  */
 PGM_API void PGM_calculate_with_state(PGM_Handle* handle, PGM_PowerGridModel* model, PGM_Options const* opt,
                                       PGM_MutableDataset const* output_dataset, PGM_ConstDataset const* batch_dataset,
