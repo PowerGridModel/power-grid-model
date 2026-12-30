@@ -65,6 +65,7 @@ Nomenclature:
 #include "../common/three_phase_tensor.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -171,6 +172,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
 
     void add_loads(IdxRange const& load_gens, Idx bus_number, PowerFlowInput<sym> const& input,
                    std::vector<LoadGenType> const& load_gen_type, ComplexValueVector<sym> const& u) {
+        assert(is_normal(u[bus_number])); // the fast unchecked division below needs a normal voltage
         for (Idx const load_number : load_gens) {
             // load type
             LoadGenType const type = load_gen_type[load_number];
@@ -179,7 +181,7 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
 
             case const_pq:
                 // I_inj_i = conj(S_inj_j/U_i) for constant PQ type
-                rhs_u_[bus_number] += conj(input.s_injection[load_number] / u[bus_number]);
+                rhs_u_[bus_number] += conj(divide_unchecked(input.s_injection[load_number], u[bus_number]));
                 break;
             case const_y:
                 // I_inj_i = conj((S_inj_j * abs(U_i)^2) / U_i) = conj((S_inj_j) * U_i for const impedance type
@@ -187,7 +189,8 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
                 break;
             case const_i:
                 // I_inj_i = conj(S_inj_j*abs(U_i)/U_i) for const current type
-                rhs_u_[bus_number] += conj(input.s_injection[load_number] * cabs(u[bus_number]) / u[bus_number]);
+                rhs_u_[bus_number] +=
+                    conj(divide_unchecked(input.s_injection[load_number] * cabs(u[bus_number]), u[bus_number]));
                 break;
             default:
                 throw BadInternalEnumValueError{"Injection current calculation", type};

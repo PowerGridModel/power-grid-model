@@ -58,9 +58,6 @@ TEST_CASE("Test line") {
     ComplexTensor<asymmetric_t> const yfta{(2.0 * yft1 + yft0) / 3.0, (yft0 - yft1) / 3.0};
     ComplexTensor<asymmetric_t> const ysa{(2.0 * ys1 + ys0) / 3.0, (ys0 - ys1) / 3.0};
 
-    ComplexValue<asymmetric_t> const uaf{1.0};
-    ComplexValue<asymmetric_t> const uat{0.9};
-
     // regular result
     BranchSolverOutput<symmetric_t> const branch_solver_output{
         .s_f = 1.0 - 1.5i, .s_t = 1.5 - 1.5i, .i_f = 1.0 - 2.0i, .i_t = 2.0 - 1.0i};
