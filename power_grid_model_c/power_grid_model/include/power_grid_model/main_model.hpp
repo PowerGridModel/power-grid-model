@@ -122,6 +122,9 @@ class MainModel {
         if (std::ssize(state_requests) != n_scenarios || std::ssize(state_outputs) != n_scenarios) {
             throw DatasetError{"Model state request count must match the calculation scenario count.\n"};
         }
+        for (auto& state_output : state_outputs) {
+            state_output.reset();
+        }
         JobAdapter<Impl> adapter{std::ref(impl()), std::ref(options), state_requests, state_outputs};
         return JobDispatch::batch_calculation(adapter, result_data, update_data, options.threading, logger_.get());
     }

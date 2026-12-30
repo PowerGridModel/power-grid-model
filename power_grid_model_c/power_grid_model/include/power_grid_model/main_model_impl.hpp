@@ -312,13 +312,19 @@ class MainModelImpl {
             auto& y_bus_vec = main_core::get_y_bus<sym>(solver_preparation_context_.math_state);
             std::vector<SolverOutputType> solver_output;
             solver_output.reserve(get_n_math_solvers<ModelType>(state_));
+            std::vector<ModelStateGroupMapping> state_mappings;
+            if constexpr (steady_state_solver_output_type<SolverOutputType>) {
+                if (state_request.y_bus || state_request.jacobian || state_request.nodal_state) {
+                    state_mappings = create_model_state_mappings<sym>(y_bus_vec);
+                }
+            }
             for (Idx i = 0; i != get_n_math_solvers<ModelType>(state_); ++i) {
                 SolverOutputType result =
                     solve_(solvers[i], y_bus_vec[i], input[i], state_request.jacobian, state_request.nodal_state);
                 if constexpr (steady_state_solver_output_type<SolverOutputType>) {
                     if (state_request.y_bus || state_request.jacobian || state_request.nodal_state) {
                         auto group_state = std::make_shared<ModelStateGroup>();
-                        group_state->mapping = create_model_state_mapping<sym>(i, y_bus_vec[i].size());
+                        group_state->mapping = std::move(state_mappings[i]);
                         if (state_request.y_bus) {
                             group_state->y_bus = create_y_bus_state(y_bus_vec[i]);
                         }
@@ -343,27 +349,32 @@ class MainModelImpl {
         }();
     }
 
-    template <symmetry_tag sym> ModelStateGroupMapping create_model_state_mapping(Idx group, Idx n_bus) const {
-        ModelStateGroupMapping mapping{
-            .group = group,
-            .n_bus = n_bus,
-            .is_symmetric = is_symmetric_v<sym>,
-            .bus_user_indptr = IdxVector(static_cast<size_t>(n_bus + 1), 0),
-            .bus_user_sequence = {},
-            .bus_user_id = {},
-            .bus_kind =
-                std::vector<ModelStateBusKind>(static_cast<size_t>(n_bus), ModelStateBusKind::synthetic_branch3),
-            .origin_branch3_id = std::vector<ID>(static_cast<size_t>(n_bus), static_cast<ID>(-1)),
-        };
-
+    template <symmetry_tag sym, typename YBusVector>
+    std::vector<ModelStateGroupMapping> create_model_state_mappings(YBusVector const& y_bus_vec) const {
+        std::vector<ModelStateGroupMapping> mappings;
+        std::vector<std::vector<std::vector<std::pair<Idx, ID>>>> user_nodes_per_bus;
+        mappings.reserve(y_bus_vec.size());
+        user_nodes_per_bus.reserve(y_bus_vec.size());
+        for (Idx group = 0; group < static_cast<Idx>(y_bus_vec.size()); ++group) {
+            Idx const n_bus = y_bus_vec[group].size();
+            mappings.push_back(ModelStateGroupMapping{
+                .group = group,
+                .n_bus = n_bus,
+                .is_symmetric = is_symmetric_v<sym>,
+                .bus_user_indptr = IdxVector(static_cast<size_t>(n_bus + 1), 0),
+                .bus_user_sequence = {},
+                .bus_user_id = {},
+                .bus_kind =
+                    std::vector<ModelStateBusKind>(static_cast<size_t>(n_bus), ModelStateBusKind::synthetic_branch3),
+                .origin_branch3_id = std::vector<ID>(static_cast<size_t>(n_bus), static_cast<ID>(-1)),
+            });
+            user_nodes_per_bus.emplace_back(static_cast<size_t>(n_bus));
+        }
         auto const nodes = state_.components.template citer<Node>();
-        std::vector<std::vector<std::pair<Idx, ID>>> user_nodes_per_bus(static_cast<size_t>(n_bus));
         for (Idx user_sequence = 0; user_sequence < static_cast<Idx>(std::ranges::size(nodes)); ++user_sequence) {
             Idx2D const math_idx = main_core::get_user_node_math_id(state_, user_sequence);
-            if (math_idx.group == group) {
-                user_nodes_per_bus[math_idx.pos].emplace_back(user_sequence, nodes[user_sequence].id());
-                mapping.bus_kind[math_idx.pos] = ModelStateBusKind::input_node;
-            }
+            user_nodes_per_bus[math_idx.group][math_idx.pos].emplace_back(user_sequence, nodes[user_sequence].id());
+            mappings[math_idx.group].bus_kind[math_idx.pos] = ModelStateBusKind::input_node;
         }
 
         auto const branch3s = state_.components.template citer<Branch3>();
@@ -371,20 +382,24 @@ class MainModelImpl {
              ++branch3_sequence) {
             Idx2D const math_idx = main_core::get_math_id<Node>(
                 state_, state_.reduced_topology->reduced_comp_topo.n_node + branch3_sequence);
-            if (math_idx.group == group && user_nodes_per_bus[math_idx.pos].empty()) {
-                mapping.origin_branch3_id[math_idx.pos] = branch3s[branch3_sequence].id();
+            auto const& user_nodes = user_nodes_per_bus[math_idx.group][math_idx.pos];
+            if (user_nodes.empty()) {
+                mappings[math_idx.group].origin_branch3_id[math_idx.pos] = branch3s[branch3_sequence].id();
             }
         }
 
-        for (Idx bus = 0; bus < n_bus; ++bus) {
-            auto const& user_nodes = user_nodes_per_bus[bus];
-            for (auto const& [sequence, id] : user_nodes) {
-                mapping.bus_user_sequence.push_back(sequence);
-                mapping.bus_user_id.push_back(id);
+        for (auto& mapping : mappings) {
+            auto const& group_user_nodes = user_nodes_per_bus[mapping.group];
+            for (Idx bus = 0; bus < mapping.n_bus; ++bus) {
+                auto const& user_nodes = group_user_nodes[bus];
+                for (auto const& [sequence, id] : user_nodes) {
+                    mapping.bus_user_sequence.push_back(sequence);
+                    mapping.bus_user_id.push_back(id);
+                }
+                mapping.bus_user_indptr[bus + 1] = static_cast<Idx>(mapping.bus_user_sequence.size());
             }
-            mapping.bus_user_indptr[bus + 1] = static_cast<Idx>(mapping.bus_user_sequence.size());
         }
-        return mapping;
+        return mappings;
     }
 
     template <symmetry_tag sym> static ModelStateYBus create_y_bus_state(YBus<sym> const& y_bus) {

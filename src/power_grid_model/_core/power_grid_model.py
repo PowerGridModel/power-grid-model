@@ -59,7 +59,12 @@ from power_grid_model._core.enum import (
 )
 from power_grid_model._core.error_handling import PowerGridBatchError, assert_no_error, handle_errors
 from power_grid_model._core.index_integer import IdNp, IdxNp
-from power_grid_model._core.model_state import ModelState, StateOutputRequest, build_model_states
+from power_grid_model._core.model_state import (
+    ModelState,
+    StateOutputOwner,
+    StateOutputRequest,
+    build_model_states,
+)
 from power_grid_model._core.options import Options
 from power_grid_model._core.power_grid_core import (
     ConstDatasetPtr,
@@ -425,15 +430,23 @@ class PowerGridModel:
                 pointer(state_output),
             )
 
-        self._handle_errors(
-            continue_on_batch_error=continue_on_batch_error,
-            batch_size=batch_size,
-            decode_error=decode_error,
-        )
+        state_output_owner = StateOutputOwner(state_output) if state_output else None
+        try:
+            self._handle_errors(
+                continue_on_batch_error=continue_on_batch_error,
+                batch_size=batch_size,
+                decode_error=decode_error,
+            )
+        except Exception:
+            if state_output_owner is not None:
+                state_output_owner.close()
+            raise
 
         if state_requests is None:
             return output_data
-        states: list[ModelState | None] = build_model_states(state_output) if state_output else [None] * batch_size
+        states: list[ModelState | None] = (
+            build_model_states(state_output_owner) if state_output_owner else [None] * batch_size
+        )
         model_state = states if is_batch else states[0]
         return output_data, model_state
 

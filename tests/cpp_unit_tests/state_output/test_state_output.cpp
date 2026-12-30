@@ -221,4 +221,21 @@ TEST_CASE("Test State output - Unrequested model state is absent") {
 
     CHECK_FALSE(state_output.has_value());
 }
+
+TEST_CASE("Test State output - Clear previous state before a calculation") {
+    MathSolverDispatcher const dispatcher{math_solver::math_solver_tag<math_solver::MathSolver>{}};
+    auto model = make_state_test_model(dispatcher);
+    auto const& metadata = meta_data::meta_data_gen::meta_data;
+    ConstDataset const update{false, 1, "update", metadata};
+    MutableDataset const output{false, 1, "sym_output", metadata};
+    std::array<ModelStateRequest, 1> const requested_state{{{.y_bus = true}}};
+    std::array<ModelStateRequest, 1> const unrequested_state{};
+    std::array<std::optional<ModelStateOutput>, 1> state_outputs{};
+
+    model.calculate_with_state(MainModelOptions{}, output, update, requested_state, state_outputs);
+    REQUIRE(state_outputs[0].has_value());
+
+    model.calculate_with_state(MainModelOptions{}, output, update, unrequested_state, state_outputs);
+    CHECK_FALSE(state_outputs[0].has_value());
+}
 } // namespace power_grid_model

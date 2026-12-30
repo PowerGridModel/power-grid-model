@@ -44,8 +44,7 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
     std::vector<ModelStateNodalState> get_nodal_states() const { return nodal_states_; }
 
     SolverOutput<sym> run_power_flow(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, double err_tol,
-                                     Idx max_iter, bool cache_run, Logger& log,
-                                     bool use_input_initial_voltage = true) {
+                                     Idx max_iter, bool cache_run, Logger& log, bool use_input_initial_voltage = true) {
         // get derived solver class
         auto& derived_solver = static_cast<DerivedSolver&>(*this);
 
@@ -67,9 +66,14 @@ template <symmetry_tag sym, typename DerivedSolver> class IterativePFSolver {
         // iteration
         Idx num_iter = 0;
         while (max_dev > err_tol || num_iter == 0) {
-            if (num_iter++ == max_iter) {
+            if (num_iter == max_iter) {
+                log.log(LogEvent::iterative_pf_solver_max_num_iter, num_iter);
+                if (!cache_run) {
+                    log.log(LogEvent::iterative_pf_solver_num_iter, num_iter);
+                }
                 throw IterationDiverge{max_iter, max_dev, err_tol};
             }
+            ++num_iter;
             {
                 // Prepare the matrices of linear equations to be solved
                 Timer const sub_timer{log, LogEvent::prepare_matrices};

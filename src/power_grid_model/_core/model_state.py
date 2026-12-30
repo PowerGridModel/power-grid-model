@@ -7,7 +7,7 @@
 from ctypes import pointer
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
@@ -40,28 +40,21 @@ class StateOutputRequest:
     nodal_state: bool = False
 
 
-class _OwnedArray(np.ndarray):
-    _state_owner: "_NativeStateOutput | None"
-
-    def __array_finalize__(self, source):
-        self._state_owner = getattr(source, "_state_owner", None)
-
-
-class _NativeStateOutput:
+class StateOutputOwner:
     def __init__(self, pointer: StateOutputPtr):
         self.pointer = pointer
 
-    def __del__(self):
+    def close(self) -> None:
         if self.pointer:
             get_power_grid_core().destroy_state_output(self.pointer)
             self.pointer = StateOutputPtr()
 
+    def __del__(self):
+        self.close()
 
-def _array(pointer, size: int, dtype: "DTypeLike", owner: _NativeStateOutput) -> NDArray:
-    result = np.empty(0, dtype=dtype) if size == 0 else np.ctypeslib.as_array(pointer, shape=(size,))
-    result = cast(_OwnedArray, result.view(_OwnedArray))
-    result._state_owner = owner
-    return result
+
+def _array(pointer, size: int, dtype: "DTypeLike") -> NDArray:
+    return np.empty(0, dtype=dtype) if size == 0 else np.ctypeslib.as_array(pointer, shape=(size,)).copy()
 
 
 @dataclass(frozen=True)
@@ -100,21 +93,20 @@ class ModelStateNodalState:
 
 def _build_jacobian(
     view: StateJacobianViewC,
-    owner: _NativeStateOutput,
 ) -> ModelStateJacobian:
     return ModelStateJacobian(
-        h=_array(view.jacobian_h, view.n_jacobian_values, np.float64, owner),
-        n=_array(view.jacobian_n, view.n_jacobian_values, np.float64, owner),
-        m=_array(view.jacobian_m, view.n_jacobian_values, np.float64, owner),
-        l=_array(view.jacobian_l, view.n_jacobian_values, np.float64, owner),
+        h=_array(view.jacobian_h, view.n_jacobian_values, np.float64),
+        n=_array(view.jacobian_n, view.n_jacobian_values, np.float64),
+        m=_array(view.jacobian_m, view.n_jacobian_values, np.float64),
+        l=_array(view.jacobian_l, view.n_jacobian_values, np.float64),
         iteration=view.iteration,
     )
 
 
-def _build_nodal_state(view: StateNodalStateViewC, owner: _NativeStateOutput) -> ModelStateNodalState:
+def _build_nodal_state(view: StateNodalStateViewC) -> ModelStateNodalState:
     return ModelStateNodalState(
-        voltage_magnitude=_array(view.voltage_magnitude, view.n_voltage_values, np.float64, owner),
-        voltage_angle=_array(view.voltage_angle, view.n_voltage_values, np.float64, owner),
+        voltage_magnitude=_array(view.voltage_magnitude, view.n_voltage_values, np.float64),
+        voltage_angle=_array(view.voltage_angle, view.n_voltage_values, np.float64),
         iteration=view.iteration,
     )
 
@@ -151,16 +143,16 @@ class ModelState:
     groups: tuple[ModelStateGroup, ...]
 
 
-def _build_scenario(owner: _NativeStateOutput, scenario_idx: int) -> ModelState | None:
+def _build_scenario(owner: StateOutputOwner, scenario_idx: int) -> ModelState | None:
     pgc = get_power_grid_core()
     scenario_view = StateScenarioViewC()
     pgc.state_output_get_scenario(owner.pointer, scenario_idx, pointer(scenario_view))
     if not scenario_view.has_state:
         return None
 
-    input_node_group = _array(scenario_view.input_node_group, scenario_view.n_input_nodes, IdxNp, owner)
-    input_node_bus = _array(scenario_view.input_node_bus, scenario_view.n_input_nodes, IdxNp, owner)
-    input_node_id = _array(scenario_view.input_node_id, scenario_view.n_input_nodes, IdNp, owner)
+    input_node_group = _array(scenario_view.input_node_group, scenario_view.n_input_nodes, IdxNp)
+    input_node_bus = _array(scenario_view.input_node_bus, scenario_view.n_input_nodes, IdxNp)
+    input_node_id = _array(scenario_view.input_node_id, scenario_view.n_input_nodes, IdNp)
     groups = []
     for group_idx in range(scenario_view.n_groups):
         view = StateGroupViewC()
@@ -169,26 +161,26 @@ def _build_scenario(owner: _NativeStateOutput, scenario_idx: int) -> ModelState 
             group=view.group,
             n_bus=view.n_bus,
             is_symmetric=bool(view.is_symmetric),
-            bus_user_indptr=_array(view.bus_user_indptr, view.n_bus + 1, IdxNp, owner),
-            bus_user_sequence=_array(view.bus_user_sequence, view.n_user_node_refs, IdxNp, owner),
-            bus_user_id=_array(view.bus_user_id, view.n_user_node_refs, IdNp, owner),
-            bus_kind=_array(view.bus_kind, view.n_bus, np.int8, owner),
-            origin_branch3_id=_array(view.origin_branch3_id, view.n_bus, IdNp, owner),
+            bus_user_indptr=_array(view.bus_user_indptr, view.n_bus + 1, IdxNp),
+            bus_user_sequence=_array(view.bus_user_sequence, view.n_user_node_refs, IdxNp),
+            bus_user_id=_array(view.bus_user_id, view.n_user_node_refs, IdNp),
+            bus_kind=_array(view.bus_kind, view.n_bus, np.int8),
+            origin_branch3_id=_array(view.origin_branch3_id, view.n_bus, IdNp),
         )
         y_bus = None
         if view.has_y_bus:
             y_bus = ModelStateYBus(
-                row_indptr=_array(view.y_bus_row_indptr, view.n_bus + 1, IdxNp, owner),
-                col_indices=_array(view.y_bus_col_indices, view.y_bus_nnz, IdxNp, owner),
-                admittance_real=_array(view.admittance_real, view.n_admittance_values, np.float64, owner),
-                admittance_imag=_array(view.admittance_imag, view.n_admittance_values, np.float64, owner),
+                row_indptr=_array(view.y_bus_row_indptr, view.n_bus + 1, IdxNp),
+                col_indices=_array(view.y_bus_col_indices, view.y_bus_nnz, IdxNp),
+                admittance_real=_array(view.admittance_real, view.n_admittance_values, np.float64),
+                admittance_imag=_array(view.admittance_imag, view.n_admittance_values, np.float64),
             )
         jacobians: tuple[ModelStateJacobian, ...] = ()
         nodal_states: tuple[ModelStateNodalState, ...] = ()
         jacobian_structure = None
         if view.has_jacobians:
-            jacobian_row_indptr = _array(view.jacobian_row_indptr, view.n_bus + 1, IdxNp, owner)
-            jacobian_col_indices = _array(view.jacobian_col_indices, view.jacobian_nnz, IdxNp, owner)
+            jacobian_row_indptr = _array(view.jacobian_row_indptr, view.n_bus + 1, IdxNp)
+            jacobian_col_indices = _array(view.jacobian_col_indices, view.jacobian_nnz, IdxNp)
             jacobian_structure = ModelStateJacobianStructure(
                 row_indptr_lu=jacobian_row_indptr,
                 col_indices_lu=jacobian_col_indices,
@@ -199,7 +191,7 @@ def _build_scenario(owner: _NativeStateOutput, scenario_idx: int) -> ModelState 
                 pgc.state_output_get_jacobian(
                     owner.pointer, scenario_idx, group_idx, jacobian_idx, pointer(jacobian_view)
                 )
-                jacobians_items.append(_build_jacobian(jacobian_view, owner))
+                jacobians_items.append(_build_jacobian(jacobian_view))
             jacobians = tuple(jacobians_items)
         nodal_states_items = []
         for nodal_state_idx in range(view.n_nodal_states):
@@ -207,7 +199,7 @@ def _build_scenario(owner: _NativeStateOutput, scenario_idx: int) -> ModelState 
             pgc.state_output_get_nodal_state(
                 owner.pointer, scenario_idx, group_idx, nodal_state_idx, pointer(nodal_state_view)
             )
-            nodal_states_items.append(_build_nodal_state(nodal_state_view, owner))
+            nodal_states_items.append(_build_nodal_state(nodal_state_view))
         nodal_states = tuple(nodal_states_items)
         groups.append(
             ModelStateGroup(
@@ -230,8 +222,10 @@ def _build_scenario(owner: _NativeStateOutput, scenario_idx: int) -> ModelState 
     )
 
 
-def build_model_states(pointer: StateOutputPtr) -> list[ModelState | None]:
-    owner = _NativeStateOutput(pointer)
-    pgc = get_power_grid_core()
-    n_scenarios = pgc.state_output_scenario_count(owner.pointer)
-    return [_build_scenario(owner, scenario_idx) for scenario_idx in range(n_scenarios)]
+def build_model_states(owner: StateOutputOwner) -> list[ModelState | None]:
+    try:
+        pgc = get_power_grid_core()
+        n_scenarios = pgc.state_output_scenario_count(owner.pointer)
+        return [_build_scenario(owner, scenario_idx) for scenario_idx in range(n_scenarios)]
+    finally:
+        owner.close()

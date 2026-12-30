@@ -33,6 +33,7 @@ from power_grid_model import (
     initialize_array,
     power_grid_meta_data,
 )
+from power_grid_model._core import model_state as model_state_module, power_grid_model as power_grid_model_module
 from power_grid_model._core.power_grid_model import _EXCLUDED_OUTPUT_COMPONENTS
 from power_grid_model._core.utils import compatibility_convert_row_columnar_dataset
 from power_grid_model.data_types import BatchDataset
@@ -249,7 +250,9 @@ def test_power_flow_model_state(model: PowerGridModel):
     assert group.nodal_states[-1].voltage_magnitude.size == n_voltage_values
     assert group.nodal_states[-1].voltage_angle.size == n_voltage_values
 
-    admittance_real = group.y_bus.admittance_real
+    admittance_real = np.asarray(group.y_bus.admittance_real)
+    assert admittance_real.flags.owndata
+    del group
     del model_state
     assert np.isfinite(admittance_real).all()
 
@@ -869,6 +872,14 @@ def test_single_calculation_error(model: PowerGridModel):
             model.calculate_short_circuit(calculation_method=calculation_method)
 
 
+def test_single_calculation_error_logs_attempted_iterations(model: PowerGridModel):
+    logger = Logger(LoggerType.info)
+    with logger, pytest.raises(IterationDiverge):
+        model.calculate_power_flow(max_iterations=1, error_tolerance=1e-100)
+
+    assert re.findall(r"Tag:3254: (\d+)", logger.output) == ["1"]
+
+
 def test_batch_calculation_error(model: PowerGridModel, update_batch):
     # wrong id
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
@@ -879,6 +890,28 @@ def test_batch_calculation_error(model: PowerGridModel, update_batch):
     np.testing.assert_allclose(error.failed_scenarios, [1])
     np.testing.assert_allclose(error.succeeded_scenarios, [0])
     assert "The id cannot be found:" in error.error_messages[0]
+
+
+def test_batch_calculation_error_releases_model_state(model: PowerGridModel, update_batch, monkeypatch):
+    update_batch[CT.sym_load]["data"][AT.id][1] = 5
+    released_state_outputs = []
+    native_state_output = model_state_module.StateOutputOwner
+
+    class TrackingStateOutputOwner(native_state_output):
+        def close(self) -> None:
+            if self.pointer:
+                released_state_outputs.append(True)
+            super().close()
+
+    monkeypatch.setattr(power_grid_model_module, "StateOutputOwner", TrackingStateOutputOwner)
+    try:
+        model.calculate_power_flow(update_data=update_batch, get_model_state=True)
+    except PowerGridBatchError:
+        pass
+    else:
+        pytest.fail("Expected a batch calculation error")
+
+    assert released_state_outputs == [True]
 
 
 def test_batch_calculation_error_continue(model: PowerGridModel, update_batch, sym_output_batch):
