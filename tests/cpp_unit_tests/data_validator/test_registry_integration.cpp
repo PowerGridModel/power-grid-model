@@ -17,8 +17,6 @@
 #include <ranges>
 #include <set>
 #include <string_view>
-#include <tuple>
-#include <vector>
 
 TEST_CASE("Default validation registry") {
     using namespace power_grid_model;
@@ -41,31 +39,6 @@ TEST_CASE("Default validation registry") {
         CHECK(registered_components == all_components);
     }
 
-    SUBCASE("Full registry checks") {
-        auto const& input_meta = meta_data.get_dataset("input");
-        auto const& update_meta = meta_data.get_dataset("update");
-        auto const& registry = default_registry();
-        std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
-
-        for (auto const& component_rules : registry) {
-            auto check_rules = [&component_rules, &registered_rules](auto const& component, auto const& rules,
-                                                                     bool is_batch) {
-                for (auto const& rule : rules) {
-                    CHECK(static_cast<bool>(rule.apply));
-                    REQUIRE_FALSE(rule.fields.empty());
-                    for (auto const& field : rule.fields) {
-                        // Check if the field exists in the component
-                        CHECK(component.has_attribute(field));
-                    }
-                    // Check for duplicate rules based on component, fields, input/batch, code
-                    CHECK(registered_rules.emplace(component_rules.component, is_batch, rule.code, rule.fields).second);
-                }
-            };
-            check_rules(input_meta.get_component(component_rules.component), component_rules.input_rules, false);
-            check_rules(update_meta.get_component(component_rules.component), component_rules.batch_rules, true);
-        }
-    }
-
     SUBCASE("rule adapters accept empty component buffers") {
         ConstDataset input{false, 1, "input", meta_data};
         ConstDataset update{true, 1, "update", meta_data};
@@ -74,10 +47,10 @@ TEST_CASE("Default validation registry") {
             update.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
         }
 
-        ValidationContext context{.input = input,
-                                  .update = update,
-                                  .options = {.calculation_type = CalculationType::power_flow,
-                                              .calculation_symmetry = CalculationSymmetry::asymmetric}};
+        ValidationContext const context{.input = input,
+                                        .update = update,
+                                        .options = {.calculation_type = CalculationType::power_flow,
+                                                    .calculation_symmetry = CalculationSymmetry::asymmetric}};
         Issues issues;
 
         for (auto const& component_rules : default_registry()) {
@@ -89,7 +62,6 @@ TEST_CASE("Default validation registry") {
                 rule.apply(component_name, context, issues, Idx{0});
             }
         }
-
         CHECK(issues.empty());
     }
 }

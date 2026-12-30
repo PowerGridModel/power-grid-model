@@ -79,7 +79,7 @@ TEST_CASE("Validation integration") {
         auto const from_status = report.scopes.front().issues.front();
         CHECK(from_status.rule == RuleCode::not_boolean);
         CHECK(from_status.component == "link");
-        CHECK(from_status.field == "from_status");
+        CHECK(from_status.fields == std::vector<std::string>{"from_status"});
         CHECK(from_status.ids == std::vector<ID>{10});
     }
 }
@@ -111,6 +111,6 @@ TEST_CASE("Batch validation reports invalid update scenario values") {
     REQUIRE(report.scopes.front().issues.size() == 1);
     CHECK(report.scopes.front().issues.front().rule == RuleCode::not_boolean);
     CHECK(report.scopes.front().issues.front().component == "line");
-    CHECK(report.scopes.front().issues.front().field == "from_status");
+    CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"from_status"});
     CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{10});
 }

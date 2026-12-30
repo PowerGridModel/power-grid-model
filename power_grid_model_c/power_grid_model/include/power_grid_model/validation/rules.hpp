@@ -312,6 +312,30 @@ struct ValidId {
     }
 };
 
+struct ReferencedLoadGenType {
+    static constexpr RuleCode code{RuleCode::invalid_voltage_regulation};
+    static constexpr std::array component_types{"sym_load", "asym_load", "sym_gen", "asym_gen"};
+
+    IDToComponentElementMap const* id_to_component_element_map;
+    std::array<meta_data::ConstAttributeView, component_types.size()> type_attributes;
+
+    bool operator()(ID target_id) const {
+        auto const target = id_to_component_element_map->find(target_id);
+        if (target == id_to_component_element_map->end()) {
+            return false;
+        }
+        auto const component_idx =
+            std::ranges::find(component_types, target->second.component_type) - component_types.begin();
+        if (component_idx == narrow_cast<Idx>(component_types.size())) {
+            return false;
+        }
+        auto const& type_attribute = type_attributes[narrow_cast<std::size_t>(component_idx)];
+        return !type_attribute.empty() &&
+               type_attribute.template get_value_unchecked<LoadGenType>(
+                   narrow_cast<std::size_t>(target->second.element_idx)) != LoadGenType::const_pq;
+    }
+};
+
 struct AssociatedControlSide {
     using ControlSides = std::span<ControlSide const>;
     using ComponentTable = std::span<std::pair<std::string_view, ControlSides> const>;

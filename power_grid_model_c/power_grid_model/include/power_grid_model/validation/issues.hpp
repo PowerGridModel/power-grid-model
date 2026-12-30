@@ -6,6 +6,7 @@
 
 #include "../common/common.hpp"
 
+#include <cassert>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -16,11 +17,24 @@ namespace power_grid_model::validation {
 
 enum class RuleCode : std::uint8_t;
 
+struct QualifiedField {
+    std::string component;
+    std::string field;
+};
+
+struct QualifiedObject {
+    std::string component;
+    ID id;
+};
+
 struct ValidationIssue {
     RuleCode rule;
     std::string component;
-    std::string field;
     std::vector<ID> ids;
+    std::vector<std::string> fields;
+    std::string reference;
+    std::vector<QualifiedField> qualified_fields;
+    std::vector<QualifiedObject> qualified_objects;
 };
 
 using Issues = std::vector<ValidationIssue>;
@@ -38,12 +52,55 @@ struct ValidationReport {
     [[nodiscard]] bool valid() const noexcept { return is_valid; }
 };
 
-inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
-                      std::vector<ID> ids = {}) {
+inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
+                      std::vector<std::string_view> const& fields, std::vector<ID> ids = {}) {
     if (ids.empty()) {
         return;
     }
-    issues.emplace_back(rule, std::string{component}, std::string{field}, std::move(ids));
+    assert(!fields.empty());
+    std::vector<std::string> field_names;
+    field_names.reserve(fields.size());
+    for (std::string_view const field : fields) {
+        field_names.emplace_back(field);
+    }
+    issues.push_back({.rule = rule,
+                      .component = std::string{component},
+                      .ids = std::move(ids),
+                      .fields = std::move(field_names),
+                      .reference = {},
+                      .qualified_fields = {},
+                      .qualified_objects = {}});
+}
+
+inline void add_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
+                      std::vector<ID> ids = {}) {
+    add_issue(issues, rule, component, std::vector<std::string_view>{field}, std::move(ids));
+}
+
+inline void add_comparison_issue(Issues& issues, RuleCode rule, std::string_view component, std::string_view field,
+                                 std::string_view reference, std::vector<ID> ids = {}) {
+    if (ids.empty()) {
+        return;
+    }
+    add_issue(issues, rule, component, field, std::move(ids));
+    if (!reference.empty()) {
+        issues.back().reference = reference;
+    }
+}
+
+inline void add_cross_component_issue(Issues& issues, RuleCode rule, std::vector<QualifiedField> qualified_fields,
+                                      std::vector<QualifiedObject> qualified_objects) {
+    if (qualified_objects.empty()) {
+        return;
+    }
+    assert(qualified_fields.size() >= 2);
+    issues.push_back({.rule = rule,
+                      .component = {},
+                      .ids = {},
+                      .fields = {},
+                      .reference = {},
+                      .qualified_fields = std::move(qualified_fields),
+                      .qualified_objects = std::move(qualified_objects)});
 }
 
 } // namespace power_grid_model::validation

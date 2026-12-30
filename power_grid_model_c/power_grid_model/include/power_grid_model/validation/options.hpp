@@ -6,9 +6,18 @@
 
 #include "../common/enum.hpp"
 
+#include <cstdint>
 #include <optional>
 
 namespace power_grid_model::validation {
+
+enum class ConditionalValidationType : std::uint8_t {
+    always,
+    only_asymmetric,
+    only_power_flow,
+    only_state_estimation,
+    only_short_circuit
+};
 
 struct DataValidatorOptions {
     std::optional<CalculationType> calculation_type{std::nullopt};

@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include "../../auxiliary/input.hpp"
-#include "../../auxiliary/update.hpp"
+#include "../fields/input.hpp"
+#include "../fields/update.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
@@ -16,34 +16,36 @@
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& generic_branch_rule_table() {
+    using input = fields<GenericBranchInput>;
+    using update = fields<BranchUpdate>;
     using namespace std::string_view_literals;
 
     static constexpr std::array node_components{"node"sv};
     static ComponentRules const component_rules{
         .component = "generic_branch",
-        .input_rules = {make_unary_rule<&GenericBranchInput::from_node>("from_node", rules::is_required),
-                        make_valid_id_rule<&GenericBranchInput::from_node>("from_node", node_components),
-                        make_unary_rule<&GenericBranchInput::to_node>("to_node", rules::is_required),
-                        make_valid_id_rule<&GenericBranchInput::to_node>("to_node", node_components),
-                        make_unary_rule<&GenericBranchInput::from_status>("from_status", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::from_status>("from_status", rules::is_boolean),
-                        make_unary_rule<&GenericBranchInput::to_status>("to_status", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::to_status>("to_status", rules::is_boolean),
-                        make_unary_rule<&GenericBranchInput::r1>("r1", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::r1>("r1", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::x1>("x1", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::x1>("x1", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::g1>("g1", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::g1>("g1", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::b1>("b1", rules::is_required),
-                        make_unary_rule<&GenericBranchInput::b1>("b1", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::k>("k", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::k>("k", rules::is_greater_than_zero),
-                        make_unary_rule<&GenericBranchInput::theta>("theta", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::sn>("sn", rules::is_finite),
-                        make_unary_rule<&GenericBranchInput::sn>("sn", rules::is_greater_than_or_equal_to_zero)},
-        .batch_rules = {make_update_unary_rule<&BranchUpdate::from_status>("from_status", rules::is_boolean),
-                        make_update_unary_rule<&BranchUpdate::to_status>("to_status", rules::is_boolean)}};
+        .input_rules = {make_input_rule(input::from_node, rules::is_required),
+                        make_input_rule(input::to_node, rules::is_required),
+                        make_valid_id_rule(input::from_node, node_components),
+                        make_valid_id_rule(input::to_node, node_components),
+                        make_input_rule(input::from_status, rules::is_required),
+                        make_input_rule(input::from_status, rules::is_boolean),
+                        make_input_rule(input::to_status, rules::is_required),
+                        make_input_rule(input::to_status, rules::is_boolean),
+                        make_input_rule(input::r1, rules::is_required),
+                        make_input_rule(input::r1, rules::is_finite),
+                        make_input_rule(input::x1, rules::is_required),
+                        make_input_rule(input::x1, rules::is_finite),
+                        make_input_rule(input::g1, rules::is_required),
+                        make_input_rule(input::g1, rules::is_finite),
+                        make_input_rule(input::b1, rules::is_required),
+                        make_input_rule(input::b1, rules::is_finite),
+                        make_input_rule(input::k, rules::is_finite),
+                        make_input_rule(input::k, rules::is_greater_than_zero),
+                        make_input_rule(input::theta, rules::is_finite),
+                        make_input_rule(input::sn, rules::is_finite),
+                        make_input_rule(input::sn, rules::is_greater_than_or_equal_to_zero)},
+        .batch_rules = {make_update_rule(update::from_status, rules::is_boolean),
+                        make_update_rule(update::to_status, rules::is_boolean)}};
     return component_rules;
 }
 
