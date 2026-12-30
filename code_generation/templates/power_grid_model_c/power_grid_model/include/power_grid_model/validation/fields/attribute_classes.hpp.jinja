@@ -17,12 +17,14 @@ namespace power_grid_model::validation {
 {% if attribute_class.is_template %}
 template <symmetry_tag sym_type>
 struct fields<{{ attribute_class.name }}<sym_type>> {
+    using sym = sym_type;
 {%- else %}
 template <>
 struct fields<{{ attribute_class.full_name }}> {
 {%- endif %}
 {%- for attribute in attribute_class.full_attributes %}
     static constexpr auto {{ attribute.names }} = typed_field<&{% if attribute_class.is_template %}{{ attribute_class.name }}<sym_type>{% else %}{{ attribute_class.full_name }}{% endif %}::{{ attribute.names }}>("{{ attribute.names }}");
+    static_assert(detail::field_has_value_type<{{ attribute.data_type }}, decltype({{ attribute.names }})>);
 {%- endfor %}
 };
 {% endfor %}
