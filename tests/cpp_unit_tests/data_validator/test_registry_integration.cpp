@@ -17,6 +17,8 @@
 #include <ranges>
 #include <set>
 #include <string_view>
+#include <tuple>
+#include <vector>
 
 TEST_CASE("Default validation registry") {
     using namespace power_grid_model;
@@ -37,6 +39,31 @@ TEST_CASE("Default validation registry") {
                                            }) |
                                            std::ranges::to<std::set>();
         CHECK(registered_components == all_components);
+        CHECK(registered_components.size() == registry.size());
+    }
+
+    SUBCASE("rules have valid and unique fields") {
+        auto const& input_meta = meta_data.get_dataset("input");
+        auto const& registry = default_registry();
+        std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
+
+        for (auto const& component_rules : registry) {
+            auto const& component = input_meta.get_component(component_rules.component);
+            auto check_rules = [&component, &component_rules, &registered_rules](auto const& rules, bool is_batch) {
+                for (auto const& rule : rules) {
+                    CHECK(static_cast<bool>(rule.apply));
+                    REQUIRE_FALSE(rule.fields.empty());
+                    CHECK(registered_rules.emplace(component_rules.component, is_batch, rule.code, rule.fields).second);
+                    std::set<std::string_view> registered_rule_fields;
+                    for (auto const& field : rule.fields) {
+                        CHECK(component.has_attribute(field));
+                        CHECK(registered_rule_fields.emplace(field).second);
+                    }
+                }
+            };
+            check_rules(component_rules.input_rules, false);
+            check_rules(component_rules.batch_rules, true);
+        }
     }
 
     SUBCASE("rule adapters accept empty component buffers") {

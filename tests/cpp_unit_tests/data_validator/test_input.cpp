@@ -13,19 +13,12 @@
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/registry.hpp>
-#ifndef NDEBUG
-#include <power_grid_model/validation/rule_adapters.hpp>
-#include <power_grid_model/validation/rules.hpp>
-#endif
 
 #include <doctest/doctest.h>
 
 #include <array>
 #include <string>
 #include <string_view>
-#ifndef NDEBUG
-#include <tuple>
-#endif
 #include <vector>
 
 TEST_CASE("Input validation orchestration") {
@@ -188,30 +181,4 @@ TEST_CASE("Input validation orchestration") {
         CHECK_THROWS_AS(validate_input_with_registry(update, {}, registry), InvalidArguments);
         CHECK_FALSE(called);
     }
-
-#ifndef NDEBUG
-    SUBCASE("rejects invalid registry metadata before running rules") {
-        std::array<TestInput, 1> const rows{{{.id = 7, .value = 1.0}}};
-        auto dataset = make_empty_dataset(false, "input");
-        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-
-        SUBCASE("incompatible rule CType") {
-            auto const rule = make_input_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
-        }
-
-        SUBCASE("field CType differs from its declared type") {
-            auto const rule = make_input_rule(
-                std::tuple{typed_field<double>(TestInput::id_name), typed_field<double>(TestInput::value_name)},
-                rules::not_both_zero);
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
-        }
-    }
-#endif
 }

@@ -278,6 +278,7 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
     return {
         .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
         .apply =
             [fields, rule_or_factory](std::string_view component_name, ValidationContext const& context, Issues& issues,
                                       Idx /*scenario_idx*/) {
@@ -312,6 +313,7 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
                   "Missing-value rules apply to input validation, not update validation.");
     return {
         .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
         .apply =
             [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
                            Idx scenario_idx) {
@@ -363,6 +365,7 @@ make_filtered_valid_id_rule(TypedField<ID> field, TypedField<FilterType> filter_
 inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
     return {
         .code = RuleCode::not_unique,
+        .fields = {field.name},
         .apply =
             [field](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
                 auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
