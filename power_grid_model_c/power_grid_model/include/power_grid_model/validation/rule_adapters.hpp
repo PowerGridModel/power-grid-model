@@ -395,8 +395,6 @@ inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
     using RuleType = rules::Unique;
-    // TODO(figueroa1395): Replace strings as keys in the map, here and elsewhere.
-    // evaluate again since this might include a lot of refactoring and this is currently the way in the core.
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
@@ -413,7 +411,6 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     // check each ID for uniqueness within and across components
     // as well as update the global ID to component element map
     for (std::string_view const component_name : component_names) {
-        // TODO(figueroa1395): Handle the case where the component has no IDs correctly
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
             auto const [it, inserted] = id_to_component_element_map.try_emplace(

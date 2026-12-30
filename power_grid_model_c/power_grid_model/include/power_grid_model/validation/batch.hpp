@@ -31,10 +31,10 @@ namespace power_grid_model::validation::detail {
 using FieldToIds = std::unordered_map<std::string, std::unordered_set<ID>>;
 using ComponentFieldToIds = std::unordered_map<std::string, FieldToIds>;
 
-inline bool is_nan_value(meta_data::ConstAttributeView const& view, Idx position) {
+inline bool has_nan_value(meta_data::ConstAttributeView const& view, Idx position) {
     assert(view.meta_attribute != nullptr);
     return meta_data::ctype_func_selector(view.meta_attribute->ctype, [&view, position]<class T> {
-        return is_nan(view.template get_value_unchecked<T>(narrow_cast<std::size_t>(position)));
+        return any_nan(view.template get_value_unchecked<T>(narrow_cast<std::size_t>(position)));
     });
 }
 
@@ -55,7 +55,7 @@ inline void intersect_updated_ids(ConstDataset const& update_dataset, std::strin
         std::unordered_set<ID> scenario_ids;
         scenario_ids.reserve(std::min(candidate_ids.size(), narrow_cast<std::size_t>(attribute.size)));
         for (auto const position : IdxRange{attribute.size}) {
-            if (is_nan_value(attribute, position)) {
+            if (has_nan_value(attribute, position)) {
                 continue;
             }
             ID const id = has_explicit_ids ? update_ids[position] : input_ids[position];
