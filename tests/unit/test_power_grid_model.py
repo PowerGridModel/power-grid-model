@@ -311,7 +311,7 @@ def test_power_flow_model_state_mapping_with_link_reduction():
     mapping = state.groups[0].mapping
     synthetic_buses = np.flatnonzero(mapping.bus_kind == ModelStateBusKind.synthetic_branch3)
     assert synthetic_buses.size == 1
-    assert mapping.origin_branch3_id[synthetic_buses[0]] == 4
+    assert mapping.origin_branch3_id[synthetic_buses[0]] == input_data[CT.three_winding_transformer][AT.id][0]
 
 
 def test_power_flow_model_state_batch_requests(model: PowerGridModel, update_batch):
