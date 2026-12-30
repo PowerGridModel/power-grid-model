@@ -373,6 +373,9 @@ class MainModelImpl {
         auto const nodes = state_.components.template citer<Node>();
         for (Idx user_sequence = 0; user_sequence < static_cast<Idx>(std::ranges::size(nodes)); ++user_sequence) {
             Idx2D const math_idx = main_core::get_user_node_math_id(state_, user_sequence);
+            if (math_idx.group == main_core::isolated_component) {
+                continue;
+            }
             user_nodes_per_bus[math_idx.group][math_idx.pos].emplace_back(user_sequence, nodes[user_sequence].id());
             mappings[math_idx.group].bus_kind[math_idx.pos] = ModelStateBusKind::input_node;
         }
@@ -382,6 +385,9 @@ class MainModelImpl {
              ++branch3_sequence) {
             Idx2D const math_idx = main_core::get_math_id<Node>(
                 state_, state_.reduced_topology->reduced_comp_topo.n_node + branch3_sequence);
+            if (math_idx.group == main_core::isolated_component) {
+                continue;
+            }
             auto const& user_nodes = user_nodes_per_bus[math_idx.group][math_idx.pos];
             if (user_nodes.empty()) {
                 mappings[math_idx.group].origin_branch3_id[math_idx.pos] = branch3s[branch3_sequence].id();
