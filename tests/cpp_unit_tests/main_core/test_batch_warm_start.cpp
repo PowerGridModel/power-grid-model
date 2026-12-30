@@ -24,7 +24,7 @@
 
 namespace power_grid_model {
 namespace {
-constexpr Idx n_scenarios = 2;
+constexpr Idx n_warm_start_scenarios = 2;
 constexpr ID load_id = 4;
 
 MainModel make_warm_start_test_model(MathSolverDispatcher const& dispatcher) {
@@ -75,17 +75,18 @@ std::vector<std::optional<ModelStateOutput>> calculate_batch(BatchInitialization
     MathSolverDispatcher const dispatcher{math_solver::math_solver_tag<math_solver::MathSolver>{}};
     auto model = make_warm_start_test_model(dispatcher);
 
-    std::array<SymLoadGenUpdate, n_scenarios> const load_updates{{
+    std::array<SymLoadGenUpdate, n_warm_start_scenarios> const load_updates{{
         {.id = load_id, .p_specified = 5.0e5, .q_specified = 2.0e5},
         {.id = load_id, .p_specified = 5.0e5, .q_specified = 2.0e5},
     }};
     auto const& metadata = meta_data::meta_data_gen::meta_data;
-    ConstDataset update{true, n_scenarios, "update", metadata};
-    update.add_buffer("sym_load", 1, n_scenarios, nullptr, load_updates.data());
-    MutableDataset const output{true, n_scenarios, "sym_output", metadata};
+    ConstDataset update{true, n_warm_start_scenarios, "update", metadata};
+    update.add_buffer("sym_load", 1, n_warm_start_scenarios, nullptr, load_updates.data());
+    MutableDataset const output{true, n_warm_start_scenarios, "sym_output", metadata};
 
-    std::array<ModelStateRequest, n_scenarios> const requests{{{.nodal_state = true}, {.nodal_state = true}}};
-    std::vector<std::optional<ModelStateOutput>> state_outputs(n_scenarios);
+    std::array<ModelStateRequest, n_warm_start_scenarios> const requests{
+        {{.nodal_state = true}, {.nodal_state = true}}};
+    std::vector<std::optional<ModelStateOutput>> state_outputs(n_warm_start_scenarios);
     auto options = MainModelOptions{};
     options.calculation_method = CalculationMethod::newton_raphson;
     options.batch_initialization = initialization;
@@ -130,7 +131,7 @@ TEST_CASE("Batch power flow warm start uses the previous scenario solution") {
     auto const independent = calculate_batch(BatchInitialization::independent);
     auto const warm = calculate_batch(BatchInitialization::previous_scenario);
 
-    for (Idx scenario = 0; scenario < n_scenarios; ++scenario) {
+    for (Idx scenario = 0; scenario < n_warm_start_scenarios; ++scenario) {
         REQUIRE(independent[scenario].has_value());
         REQUIRE(warm[scenario].has_value());
         REQUIRE(independent[scenario]->groups.size() == 1);
