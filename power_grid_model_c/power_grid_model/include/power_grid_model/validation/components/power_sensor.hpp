@@ -12,6 +12,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 #include <array>
 #include <span>
@@ -70,7 +71,8 @@ template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::s
                         make_input_rule(std::tuple{input::power_sigma, input::p_sigma, input::q_sigma},
                                         rules::valid_power_sigma_alternative, only_state_estimation),
                         make_input_rule(std::tuple{input::p_sigma, input::q_sigma}, rules::valid_pq_sigma,
-                                        only_state_estimation)},
+                                        only_state_estimation),
+                        specialized::make_mixed_sensor_rule()},
         .batch_rules = {make_update_rule(update::power_sigma, rules::is_greater_than_zero),
                         make_update_rule(update::p_measured, rules::is_finite),
                         make_update_rule(update::q_measured, rules::is_finite),

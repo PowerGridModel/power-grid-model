@@ -10,6 +10,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 #include <array>
 #include <string_view>
@@ -36,12 +37,14 @@ inline ComponentRules const& voltage_regulator_rule_table() {
                         make_input_rule(input::q_min, rules::is_finite),
                         make_input_rule(input::q_max, rules::is_finite),
                         make_input_rule(std::tuple{input::q_max, input::q_min}, rules::is_greater_or_equal),
-                        make_voltage_regulator_target_const_pq_rule(input::regulated_object)},
+                        make_voltage_regulator_target_const_pq_rule(input::regulated_object),
+                        specialized::make_voltage_regulator_u_ref_rule()},
         .batch_rules = {
             make_update_rule(update::status, rules::is_boolean), make_update_rule(update::u_ref, rules::is_finite),
             make_update_rule(update::u_ref, rules::is_greater_than_zero),
             make_update_rule(update::q_min, rules::is_finite), make_update_rule(update::q_max, rules::is_finite),
-            make_update_rule(std::tuple{input::q_max, input::q_min}, rules::is_greater_or_equal)}};
+            make_update_rule(std::tuple{input::q_max, input::q_min}, rules::is_greater_or_equal),
+            specialized::make_voltage_regulator_u_ref_rule()}};
     return component_rules;
 }
 

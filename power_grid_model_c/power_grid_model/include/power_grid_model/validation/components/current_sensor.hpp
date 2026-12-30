@@ -12,6 +12,7 @@
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
+#include "../specialized_rules.hpp"
 
 #include <array>
 #include <span>
@@ -58,11 +59,14 @@ template <symmetry_tag sym> inline ComponentRules current_sensor_rule_table(std:
                         make_input_rule(input::i_measured, rules::is_required, only_state_estimation),
                         make_input_rule(input::i_measured, rules::is_finite),
                         make_input_rule(input::i_angle_measured, rules::is_required, only_state_estimation),
-                        make_input_rule(input::i_angle_measured, rules::is_finite)},
+                        make_input_rule(input::i_angle_measured, rules::is_finite),
+                        specialized::make_current_angle_measurement_rule(),
+                        specialized::make_global_current_voltage_angle_rule()},
         .batch_rules = {make_update_rule(update::i_sigma, rules::is_greater_than_zero),
                         make_update_rule(update::i_angle_sigma, rules::is_greater_than_zero),
                         make_update_rule(update::i_measured, rules::is_finite),
-                        make_update_rule(update::i_angle_measured, rules::is_finite)}};
+                        make_update_rule(update::i_angle_measured, rules::is_finite),
+                        specialized::make_global_current_voltage_angle_rule()}};
 }
 } // namespace detail
 
