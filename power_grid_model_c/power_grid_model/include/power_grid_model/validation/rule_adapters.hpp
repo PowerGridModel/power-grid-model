@@ -5,6 +5,7 @@
 #pragma once
 
 #include "context.hpp"
+#include "fields.hpp"
 #include "issues.hpp"
 #include "registry.hpp"
 #include "rules.hpp"
@@ -35,13 +36,6 @@
 #include <vector>
 
 namespace power_grid_model::validation {
-
-template <class Value> struct TypedField {
-    using value_type = Value;
-    std::string_view name;
-};
-
-template <class Value> constexpr TypedField<Value> typed_field(std::string_view name) { return {.name = name}; }
 
 namespace detail {
 

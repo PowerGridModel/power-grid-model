@@ -4,11 +4,11 @@
 
 #pragma once
 
-#include "../../auxiliary/input.hpp"
-#include "../../auxiliary/update.hpp"
 #include "../../common/common.hpp"
 #include "../../common/enum.hpp"
 #include "../context.hpp"
+#include "../fields/input.hpp"
+#include "../fields/update.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
@@ -20,28 +20,28 @@
 namespace power_grid_model::validation::components {
 namespace detail {
 template <symmetry_tag sym> inline std::vector<RuleDefinition> load_gen_input_rule_table() {
+    using input = fields<LoadGenInput<sym>>;
     using namespace std::string_view_literals;
     using ConditionalValidationType::only_power_flow;
 
     static constexpr std::array node_components{"node"sv};
-    return {make_input_rule(typed_field<decltype(LoadGenInput<sym>::node)>("node"), rules::is_required),
-            make_valid_id_rule(typed_field<decltype(LoadGenInput<sym>::node)>("node"), node_components),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::status)>("status"), rules::is_required),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::status)>("status"), rules::is_boolean),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::type)>("type"), rules::is_required),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::type)>("type"), rules::is_enum<LoadGenType>),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::p_specified)>("p_specified"), rules::is_required,
-                            only_power_flow),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::p_specified)>("p_specified"), rules::is_finite),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::q_specified)>("q_specified"), rules::is_required,
-                            only_power_flow),
-            make_input_rule(typed_field<decltype(LoadGenInput<sym>::q_specified)>("q_specified"), rules::is_finite)};
+    return {make_input_rule(input::node, rules::is_required),
+            make_valid_id_rule(input::node, node_components),
+            make_input_rule(input::status, rules::is_required),
+            make_input_rule(input::status, rules::is_boolean),
+            make_input_rule(input::type, rules::is_required),
+            make_input_rule(input::type, rules::is_enum<LoadGenType>),
+            make_input_rule(input::p_specified, rules::is_required, only_power_flow),
+            make_input_rule(input::p_specified, rules::is_finite),
+            make_input_rule(input::q_specified, rules::is_required, only_power_flow),
+            make_input_rule(input::q_specified, rules::is_finite)};
 }
 
 template <symmetry_tag sym> inline std::vector<RuleDefinition> load_gen_batch_rules() {
-    return {make_update_rule(typed_field<decltype(LoadGenUpdate<sym>::status)>("status"), rules::is_boolean),
-            make_update_rule(typed_field<decltype(LoadGenUpdate<sym>::p_specified)>("p_specified"), rules::is_finite),
-            make_update_rule(typed_field<decltype(LoadGenUpdate<sym>::q_specified)>("q_specified"), rules::is_finite)};
+    using update = fields<LoadGenUpdate<sym>>;
+    return {make_update_rule(update::status, rules::is_boolean),
+            make_update_rule(update::p_specified, rules::is_finite),
+            make_update_rule(update::q_specified, rules::is_finite)};
 }
 
 template <symmetry_tag sym> inline ComponentRules load_gen_rule_table(std::string_view component) {
