@@ -18,14 +18,8 @@
 #include <utility>
 
 namespace power_grid_model::validation::detail {
-inline ValidationReport validate_input_with_registry(ConstDataset const& dataset, DataValidatorOptions const& options,
-                                                     ValidationRegistry const& registry) {
-    validate_dataset_type(dataset);
-
-    ValidationContext context{.input = dataset, .options = options};
-    Issues issues;
-    ValidationReport report{.is_batch = false, .scopes = {}};
-
+inline void collect_input_issues(ValidationContext& context, Issues& issues, ValidationRegistry const& registry) {
+    auto const& dataset = context.get_input();
     check_input_ids(context, issues);
 
     for (auto const& component_rules : registry) {
@@ -34,9 +28,23 @@ inline ValidationReport validate_input_with_registry(ConstDataset const& dataset
             continue;
         }
         for (auto const& rule : component_rules.input_rules) {
+            if (!context.is_applicable(rule.condition)) {
+                continue;
+            }
             rule.apply(component_name, context, issues, na_Idx);
         }
     }
+}
+
+inline ValidationReport validate_input_with_registry(ConstDataset const& dataset, DataValidatorOptions const& options,
+                                                     ValidationRegistry const& registry) {
+    validate_dataset_type(dataset);
+
+    ValidationContext context{.input = dataset, .options = options};
+    Issues issues;
+    ValidationReport report{.is_batch = false, .scopes = {}};
+
+    collect_input_issues(context, issues, registry);
 
     if (!issues.empty()) {
         report.scopes.emplace_back(na_Idx, std::move(issues));
