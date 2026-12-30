@@ -338,6 +338,23 @@ inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::st
     });
 }
 
+inline RuleDefinition
+make_update_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components,
+                          ConditionalValidationType condition = ConditionalValidationType::always) {
+    return {.code = RuleCode::invalid_id,
+            .fields = {field.name},
+            .apply =
+                [field, ref_components](std::string_view component_name, ValidationContext const& context,
+                                        Issues& issues, Idx scenario_idx) {
+                    rules::ValidId const rule{.id_to_component_element_map = context.id_to_component_element_map,
+                                              .ref_components = ref_components};
+                    auto invalid_ids =
+                        detail::find_invalid_update_ids(context, component_name, std::tuple{field}, rule, scenario_idx);
+                    add_issue(issues, RuleCode::invalid_id, component_name, field.name, std::move(invalid_ids));
+                },
+            .condition = condition};
+}
+
 inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID> field) {
     return make_input_rule(std::tuple{field}, [](ValidationContext const& context) {
         std::array<meta_data::ConstAttributeView, rules::ReferencedLoadGenType::component_types.size()> type_attributes;
@@ -392,13 +409,13 @@ inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
 }
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
-    using RuleType = rules::Unique;
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
     Idx const total_elements = detail::get_total_input_elements(dataset);
     auto& id_to_component_element_map = context.id_to_component_element_map;
     id_to_component_element_map.reserve(narrow_cast<std::size_t>(total_elements));
+    ComponentTypeToBadIDsMap component_type_to_missing_ids_map;
     ComponentTypeToBadIDsMap component_type_to_bad_ids_map;
 
     auto const component_names =
@@ -411,9 +428,13 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     for (std::string_view const component_name : component_names) {
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
+            if (is_nan(id)) {
+                component_type_to_missing_ids_map[component_name].insert(id);
+                continue;
+            }
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
                 id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
-            if (std::invoke(RuleType{}, inserted)) {
+            if (!inserted) {
                 component_type_to_bad_ids_map[it->second.component_type].insert(id);
                 component_type_to_bad_ids_map[component_name].insert(id);
             }
@@ -422,9 +443,14 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
 
     // report issues for each component if there are any bad IDs
     for (std::string_view const component_name : component_names) {
+        if (auto const it = component_type_to_missing_ids_map.find(component_name);
+            it != component_type_to_missing_ids_map.end()) {
+            add_issue(issues, RuleCode::missing_value, component_name, "id",
+                      std::vector<ID>(it->second.begin(), it->second.end()));
+        }
         if (auto const it = component_type_to_bad_ids_map.find(component_name);
             it != component_type_to_bad_ids_map.end()) {
-            add_issue(issues, RuleType::code, component_name, "id",
+            add_issue(issues, RuleCode::not_unique, component_name, "id",
                       std::vector<ID>(it->second.begin(), it->second.end()));
         }
     }

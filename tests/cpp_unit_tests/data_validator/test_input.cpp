@@ -75,6 +75,21 @@ TEST_CASE("Input validation orchestration") {
         CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{7});
     }
 
+    SUBCASE("reports missing input ids") {
+        std::array<TestInput, 2> const rows{{{.id = na_IntID}, {.id = 10}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        auto const report = power_grid_model::validation::detail::validate_input_with_registry(dataset, {}, {});
+
+        REQUIRE(report.scopes.size() == 1);
+        REQUIRE(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::missing_value);
+        CHECK(report.scopes.front().issues.front().component == TestComponent::name);
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"id"});
+        CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{na_IntID});
+    }
+
     SUBCASE("skips rules for absent components") {
         auto const dataset = make_empty_dataset(false, "input");
         bool called = false;

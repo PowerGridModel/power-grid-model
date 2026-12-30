@@ -14,6 +14,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <ranges>
 #include <set>
 #include <string_view>
@@ -63,6 +64,82 @@ TEST_CASE("Default validation registry") {
             };
             check_rules(component_rules.input_rules, false);
             check_rules(component_rules.batch_rules, true);
+        }
+    }
+
+    SUBCASE("metadata fields have terminology-conformant rules") {
+        auto const& input_meta = meta_data.get_dataset("input");
+        auto const& update_meta = meta_data.get_dataset("update");
+        auto const& registry = default_registry();
+
+        auto const has_rule = [](std::vector<RuleDefinition> const& rules, RuleCode code, std::string_view field) {
+            return std::ranges::any_of(rules, [code, field](RuleDefinition const& rule) {
+                return rule.code == code && rule.fields == std::vector<std::string_view>{field};
+            });
+        };
+        auto const has_any_rule = [](std::vector<RuleDefinition> const& rules, std::string_view field) {
+            return std::ranges::any_of(
+                rules, [field](RuleDefinition const& rule) { return std::ranges::contains(rule.fields, field); });
+        };
+
+        for (auto const& component_rules : registry) {
+            auto const& component = input_meta.get_component(component_rules.component);
+            CAPTURE(component.name);
+            for (auto const& attribute : component.attributes) {
+                std::string_view const field{attribute.name};
+                CAPTURE(field);
+                if (field == "id") {
+                    continue;
+                }
+                CHECK(has_any_rule(component_rules.input_rules, field));
+
+                if (field.contains("node") || field.ends_with("_object")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::missing_value, field));
+                }
+                if (field.contains("node") || field.ends_with("_object")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::invalid_id, field));
+                }
+                if (field.contains("status")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::not_boolean, field));
+                }
+                if (field == "type" || field.ends_with("_type") || field.ends_with("_side") ||
+                    field.contains("winding") || field.ends_with("_phase")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::not_valid_enum, field));
+                }
+                if (field.ends_with("_sigma")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::not_greater_than_zero, field));
+                }
+                if (field.ends_with("_measured") || field.ends_with("_specified")) {
+                    CHECK(has_rule(component_rules.input_rules, RuleCode::infinity, field));
+                }
+            }
+
+            auto const& update_component = update_meta.get_component(component_rules.component);
+            for (auto const& attribute : update_component.attributes) {
+                std::string_view const field{attribute.name};
+                if (field == "id") {
+                    continue;
+                }
+                CAPTURE(field);
+                CHECK(has_any_rule(component_rules.batch_rules, field));
+
+                if (field.contains("node") || field.ends_with("_object")) {
+                    CHECK(has_rule(component_rules.batch_rules, RuleCode::invalid_id, field));
+                }
+                if (field.contains("status")) {
+                    CHECK(has_rule(component_rules.batch_rules, RuleCode::not_boolean, field));
+                }
+                if (field == "type" || field.ends_with("_type") || field.ends_with("_side") ||
+                    field.contains("winding") || field.ends_with("_phase")) {
+                    CHECK(has_rule(component_rules.batch_rules, RuleCode::not_valid_enum, field));
+                }
+                if (field.ends_with("_sigma")) {
+                    CHECK(has_rule(component_rules.batch_rules, RuleCode::not_greater_than_zero, field));
+                }
+                if (field.ends_with("_measured") || field.ends_with("_specified")) {
+                    CHECK(has_rule(component_rules.batch_rules, RuleCode::infinity, field));
+                }
+            }
         }
     }
 
