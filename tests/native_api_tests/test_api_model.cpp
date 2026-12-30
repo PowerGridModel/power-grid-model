@@ -307,7 +307,8 @@ TEST_CASE("API Model") {
         }
 
         SUBCASE("Native model state") {
-            auto state_output = model.calculate_with_state(options, single_output_dataset, {{true, true, true}});
+            auto state_output = model.calculate_with_state(options, single_output_dataset,
+                                                           {{.y_bus = true, .jacobian = true, .nodal_state = true}});
             REQUIRE(state_output.scenario_count() == 1);
             auto const scenario = state_output.scenario(0);
             CHECK(scenario.has_state == 1);

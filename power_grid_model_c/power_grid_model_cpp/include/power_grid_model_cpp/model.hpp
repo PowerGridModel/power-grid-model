@@ -144,8 +144,9 @@ class Model {
         std::vector<PGM_StateOutputRequest> raw_requests;
         raw_requests.reserve(requests.size());
         for (auto const& request : requests) {
-            raw_requests.push_back({static_cast<Idx>(request.y_bus), static_cast<Idx>(request.jacobian),
-                                    static_cast<Idx>(request.nodal_state)});
+            raw_requests.push_back({.y_bus = static_cast<Idx>(request.y_bus),
+                                    .jacobian = static_cast<Idx>(request.jacobian),
+                                    .nodal_state = static_cast<Idx>(request.nodal_state)});
         }
         RawStateOutput* state_output{};
         handle_.call_with(PGM_calculate_with_state, get(), opt.get(), output_dataset.get(), batch_dataset,

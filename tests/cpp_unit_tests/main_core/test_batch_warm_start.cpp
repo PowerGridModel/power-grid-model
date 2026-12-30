@@ -7,9 +7,11 @@
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
 #include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/calculation_state.hpp>
+#include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/main_model.hpp>
+#include <power_grid_model/main_model_fwd.hpp>
 #include <power_grid_model/math_solver/math_solver.hpp>
 #include <power_grid_model/math_solver/math_solver_dispatch.hpp>
 
@@ -17,6 +19,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace power_grid_model {
@@ -79,7 +82,7 @@ std::vector<std::optional<ModelStateOutput>> calculate_batch(BatchInitialization
     auto const& metadata = meta_data::meta_data_gen::meta_data;
     ConstDataset update{true, n_scenarios, "update", metadata};
     update.add_buffer("sym_load", 1, n_scenarios, nullptr, load_updates.data());
-    MutableDataset output{true, n_scenarios, "sym_output", metadata};
+    MutableDataset const output{true, n_scenarios, "sym_output", metadata};
 
     std::array<ModelStateRequest, n_scenarios> const requests{{{.nodal_state = true}, {.nodal_state = true}}};
     std::vector<std::optional<ModelStateOutput>> state_outputs(n_scenarios);
@@ -109,7 +112,7 @@ std::vector<std::optional<ModelStateOutput>> calculate_batch_with_failed_scenari
     ConstDataset update{true, n_batch_scenarios, "update", metadata};
     update.add_buffer("node", 1, n_batch_scenarios, nullptr, node_updates.data());
     update.add_buffer("sym_load", 1, n_batch_scenarios, nullptr, load_updates.data());
-    MutableDataset output{true, n_batch_scenarios, "sym_output", metadata};
+    MutableDataset const output{true, n_batch_scenarios, "sym_output", metadata};
 
     std::array<ModelStateRequest, n_batch_scenarios> const requests{
         {{.nodal_state = true}, {.nodal_state = true}, {.nodal_state = true}}};

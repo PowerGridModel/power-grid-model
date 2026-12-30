@@ -290,9 +290,8 @@ class MainModelImpl {
                      bool>>
     auto calculate_(PrepareInputFn&& prepare_input, SolveFn&& solve, Logger& logger,
                     ModelStateRequest const& state_request) {
-        using InputType = typename std::invoke_result_t<PrepareInputFn, Idx /*n_math_solvers*/>::const_reference;
-        using SolverOutputType =
-            typename std::invoke_result_t<SolveFn, MathSolverType&, YBus const&, InputType, bool, bool>;
+        using InputType = std::invoke_result_t<PrepareInputFn, Idx /*n_math_solvers*/>::const_reference;
+        using SolverOutputType = std::invoke_result_t<SolveFn, MathSolverType&, YBus const&, InputType, bool, bool>;
         using sym = decode_symmetry_v<SolverOutputType>;
 
         assert(construction_complete_);
