@@ -77,7 +77,7 @@ template <class Value> inline Value apply_update(Value const& input_value, Value
 
 template <class FieldsTuple, std::size_t... indices>
 inline auto get_attribute_views(ConstDataset const& dataset, std::string_view component_name, FieldsTuple const& fields,
-                                Idx scenario, std::index_sequence<indices...>) {
+                                Idx scenario, std::index_sequence<indices...> /*unused*/) {
     std::array<meta_data::ConstAttributeView, sizeof...(indices)> result;
     (
         [&] {
@@ -102,7 +102,8 @@ inline auto get_attribute_views(ConstDataset const& dataset, std::string_view co
 }
 
 template <class FieldsTuple, std::size_t... indices>
-inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields, std::index_sequence<indices...>) {
+inline std::vector<std::string_view> get_field_names(FieldsTuple const& fields,
+                                                     std::index_sequence<indices...> /*unused*/) {
     return {std::get<indices>(fields).name...};
 }
 
@@ -139,8 +140,8 @@ inline Value get_effective_attribute_value(meta_data::ConstAttributeView const& 
 
 template <class RuleType, class FieldsTuple, std::size_t field_count, class Ids, std::size_t... indices>
 inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView, field_count> const& attributes,
-                                        Ids const& ids, FieldsTuple const&, RuleType const& rule,
-                                        std::index_sequence<indices...>) {
+                                        Ids const& ids, FieldsTuple const& /*unused*/, RuleType const& rule,
+                                        std::index_sequence<indices...> /*unused*/) {
     if (std::ranges::any_of(attributes, &meta_data::ConstAttributeView::empty)) {
         if constexpr (RuleType::code == RuleCode::missing_value) {
             return ids | std::ranges::to<std::vector<ID>>();
@@ -164,7 +165,7 @@ inline std::vector<ID> find_invalid_ids(std::array<meta_data::ConstAttributeView
 
 template <class FieldsTuple, std::size_t field_count, std::size_t... indices>
 inline bool update_row_has_value(std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
-                                 FieldsTuple const&, std::size_t update_row,
+                                 FieldsTuple const& /*unused*/, std::size_t update_row,
                                  std::index_sequence<indices...> /*unused*/) {
     return (!is_nan(get_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
                 update_attributes[indices], update_row)) ||
@@ -174,8 +175,8 @@ inline bool update_row_has_value(std::array<meta_data::ConstAttributeView, field
 template <class RuleType, class FieldsTuple, std::size_t field_count, std::size_t... indices>
 inline bool update_rule_matches(std::array<meta_data::ConstAttributeView, field_count> const& input_attributes,
                                 std::array<meta_data::ConstAttributeView, field_count> const& update_attributes,
-                                FieldsTuple const&, RuleType const& rule, std::size_t input_row, std::size_t update_row,
-                                std::index_sequence<indices...> /*unused*/) {
+                                FieldsTuple const& /*unused*/, RuleType const& rule, std::size_t input_row,
+                                std::size_t update_row, std::index_sequence<indices...> /*unused*/) {
     auto const effective_values =
         std::tuple{get_effective_attribute_value<typename std::tuple_element_t<indices, FieldsTuple>::value_type>(
             input_attributes[indices], update_attributes[indices], input_row, update_row)...};
@@ -277,7 +278,7 @@ template <class... Values, class RuleOrFactory>
 inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, RuleOrFactory rule_or_factory,
                                       ConditionalValidationType condition = ConditionalValidationType::always) {
     using FieldsTuple = decltype(fields);
-    using RuleType = typename detail::InputRuleType<RuleOrFactory, Values...>::type;
+    using RuleType = detail::InputRuleType<RuleOrFactory, Values...>::type;
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
@@ -350,7 +351,7 @@ inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID>
             attribute.template check_type<LoadGenType>();
         }
         return rules::ReferencedLoadGenType{.id_to_component_element_map = &context.id_to_component_element_map,
-                                            .type_attributes = std::move(type_attributes)};
+                                            .type_attributes = type_attributes};
     });
 }
 

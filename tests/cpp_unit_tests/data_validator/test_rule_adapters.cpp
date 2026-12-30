@@ -4,13 +4,14 @@
 
 #include "validation_test_utils.hpp"
 
+#include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
-#include <power_grid_model/validation/batch.hpp>
+#include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/validation/context.hpp>
-#include <power_grid_model/validation/input.hpp>
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
+#include <power_grid_model/validation/registry.hpp>
 #include <power_grid_model/validation/rule_adapters.hpp>
 #include <power_grid_model/validation/rules.hpp>
 #include <power_grid_model/validation/specialized_rules.hpp>
@@ -18,7 +19,10 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cstddef>
+#include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -40,7 +44,7 @@ struct CountingMultiFieldRule {
     static constexpr RuleCode code{RuleCode::multi_field_validation};
 
     explicit CountingMultiFieldRule(int& calls) : calls_{&calls} {}
-    bool operator()(double, double) const {
+    bool operator()(double /*unused*/, double /*unused*/) const {
         ++(*calls_);
         return true;
     }
@@ -103,7 +107,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             std::array<TestInput, 2> const rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
             auto dataset = make_empty_dataset(false, "input");
             add_row_component(dataset, TestComponent::name, rows);
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
 
             auto const issues = apply_rule(rule, context);
 
@@ -115,7 +119,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             std::array<double, 2> const values{power_grid_model::nan, 1.0};
             auto dataset = make_empty_dataset(false, "input");
             add_columnar_id_value_component(dataset, TestComponent::name, ids, values, TestInput::value_name);
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
 
             auto const issues = apply_rule(rule, context);
 
@@ -127,7 +131,7 @@ TEST_CASE("make_input_rule single-field behavior") {
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
             dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
 
             auto const issues = apply_rule(rule, context);
 
@@ -140,7 +144,7 @@ TEST_CASE("make_input_rule single-field behavior") {
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
         int calls{};
         auto const rule =
             make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), CountingRule{calls, true});
@@ -458,7 +462,7 @@ TEST_CASE("make_update_rule single-field behavior") {
 TEST_CASE("make_input_rule metadata behavior") {
     SUBCASE("absent component is not evaluated") {
         auto const dataset = make_empty_dataset(false, "input");
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
         int calls{};
         auto const rule =
             make_input_rule(typed_field<decltype(TestInput::value)>(TestInput::value_name), CountingRule{calls, true});
@@ -473,7 +477,7 @@ TEST_CASE("make_input_rule metadata behavior") {
         std::array<TestInput, 1> const rows{{{.id = 24}}};
         auto dataset = make_empty_dataset(false, "input");
         add_row_component(dataset, TestComponent::name, rows);
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
         Issues issues;
         auto const rule = make_input_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
 
@@ -488,7 +492,7 @@ TEST_CASE("make_input_rule tuple-field behavior") {
                                          {.id = 44, .other = 1.0, .value = 2.0}}};
     auto dataset = make_empty_dataset(false, "input");
     add_row_component(dataset, TestComponent::name, rows);
-    ValidationContext context{.input = dataset};
+    ValidationContext const context{.input = dataset};
 
     SUBCASE("maps all invalid rows to one multi-field issue") {
         auto const rule = make_input_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
@@ -550,7 +554,7 @@ TEST_CASE("make_input_rule tuple-field behavior") {
         columnar.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
         columnar.add_attribute_buffer(TestComponent::name, TestInput::other_name, other.data());
         columnar.add_attribute_buffer(TestComponent::name, TestInput::value_name, value.data());
-        ValidationContext columnar_context{.input = columnar};
+        ValidationContext const columnar_context{.input = columnar};
         auto const rule = make_input_rule(std::tuple{typed_field<decltype(TestInput::other)>(TestInput::other_name),
                                                      typed_field<decltype(TestInput::value)>(TestInput::value_name)},
                                           rules::not_both_zero);
@@ -568,7 +572,7 @@ TEST_CASE("make_input_rule tuple-field behavior") {
         columnar.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         columnar.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
         columnar.add_attribute_buffer(TestComponent::name, TestInput::other_name, other.data());
-        ValidationContext columnar_context{.input = columnar};
+        ValidationContext const columnar_context{.input = columnar};
         int calls{};
         auto const rule = make_input_rule(
             std::tuple{typed_field<double>(TestInput::other_name), typed_field<double>(TestInput::value_name)},
@@ -599,7 +603,7 @@ TEST_CASE("Specialized component rule adapters") {
                                                          {.id = 12, .other = 0.0, .value = 4.0}}};
         auto status_dataset = make_empty_dataset(false, "input");
         add_row_component(status_dataset, TestComponent::name, rows_with_status);
-        ValidationContext status_context{.input = status_dataset};
+        ValidationContext const status_context{.input = status_dataset};
         auto const rule = specialized::make_all_enabled_identical_rule(
             typed_field<decltype(TestInput::value)>(TestInput::value_name),
             typed_field<decltype(TestInput::other)>(TestInput::other_name));
@@ -758,7 +762,7 @@ TEST_CASE("make_update_rule tuple-field behavior") {
         auto update = make_empty_dataset(true, "update");
         update.add_buffer(TestComponent::name, update_value.size(), update_value.size(), nullptr, nullptr);
         update.add_attribute_buffer(TestComponent::name, TestUpdate::value_name, update_value.data());
-        ValidationContext update_context{.input = input, .update = update};
+        ValidationContext const update_context{.input = input, .update = update};
 
         auto const issues = apply_rule(comparison_rule, update_context, TestComponent::name, 0);
 

@@ -6,19 +6,26 @@
 
 #include <power_grid_model/validation/batch.hpp>
 
+#include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/exception.hpp>
+#include <power_grid_model/common/typing.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
+#include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/registry.hpp>
+#include <power_grid_model/validation/rule_adapters.hpp>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
-#include <ranges>
+#include <cstddef>
+#include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace {

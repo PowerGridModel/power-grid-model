@@ -4,8 +4,10 @@
 
 #include <power_grid_model/validation/rules.hpp>
 
+#include <power_grid_model/auxiliary/dataset.hpp>
+#include <power_grid_model/auxiliary/meta_data.hpp>
 #include <power_grid_model/common/common.hpp>
-#include <power_grid_model/common/exception.hpp>
+#include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
@@ -13,9 +15,9 @@
 #include <doctest/doctest.h>
 
 #include <array>
-#include <concepts>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -379,11 +381,11 @@ TEST_CASE("Direct comparison and domain rules") {
             bool invalid;
         };
         constexpr std::array cases{
-            Case{0, WindingType::wye, WindingType::wye_n, false},
-            Case{0, WindingType::wye, WindingType::delta, true},
-            Case{1, WindingType::wye, WindingType::wye_n, true},
-            Case{1, WindingType::wye, WindingType::delta, false},
-            Case{-1, WindingType::delta, WindingType::zigzag, true},
+            Case{.clock = 0, .from = WindingType::wye, .to = WindingType::wye_n, .invalid = false},
+            Case{.clock = 0, .from = WindingType::wye, .to = WindingType::delta, .invalid = true},
+            Case{.clock = 1, .from = WindingType::wye, .to = WindingType::wye_n, .invalid = true},
+            Case{.clock = 1, .from = WindingType::wye, .to = WindingType::delta, .invalid = false},
+            Case{.clock = -1, .from = WindingType::delta, .to = WindingType::zigzag, .invalid = true},
         };
         for (auto const& [clock, from, to, invalid] : cases) {
             CAPTURE(clock);
@@ -398,14 +400,14 @@ TEST_CASE("Direct comparison and domain rules") {
             bool invalid;
         };
         constexpr std::array cases{
-            Case{FaultType::three_phase, FaultPhase::abc, false},
-            Case{FaultType::three_phase, FaultPhase::a, true},
-            Case{FaultType::single_phase_to_ground, FaultPhase::c, false},
-            Case{FaultType::single_phase_to_ground, FaultPhase::ab, true},
-            Case{FaultType::two_phase, FaultPhase::ab, false},
-            Case{FaultType::two_phase, FaultPhase::abc, true},
-            Case{FaultType::two_phase_to_ground, FaultPhase::default_value, false},
-            Case{FaultType::nan, FaultPhase::nan, true},
+            Case{.type = FaultType::three_phase, .phase = FaultPhase::abc, .invalid = false},
+            Case{.type = FaultType::three_phase, .phase = FaultPhase::a, .invalid = true},
+            Case{.type = FaultType::single_phase_to_ground, .phase = FaultPhase::c, .invalid = false},
+            Case{.type = FaultType::single_phase_to_ground, .phase = FaultPhase::ab, .invalid = true},
+            Case{.type = FaultType::two_phase, .phase = FaultPhase::ab, .invalid = false},
+            Case{.type = FaultType::two_phase, .phase = FaultPhase::abc, .invalid = true},
+            Case{.type = FaultType::two_phase_to_ground, .phase = FaultPhase::default_value, .invalid = false},
+            Case{.type = FaultType::nan, .phase = FaultPhase::nan, .invalid = true},
         };
         for (auto const& [type, phase, invalid] : cases) {
             CHECK(rules::valid_fault_phase(type, phase) == invalid);

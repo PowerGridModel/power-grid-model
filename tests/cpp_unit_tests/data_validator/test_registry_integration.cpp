@@ -47,10 +47,10 @@ TEST_CASE("Default validation registry") {
             update.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
         }
 
-        ValidationContext context{.input = input,
-                                  .update = update,
-                                  .options = {.calculation_type = CalculationType::power_flow,
-                                              .calculation_symmetry = CalculationSymmetry::asymmetric}};
+        ValidationContext const context{.input = input,
+                                        .update = update,
+                                        .options = {.calculation_type = CalculationType::power_flow,
+                                                    .calculation_symmetry = CalculationSymmetry::asymmetric}};
         Issues issues;
 
         for (auto const& component_rules : default_registry()) {

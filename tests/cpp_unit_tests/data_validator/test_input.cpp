@@ -11,12 +11,21 @@
 #include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
+#include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/registry.hpp>
+#ifndef NDEBUG
+#include <power_grid_model/validation/rule_adapters.hpp>
+#include <power_grid_model/validation/rules.hpp>
+#endif
 
 #include <doctest/doctest.h>
 
 #include <array>
+#include <string>
 #include <string_view>
+#ifndef NDEBUG
+#include <tuple>
+#endif
 #include <vector>
 
 TEST_CASE("Input validation orchestration") {

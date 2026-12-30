@@ -7,6 +7,7 @@
 #include <power_grid_model_cpp/dataset.hpp>
 #include <power_grid_model_cpp/errors.hpp>
 #include <power_grid_model_cpp/options.hpp>
+#include <power_grid_model_cpp/utils.hpp>
 #include <power_grid_model_cpp/validation.hpp>
 
 #include <doctest/doctest.h>
@@ -113,7 +114,7 @@ Options make_validation_options() {
 
 TEST_CASE("C++ validation requires experimental features to be enabled") {
     Options const options{};
-    SingleNodeInputDataset input{1, 110.0};
+    SingleNodeInputDataset const input{1, 110.0};
 
     CHECK_THROWS_WITH_AS((ValidationReport{input.dataset, options}), doctest::Contains("experimental"),
                          ExperimentalFeature);
@@ -123,7 +124,7 @@ TEST_CASE("C++ validation requires experimental features to be enabled") {
 
 TEST_CASE("C++ input validation returns a valid report") {
     auto options = make_validation_options();
-    SingleNodeInputDataset input{1, 110.0};
+    SingleNodeInputDataset const input{1, 110.0};
     ValidationReport report{input.dataset, options};
 
     CHECK(report.get() != nullptr);
@@ -138,7 +139,7 @@ TEST_CASE("C++ input validation returns a valid report") {
 
 TEST_CASE("C++ input validation reports nonpositive u_rated") {
     auto options = make_validation_options();
-    SingleNodeInputDataset input{3, 0.0};
+    SingleNodeInputDataset const input{3, 0.0};
     ValidationReport report{input.dataset, options};
 
     CHECK(report.get() != nullptr);
@@ -168,9 +169,9 @@ TEST_CASE("C++ input validation reports nonpositive u_rated") {
 
 TEST_CASE("C++ batch validation reports base-input findings independently") {
     auto options = make_validation_options();
-    SingleNodeInputDataset node_input{4, 110.0};
-    SingleLineInputDataset line_input{10, 2, 1, 1.0};
-    BatchLineUpdateDataset update{{10}, {na_IntS}, {1}};
+    SingleNodeInputDataset const node_input{4, 110.0};
+    SingleLineInputDataset const line_input{10, 2, 1, 1.0};
+    BatchLineUpdateDataset const update{{10}, {na_IntS}, {1}};
     ValidationReport input_report{node_input.dataset, options};
     ValidationReport batch_report{line_input.dataset, update.dataset, options};
 
@@ -202,8 +203,8 @@ TEST_CASE("C++ batch validation reports base-input findings independently") {
 
 TEST_CASE("C++ batch validation reports findings for update scenarios") {
     auto options = make_validation_options();
-    SingleLineInputDataset input{10, 1, 1, 1.0};
-    BatchLineUpdateDataset update{{10, 10}, {1, 2}, {1, 1}};
+    SingleLineInputDataset const input{10, 1, 1, 1.0};
+    BatchLineUpdateDataset const update{{10, 10}, {1, 2}, {1, 1}};
     ValidationReport report{input.dataset, update.dataset, options};
 
     CHECK_FALSE(report.passed());
@@ -234,14 +235,14 @@ TEST_CASE("C++ validate_data helpers") {
     auto options = make_validation_options();
 
     SUBCASE("input dataset") {
-        SingleNodeInputDataset input{1, 110.0};
+        SingleNodeInputDataset const input{1, 110.0};
         auto report = validate_data(input.dataset, options);
         CHECK(report.passed());
     }
 
     SUBCASE("batch update dataset") {
-        SingleLineInputDataset input{10, 2, 1, 1.0};
-        BatchLineUpdateDataset update{{10}, {0}, {1}};
+        SingleLineInputDataset const input{10, 2, 1, 1.0};
+        BatchLineUpdateDataset const update{{10}, {0}, {1}};
         auto report = validate_data(input.dataset, update.dataset, options);
         CHECK(report.passed());
     }
@@ -249,7 +250,7 @@ TEST_CASE("C++ validate_data helpers") {
 
 TEST_CASE("C++ ValidationReport can be moved") {
     auto options = make_validation_options();
-    SingleNodeInputDataset input{1, 0.0};
+    SingleNodeInputDataset const input{1, 0.0};
     ValidationReport report{input.dataset, options};
     auto const* const raw_report = report.get();
 

@@ -60,7 +60,7 @@ inline void add_issue(Issues& issues, RuleCode rule, std::string_view component,
     assert(!fields.empty());
     std::vector<std::string> field_names;
     field_names.reserve(fields.size());
-    for (std::string_view field : fields) {
+    for (std::string_view const field : fields) {
         field_names.emplace_back(field);
     }
     issues.push_back({.rule = rule,

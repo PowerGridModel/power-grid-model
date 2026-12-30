@@ -58,7 +58,8 @@ inline RuleDefinition make_component_rule(RuleCode code, FieldsTuple fields, Eva
 
 template <class FieldsTuple> class EffectiveComponentView {
   public:
-    static constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
+    using Fields = std::remove_cv_t<FieldsTuple>;
+    static constexpr std::size_t field_count = std::tuple_size_v<Fields>;
 
     EffectiveComponentView(ValidationContext const& context, std::string_view component, FieldsTuple fields,
                            Idx scenario)
@@ -109,7 +110,7 @@ template <class FieldsTuple> class EffectiveComponentView {
     ID id(std::size_t row) const { return validation::detail::get_attribute_value<ID>(input_ids_, row); }
 
     template <std::size_t field_index> auto value(std::size_t input_row) const {
-        using Value = typename std::tuple_element_t<field_index, FieldsTuple>::value_type;
+        using Value = std::tuple_element_t<field_index, Fields>::value_type;
         if (auto const update_row = get_update_row(input_row); update_row) {
             return validation::detail::get_effective_attribute_value<Value>(
                 input_attributes_[field_index], update_attributes_[field_index], input_row, *update_row);
@@ -126,7 +127,7 @@ template <class FieldsTuple> class EffectiveComponentView {
         return found == update_rows_by_input_row_.end() ? std::nullopt : std::optional<std::size_t>{found->second};
     }
 
-    FieldsTuple fields_;
+    Fields fields_;
     meta_data::ConstAttributeView input_ids_;
     std::array<meta_data::ConstAttributeView, field_count> input_attributes_;
     std::array<meta_data::ConstAttributeView, field_count> update_attributes_;
@@ -217,7 +218,7 @@ inline CrossComponentRuleResult find_mixed_sensor_objects(std::string_view power
 
     std::set<Terminal> mixed_terminals;
     for (std::size_t row{}; row != current.size(); ++row) {
-        Terminal terminal{current.template value<0>(row), current.template value<1>(row)};
+        Terminal const terminal{current.template value<0>(row), current.template value<1>(row)};
         if (power_terminals.contains(terminal)) {
             mixed_terminals.insert(terminal);
         }
@@ -275,12 +276,12 @@ inline CrossComponentRuleResult find_missing_voltage_angle_objects(std::string_v
         return result;
     }
 
-    for (std::string_view component : {"sym_voltage_sensor", "asym_voltage_sensor"}) {
-        for (ID id : meta_data::get_component_ids_view(context.get_input(), component)) {
+    for (std::string_view const component : {"sym_voltage_sensor", "asym_voltage_sensor"}) {
+        for (ID const id : meta_data::get_component_ids_view(context.get_input(), component)) {
             result.objects.push_back({.component = std::string{component}, .id = id});
         }
     }
-    for (ID id : global_ids) {
+    for (ID const id : global_ids) {
         result.objects.push_back({.component = std::string{current_component}, .id = id});
     }
     return result;
@@ -376,7 +377,7 @@ inline RuleDefinition make_mixed_sensor_rule() {
     return {.code = RuleCode::mixed_power_current_sensor,
             .apply =
                 [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
-                    for (std::string_view current_component : {"sym_current_sensor", "asym_current_sensor"}) {
+                    for (std::string_view const current_component : {"sym_current_sensor", "asym_current_sensor"}) {
                         auto result = detail::find_mixed_sensor_objects(component, current_component, context);
                         add_cross_component_issue(issues, RuleCode::mixed_power_current_sensor,
                                                   std::move(result.fields), std::move(result.objects));

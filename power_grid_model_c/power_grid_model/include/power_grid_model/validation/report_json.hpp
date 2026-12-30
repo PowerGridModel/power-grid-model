@@ -9,13 +9,14 @@
 
 #include "../common/exception.hpp"
 
-#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cassert>
 #include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
+
+#include <nlohmann/json.hpp>
 
 namespace power_grid_model::validation {
 
