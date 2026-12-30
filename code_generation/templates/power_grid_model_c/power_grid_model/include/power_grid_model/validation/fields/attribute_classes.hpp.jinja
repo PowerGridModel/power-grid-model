@@ -1,0 +1,34 @@
+// SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+//
+// SPDX-License-Identifier: MPL-2.0
+
+// This header file is automatically generated. DO NOT modify it manually!
+
+// clang-format off
+#pragma once
+
+#include "../fields.hpp" // NOLINT
+#include "../../auxiliary/{{ name }}.hpp" // NOLINT
+
+{% autoescape false %}
+namespace power_grid_model::validation {
+
+{%- for attribute_class in classes %}
+{% if attribute_class.is_template %}
+template <symmetry_tag sym_type>
+struct fields<{{ attribute_class.name }}<sym_type>> {
+    using sym = sym_type;
+{%- else %}
+template <>
+struct fields<{{ attribute_class.full_name }}> {
+{%- endif %}
+{%- for attribute in attribute_class.full_attributes %}
+    static constexpr auto {{ attribute.names }} = typed_field<&{% if attribute_class.is_template %}{{ attribute_class.name }}<sym_type>{% else %}{{ attribute_class.full_name }}{% endif %}::{{ attribute.names }}>("{{ attribute.names }}");
+    static_assert(detail::field_has_value_type<{{ attribute.data_type }}, decltype({{ attribute.names }})>);
+{%- endfor %}
+};
+{% endfor %}
+} // namespace power_grid_model::validation
+
+// clang-format on
+{% endautoescape %}
