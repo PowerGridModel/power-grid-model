@@ -20,7 +20,6 @@
   },
   "doxdocgen.generic.filteredKeywords": ["PGM_API"],
   "doxdocgen.generic.includeTypeAtReturn": false,
-  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
   "python.testing.pytestArgs": ["tests", "--no-cov"],
   "python.testing.unittestEnabled": false,
   "python.testing.pytestEnabled": true,
