@@ -599,14 +599,16 @@ TEST_CASE("Unary rule adapter behavior for update data") {
 
         for (auto const& [update_value, fully_updated, expected_calls] : cases) {
             CAPTURE(update_value.transpose());
-            std::array<TestInput, 1> const input_rows{
+            std::array<TestInput, 1> const asymmetric_input_rows{
                 {{.id = 1, .asym_value = RealValue<asymmetric_t>{-1.0, -1.0, -1.0}}}};
-            std::array<TestUpdate, 1> const update_rows{{{.id = 1, .asym_value = update_value}}};
+            std::array<TestUpdate, 1> const asymmetric_update_rows{{{.id = 1, .asym_value = update_value}}};
 
             auto input = make_empty_dataset(false, "input");
-            input.add_buffer(TestComponent::name, input_rows.size(), input_rows.size(), nullptr, input_rows.data());
+            input.add_buffer(TestComponent::name, asymmetric_input_rows.size(), asymmetric_input_rows.size(), nullptr,
+                             asymmetric_input_rows.data());
             auto update = make_empty_dataset(true, "update");
-            update.add_buffer(TestComponent::name, update_rows.size(), update_rows.size(), nullptr, update_rows.data());
+            update.add_buffer(TestComponent::name, asymmetric_update_rows.size(), asymmetric_update_rows.size(),
+                              nullptr, asymmetric_update_rows.data());
 
             ValidationContext context{.input = input, .update = update};
             Issues id_issues;
