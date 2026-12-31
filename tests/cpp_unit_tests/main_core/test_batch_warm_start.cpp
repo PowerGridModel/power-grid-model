@@ -30,8 +30,8 @@ constexpr ID load_id = 4;
 MainModel make_warm_start_test_model(MathSolverDispatcher const& dispatcher, bool include_initial_voltage = true) {
     NodeInput const node_without_start{.id = 1, .u_rated = 10.0e3};
     NodeInput const node_with_start{.id = 1, .u_rated = 10.0e3, .u_pu = 0.7, .u_angle = 0.0};
-    std::array<NodeInput, 2> const nodes{{{.id = 0, .u_rated = 10.0e3},
-                                          include_initial_voltage ? node_with_start : node_without_start}};
+    std::array<NodeInput, 2> const nodes{
+        {{.id = 0, .u_rated = 10.0e3}, include_initial_voltage ? node_with_start : node_without_start}};
     SourceInput const source{.id = 2,
                              .node = 0,
                              .status = 1,
@@ -140,12 +140,12 @@ std::vector<std::optional<ModelStateOutput>> calculate_batch_after_failed_initia
     update.add_buffer("node", 1, n_scenarios, nullptr, node_updates.data());
     MutableDataset const output{true, n_scenarios, "sym_output", metadata};
 
-    std::array<ModelStateRequest, n_scenarios> const requests{
-        {{.nodal_state = true}, {.nodal_state = true}}};
+    std::array<ModelStateRequest, n_scenarios> const requests{{{.nodal_state = true}, {.nodal_state = true}}};
     std::vector<std::optional<ModelStateOutput>> state_outputs(n_scenarios);
     auto options = MainModelOptions{};
     options.threading = -1;
-    CHECK_THROWS_AS(model.calculate_with_state(options, output, update, requests, state_outputs), BatchCalculationError);
+    CHECK_THROWS_AS(model.calculate_with_state(options, output, update, requests, state_outputs),
+                    BatchCalculationError);
     return state_outputs;
 }
 } // namespace

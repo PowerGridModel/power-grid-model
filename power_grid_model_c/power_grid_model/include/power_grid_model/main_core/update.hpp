@@ -283,9 +283,9 @@ template <component_c Component, class ComponentContainer, non_owning_view_c Com
     requires common::component_container_c<ComponentContainer, Component>
 inline UpdateChange update_component(ComponentContainer& components, ComponentUpdates component_updates,
                                      OutputIterator changed_it, bool is_restore = false) {
-    return update_component<Component>(
-        components, component_updates, changed_it,
-        detail::get_component_sequence_by_iter<Component>(components, component_updates), is_restore);
+    return update_component<Component>(components, component_updates, changed_it,
+                                       detail::get_component_sequence_by_iter<Component>(components, component_updates),
+                                       is_restore);
 }
 
 // template to get the inverse update for components

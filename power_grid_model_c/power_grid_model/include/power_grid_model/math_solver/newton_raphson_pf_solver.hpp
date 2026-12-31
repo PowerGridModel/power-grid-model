@@ -248,8 +248,8 @@ class NewtonRaphsonPFSolver : public IterativePFSolver<sym_type, NewtonRaphsonPF
 
     // Initialize the unknown variable in polar form, from a linear voltage guess or a flat start
     // (PowerFlowInput::initialization). Either way, PV buses then start at their reference magnitude.
-    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
-                                   SolverOutput<sym>& output, bool use_input_initial_voltage) {
+    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output,
+                                   bool use_input_initial_voltage) {
         // Reset reused buffers to zero
         std::ranges::fill(data_jac_, PFJacBlock<sym>{});
         std::ranges::fill(del_x_pq_, PolarPhasor<sym>{});

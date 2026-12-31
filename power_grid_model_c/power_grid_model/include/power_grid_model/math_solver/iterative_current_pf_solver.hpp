@@ -92,8 +92,8 @@ class IterativeCurrentPFSolver : public IterativePFSolver<sym_type, IterativeCur
           sparse_solver_{y_bus.row_indptr_lu(), y_bus.col_indices_lu(), y_bus.lu_diag()} {}
 
     // Add source admittance to Y bus and set variable for prepared y bus to true
-    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input,
-                                   SolverOutput<sym>& output, bool use_input_initial_voltage) {
+    void initialize_derived_solver(YBus<sym> const& y_bus, PowerFlowInput<sym> const& input, SolverOutput<sym>& output,
+                                   bool use_input_initial_voltage) {
         if (!use_input_initial_voltage || !this->make_input_voltage_start(input, output.u)) {
             this->make_average_source_start(input, output.u);
             if (use_input_initial_voltage) {

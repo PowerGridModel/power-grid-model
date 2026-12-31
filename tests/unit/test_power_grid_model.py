@@ -7,6 +7,7 @@ import warnings
 from contextlib import suppress
 from copy import copy, deepcopy
 from pathlib import Path
+from typing import TypeAlias
 
 import numpy as np
 import pytest
@@ -895,7 +896,7 @@ def test_batch_calculation_error(model: PowerGridModel, update_batch):
 def test_batch_calculation_error_releases_model_state(model: PowerGridModel, update_batch, monkeypatch):
     update_batch[CT.sym_load]["data"][AT.id][1] = 5
     released_state_outputs = []
-    native_state_output = model_state_module.StateOutputOwner
+    native_state_output: TypeAlias = model_state_module.StateOutputOwner  # noqa: UP040
 
     class TrackingStateOutputOwner(native_state_output):
         def close(self) -> None:
