@@ -24,22 +24,52 @@ from power_grid_model._core.power_grid_core import (
 )
 from power_grid_model._core.power_grid_dataset import CConstDataset
 from power_grid_model.data_types import BatchDataset, SingleDataset
-from power_grid_model.enum import CalculationType
+from power_grid_model.enum import BranchSide, CalculationType, MeasuredTerminalType
 from power_grid_model.validation.errors import (
+    FaultPhaseError,
     InfinityError,
+    InvalidAssociatedEnumValueError,
+    InvalidEnumValueError,
+    InvalidIdError,
+    InvalidVoltageRegulationError,
     MissingValueError,
+    MissingVoltageAngleMeasurementError,
+    MixedCurrentAngleMeasurementTypeError,
+    MixedPowerCurrentSensorError,
+    MultiFieldValidationError,
+    NotBetweenError,
+    NotBetweenOrAtError,
+    NotBooleanError,
+    NotGreaterOrEqualError,
     NotGreaterThanError,
+    NotLessOrEqualError,
     NotLessThanError,
+    NotUniqueError,
+    PQSigmaPairError,
+    SameValueError,
+    TransformerClockError,
+    TwoValuesZeroError,
+    UnsupportedMeasuredTerminalType,
     ValidationError,
 )
 
 
-def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
-    component = CT(issue["component"])
-    field = AT(issue["field"])
-    issue_ids = issue["ids"]
-    rule = issue["rule"]
+def _cross_component_validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
+    fields = [(CT(field["component"]), AT(field["field"])) for field in issue["fields"]]
+    objects = [(CT(object_["component"]), object_["id"]) for object_ in issue["objects"]]
+    match issue["rule"]:
+        case "mixed_power_current_sensor":
+            return MixedPowerCurrentSensorError(fields=fields, ids=objects)
+        case "missing_voltage_angle_measurement":
+            return MissingVoltageAngleMeasurementError(fields=fields, ids=objects)
+        case _:
+            raise ValueError(f"Unsupported cross-component validation rule '{issue['rule']}'.")
 
+
+def _simple_validation_issue_json_to_error(  # noqa: PLR0911, PLR0912
+    rule: str, component: CT, fields: list[AT], issue_ids: list[int], details: Mapping[str, Any]
+) -> ValidationError:
+    field = fields[0]
     match rule:
         case "missing_value":
             return MissingValueError(component, field, issue_ids)
@@ -49,8 +79,79 @@ def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError
             return NotLessThanError(component, field, issue_ids, 0)
         case "not_greater_than_zero":
             return NotGreaterThanError(component, field, issue_ids, 0)
+        case "not_greater_or_equal":
+            ref_value = details.get("ref_value")
+            if ref_value is None:
+                ref_value = f"{fields[1]}/{fields[-1]}" if fields[2:] else fields[1]
+            return NotGreaterOrEqualError(component, field, issue_ids, ref_value)
+        case "not_between":
+            return NotBetweenError(component, field, issue_ids, (0, 1))
+        case "not_less_than_one":
+            return NotLessThanError(component, field, issue_ids, 1)
+        case "not_less_than_or_equal_to":
+            return NotLessOrEqualError(component, field, issue_ids, details.get("ref_value", 1e50))
+        case "not_greater_than_or_equal_to_zero":
+            return NotGreaterOrEqualError(component, field, issue_ids, 0)
+        case "not_in_inclusive_range":
+            ref_value = details.get(
+                "ref_value", (-12, 12) if field in {AT.clock, AT.clock_12, AT.clock_13} else (AT.tap_min, AT.tap_max)
+            )
+            return NotBetweenOrAtError(component, field, issue_ids, ref_value)
+        case "not_boolean":
+            return NotBooleanError(component, field, issue_ids)
+        case "not_unique":
+            return NotUniqueError(component, field, issue_ids)
+        case "not_valid_enum":
+            enum_type = details.get("enum")
+            if enum_type is None:
+                raise ValueError("Invalid enum issue is missing enum metadata.")
+            return InvalidEnumValueError(component, field, issue_ids, enum_type)
+        case "invalid_id":
+            return InvalidIdError(component, field, issue_ids, details.get("ref_components"), details.get("filters"))
+        case "unsupported_measured_terminal_type":
+            return UnsupportedMeasuredTerminalType(
+                component,
+                field,
+                issue_ids,
+                [
+                    MeasuredTerminalType.branch_from,
+                    MeasuredTerminalType.branch_to,
+                    MeasuredTerminalType.branch3_1,
+                    MeasuredTerminalType.branch3_2,
+                    MeasuredTerminalType.branch3_3,
+                ],
+            )
         case _:
             raise ValueError(f"Unsupported validation rule '{rule}'.")
+
+
+def _validation_issue_json_to_error(issue: Mapping[str, Any]) -> ValidationError:
+    rule = issue["rule"]
+    if "objects" in issue:
+        return _cross_component_validation_issue_json_to_error(issue)
+
+    component = CT(issue["component"])
+    fields = [AT(field) for field in issue.get("fields", [])]
+    if not fields:
+        fields = [AT(issue["field"])]
+    field = fields[0]
+    issue_ids = issue["ids"]
+    multi_field_error = {
+        "same_value": SameValueError,
+        "two_values_zero": TwoValuesZeroError,
+        "multi_field_validation": MultiFieldValidationError,
+        "pq_sigma_pair": PQSigmaPairError,
+        "transformer_clock": TransformerClockError,
+        "fault_phase": FaultPhaseError,
+        "mixed_current_angle_measurement_type": MixedCurrentAngleMeasurementTypeError,
+    }.get(rule)
+    if multi_field_error is not None:
+        return multi_field_error(component, fields, issue_ids)
+    if rule == "invalid_voltage_regulation":
+        return InvalidVoltageRegulationError(component, field, issue_ids)
+    if rule == "invalid_associated_enum_value":
+        return InvalidAssociatedEnumValueError(component, fields, issue_ids, BranchSide)
+    return _simple_validation_issue_json_to_error(rule, component, fields, issue_ids, issue.get("details", {}))
 
 
 def _make_validation_options(calculation_type: CalculationType, symmetric: bool) -> Options:
