@@ -40,14 +40,21 @@ TEST_CASE("Validation integration") {
         CHECK_FALSE(options.calculation_symmetry.has_value());
     }
 
-    SUBCASE("batch validation checks line status without node or r1 validation") {
-        std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = power_grid_model::nan}}};
+    SUBCASE("batch validation keeps base findings outside the update fields") {
+        std::array<NodeInput, 1> const nodes{{{.id = 1, .u_rated = 110.0}}};
         std::array<LineInput, 1> const lines{{{.id = 10,
                                                .from_node = 1,
-                                               .to_node = 2,
+                                               .to_node = 1,
                                                .from_status = 2,
                                                .to_status = 1,
-                                               .r1 = std::numeric_limits<double>::infinity()}}};
+                                               .r1 = std::numeric_limits<double>::infinity(),
+                                               .x1 = 1.0,
+                                               .c1 = 1.0,
+                                               .tan1 = 1.0,
+                                               .r0 = 1.0,
+                                               .x0 = 1.0,
+                                               .c0 = 1.0,
+                                               .tan0 = 1.0}}};
         std::array<BranchUpdate, 1> const updates{{{.id = 10, .from_status = 0, .to_status = 1}}};
         ConstDataset input_dataset{false, 1, "input", meta_data};
         input_dataset.add_buffer("node", nodes.size(), nodes.size(), nullptr, nodes.data());
@@ -58,8 +65,13 @@ TEST_CASE("Validation integration") {
         auto const report = validate_batch_data(input_dataset, update_dataset, {});
 
         CHECK(report.is_batch);
-        CHECK(report.scopes.empty());
-        CHECK(report.is_valid);
+        CHECK_FALSE(report.is_valid);
+        REQUIRE(report.scopes.size() == 1);
+        CHECK(report.scopes.front().scenario == na_Idx);
+        REQUIRE(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::infinity);
+        CHECK(report.scopes.front().issues.front().component == "line");
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"r1"});
     }
 
     SUBCASE("input validation applies default registry rules with generated metadata") {
