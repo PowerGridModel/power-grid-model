@@ -40,6 +40,7 @@ inline ComponentRules const& fault_rule_table() {
                         make_input_rule(std::tuple{input::fault_type, input::fault_phase}, rules::valid_fault_phase,
                                         only_short_circuit)},
         .batch_rules = {make_update_rule(update::status, rules::is_boolean),
+                        make_update_valid_id_rule(update::fault_object, node_components),
                         make_update_rule(update::fault_type, rules::is_enum<FaultType>),
                         make_update_rule(update::fault_phase, rules::is_enum<FaultPhase>),
                         make_update_rule(update::r_f, rules::is_finite),

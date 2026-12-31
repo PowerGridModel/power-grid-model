@@ -481,6 +481,11 @@ TEST_CASE("make_input_rule metadata behavior") {
         auto const rule = make_input_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
 
         CHECK_THROWS_AS(rule.apply(TestComponent::name, context, issues, na_Idx), UnreachableHit);
+
+        auto const multi_field_rule = make_input_rule(
+            std::tuple{typed_field<double>(TestInput::id_name), typed_field<double>(TestInput::value_name)},
+            rules::not_both_zero);
+        CHECK_THROWS_AS(multi_field_rule.apply(TestComponent::name, context, issues, na_Idx), UnreachableHit);
     }
 }
 
