@@ -228,12 +228,6 @@ template <typename EnumType>
     requires(std::is_enum_v<EnumType>)
 inline constexpr Enum<EnumType> is_enum;
 
-struct Unique {
-    static constexpr RuleCode code{RuleCode::not_unique};
-
-    constexpr bool operator()(bool is_unique) const { return !is_unique; }
-};
-
 struct GreaterOrEqual {
     static constexpr RuleCode code{RuleCode::not_greater_or_equal};
 
@@ -309,6 +303,30 @@ struct ValidId {
         auto const& id_map = id_to_component_element_map.get();
         auto const it = id_map.find(id);
         return it == id_map.end() || !std::ranges::contains(ref_components, it->second.component_type);
+    }
+};
+
+struct ReferencedLoadGenType {
+    static constexpr RuleCode code{RuleCode::invalid_voltage_regulation};
+    static constexpr std::array component_types{"sym_load", "asym_load", "sym_gen", "asym_gen"};
+
+    IDToComponentElementMap const* id_to_component_element_map;
+    std::array<meta_data::ConstAttributeView, component_types.size()> type_attributes;
+
+    bool operator()(ID target_id) const {
+        auto const target = id_to_component_element_map->find(target_id);
+        if (target == id_to_component_element_map->end()) {
+            return false;
+        }
+        auto const component_idx =
+            std::ranges::find(component_types, target->second.component_type) - component_types.begin();
+        if (component_idx == narrow_cast<Idx>(component_types.size())) {
+            return false;
+        }
+        auto const& type_attribute = type_attributes[narrow_cast<std::size_t>(component_idx)];
+        return !type_attribute.empty() &&
+               type_attribute.template get_value_unchecked<LoadGenType>(
+                   narrow_cast<std::size_t>(target->second.element_idx)) != LoadGenType::const_pq;
     }
 };
 

@@ -659,6 +659,7 @@ TEST_CASE_TEMPLATE("Test dataset (common)", DatasetType, ConstDataset, MutableDa
 
                                 CHECK(scenario_span.data() == a_buffer.data() + scenario * elements_per_scenario);
                                 CHECK(scenario_span.size() == elements_per_scenario);
+                                CHECK(dataset.get_component_scenario_size(A::name, scenario) == elements_per_scenario);
                                 CHECK(all_scenario_spans[scenario].data() == scenario_span.data());
                                 CHECK(all_scenario_spans[scenario].size() == scenario_span.size());
                                 check_row_attribute_spans(scenario_span);
@@ -729,6 +730,8 @@ TEST_CASE_TEMPLATE("Test dataset (common)", DatasetType, ConstDataset, MutableDa
 
                             CHECK(scenario_span.data() == a_buffer.data() + a_indptr[scenario]);
                             CHECK(scenario_span.size() == elements_per_scenarios[scenario]);
+                            CHECK(dataset.get_component_scenario_size(A::name, scenario) ==
+                                  elements_per_scenarios[scenario]);
                             CHECK(all_scenario_spans[scenario].data() == scenario_span.data());
                             CHECK(all_scenario_spans[scenario].size() == scenario_span.size());
                             check_row_attribute_spans(scenario_span);
@@ -1333,8 +1336,12 @@ TEST_CASE("Test get_attribute_view") {
             dataset.add_attribute_buffer(A::name, A::InputType::a1_name, a1.data());
             CHECK_THROWS_AS(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>(), UnreachableHit);
         }
-        SUBCASE("Empty view does not check the type") {
+        SUBCASE("Absent component does not check the type") {
             CHECK_NOTHROW(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>());
+        }
+        SUBCASE("Present component with empty attribute checks the type") {
+            dataset.add_buffer(A::name, 0, 0, nullptr, nullptr);
+            CHECK_THROWS_AS(get_attribute_view(dataset, A::name, A::InputType::a1_name).as<ID>(), UnreachableHit);
         }
     }
 }

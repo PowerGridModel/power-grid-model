@@ -4,7 +4,8 @@
 
 #pragma once
 
-#include "../../auxiliary/input.hpp"
+#include "../fields/input.hpp"
+#include "../fields/update.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
@@ -12,11 +13,12 @@
 namespace power_grid_model::validation::components {
 
 inline ComponentRules const& node_rule_table() {
+    using input = fields<NodeInput>;
     static ComponentRules const component_rules{
         .component = "node",
-        .input_rules = {make_unary_rule<&NodeInput::u_rated>("u_rated", rules::is_required),
-                        make_unary_rule<&NodeInput::u_rated>("u_rated", rules::is_finite),
-                        make_unary_rule<&NodeInput::u_rated>("u_rated", rules::is_greater_than_zero)},
+        .input_rules = {make_input_rule(input::u_rated, rules::is_required),
+                        make_input_rule(input::u_rated, rules::is_finite),
+                        make_input_rule(input::u_rated, rules::is_greater_than_zero)},
         .batch_rules = {}};
     return component_rules;
 }

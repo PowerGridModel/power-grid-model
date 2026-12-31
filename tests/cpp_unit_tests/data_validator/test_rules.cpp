@@ -117,7 +117,7 @@ void check_unary_rule(Rule const& rule, Values const& values, Ids const& ids, st
     REQUIRE(issues.size() == 1);
     CHECK(issues.front().rule == Rule::code);
     CHECK(issues.front().component == "test");
-    CHECK(issues.front().field == "value");
+    CHECK(issues.front().fields == std::vector<std::string>{"value"});
     CHECK(issues.front().ids == invalid_ids);
 }
 
@@ -136,11 +136,11 @@ TEST_CASE("Unary value rules map values to issues") {
 
         REQUIRE(issues.size() == 3);
         CHECK(issues[0].rule == RuleCode::missing_value);
-        CHECK(issues[0].field == "floating");
+        CHECK(issues[0].fields == std::vector<std::string>{"floating"});
         CHECK(issues[0].ids == std::vector<ID>{1});
-        CHECK(issues[1].field == "id");
+        CHECK(issues[1].fields == std::vector<std::string>{"id"});
         CHECK(issues[1].ids == std::vector<ID>{1});
-        CHECK(issues[2].field == "status");
+        CHECK(issues[2].fields == std::vector<std::string>{"status"});
         CHECK(issues[2].ids == std::vector<ID>{1});
     }
 
@@ -266,6 +266,44 @@ TEST_CASE("Reference validation rules resolve component context") {
         CHECK(rule(3, 10));
         CHECK(rule(na_IntID, 20));
         CHECK_FALSE(rule(3, 30));
+    }
+
+    SUBCASE("voltage regulators require referenced load/generation types to be const power") {
+        IDToComponentElementMap const id_map{
+            {1, {.component_type = "sym_load", .element_idx = 0}},
+            {2, {.component_type = "asym_load", .element_idx = 0}},
+            {3, {.component_type = "sym_gen", .element_idx = 0}},
+            {4, {.component_type = "asym_gen", .element_idx = 0}},
+            {5, {.component_type = "node", .element_idx = 0}},
+        };
+        std::array const types{LoadGenType::const_pq, LoadGenType::const_i, LoadGenType::const_y,
+                               LoadGenType::const_pq};
+        static constexpr meta_data::MetaAttribute type_attribute{
+            .name = "type",
+            .ctype = meta_data::ctype_v<LoadGenType>,
+            .size = sizeof(LoadGenType),
+            .component_size = sizeof(LoadGenType),
+        };
+        auto const make_view = [](LoadGenType const& value) {
+            return meta_data::ConstAttributeView{.meta_attribute = &type_attribute,
+                                                 .first = reinterpret_cast<char const*>(&value),
+                                                 .stride = sizeof(LoadGenType),
+                                                 .size = 1};
+        };
+        rules::ReferencedLoadGenType const rule{
+            .id_to_component_element_map = &id_map,
+            .type_attributes = {make_view(types[0]), make_view(types[1]), make_view(types[2]), make_view(types[3])}};
+
+        CHECK_FALSE(rule(1));
+        CHECK(rule(2));
+        CHECK(rule(3));
+        CHECK_FALSE(rule(4));
+        CHECK_FALSE(rule(5));
+        CHECK_FALSE(rule(6));
+
+        rules::ReferencedLoadGenType const rule_with_omitted_type_attribute{.id_to_component_element_map = &id_map,
+                                                                            .type_attributes = {}};
+        CHECK_FALSE(rule_with_omitted_type_attribute(1));
     }
 
     SUBCASE("tap-regulator control side follows the referenced transformer type") {

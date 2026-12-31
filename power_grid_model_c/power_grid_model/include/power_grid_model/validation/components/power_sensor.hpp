@@ -4,11 +4,11 @@
 
 #pragma once
 
-#include "../../auxiliary/input.hpp"
-#include "../../auxiliary/update.hpp"
 #include "../../common/common.hpp"
 #include "../../common/enum.hpp"
 #include "../context.hpp"
+#include "../fields/input.hpp"
+#include "../fields/update.hpp"
 #include "../registry.hpp"
 #include "../rule_adapters.hpp"
 #include "../rules.hpp"
@@ -21,6 +21,8 @@
 namespace power_grid_model::validation::components {
 namespace detail {
 template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::string_view component) {
+    using input = fields<PowerSensorInput<sym>>;
+    using update = fields<PowerSensorUpdate<sym>>;
     using namespace std::string_view_literals;
     using ConditionalValidationType::only_state_estimation;
     using enum MeasuredTerminalType;
@@ -52,32 +54,30 @@ template <symmetry_tag sym> inline ComponentRules power_sensor_rule_table(std::s
 
     return ComponentRules{
         .component = component,
-        .input_rules = {make_unary_rule<&PowerSensorInput<sym>::measured_object>("measured_object", rules::is_required),
-                        make_unary_rule<&PowerSensorInput<sym>::measured_terminal_type>("measured_terminal_type",
-                                                                                        rules::is_required),
-                        make_unary_rule<&PowerSensorInput<sym>::measured_terminal_type>(
-                            "measured_terminal_type", rules::is_enum<MeasuredTerminalType>),
-                        make_valid_id_rule<&PowerSensorInput<sym>::measured_object>("measured_object",
-                                                                                    measured_objects),
-                        make_filtered_valid_id_rule<&PowerSensorInput<sym>::measured_object,
-                                                    &PowerSensorInput<sym>::measured_terminal_type>(
-                            "measured_object", "measured_terminal_type", terminal_type_to_ref_components),
-                        make_unary_rule<&PowerSensorInput<sym>::power_sigma>("power_sigma",
-                                                                             rules::is_greater_than_zero),
-                        make_unary_rule<&PowerSensorInput<sym>::p_measured>("p_measured", rules::is_required,
-                                                                            only_state_estimation),
-                        make_unary_rule<&PowerSensorInput<sym>::p_measured>("p_measured", rules::is_finite),
-                        make_unary_rule<&PowerSensorInput<sym>::q_measured>("q_measured", rules::is_required,
-                                                                            only_state_estimation),
-                        make_unary_rule<&PowerSensorInput<sym>::q_measured>("q_measured", rules::is_finite),
-                        make_unary_rule<&PowerSensorInput<sym>::p_sigma>("p_sigma", rules::is_greater_than_zero),
-                        make_unary_rule<&PowerSensorInput<sym>::q_sigma>("q_sigma", rules::is_greater_than_zero)},
-        .batch_rules = {
-            make_update_unary_rule<&PowerSensorUpdate<sym>::power_sigma>("power_sigma", rules::is_greater_than_zero),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::p_measured>("p_measured", rules::is_finite),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::q_measured>("q_measured", rules::is_finite),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::p_sigma>("p_sigma", rules::is_greater_than_zero),
-            make_update_unary_rule<&PowerSensorUpdate<sym>::q_sigma>("q_sigma", rules::is_greater_than_zero)}};
+        .input_rules = {make_input_rule(input::measured_object, rules::is_required),
+                        make_valid_id_rule(input::measured_object, measured_objects),
+                        make_filtered_valid_id_rule(input::measured_object, input::measured_terminal_type,
+                                                    terminal_type_to_ref_components),
+                        make_input_rule(input::measured_terminal_type, rules::is_required),
+                        make_input_rule(input::measured_terminal_type, rules::is_enum<MeasuredTerminalType>),
+                        make_input_rule(input::power_sigma, rules::is_greater_than_zero),
+                        make_input_rule(input::p_measured, rules::is_required, only_state_estimation),
+                        make_input_rule(input::p_measured, rules::is_finite),
+                        make_input_rule(input::q_measured, rules::is_required, only_state_estimation),
+                        make_input_rule(input::q_measured, rules::is_finite),
+                        make_input_rule(input::p_sigma, rules::is_greater_than_zero),
+                        make_input_rule(input::q_sigma, rules::is_greater_than_zero),
+                        make_input_rule(std::tuple{input::power_sigma, input::p_sigma, input::q_sigma},
+                                        rules::valid_power_sigma_alternative, only_state_estimation),
+                        make_input_rule(std::tuple{input::p_sigma, input::q_sigma}, rules::valid_pq_sigma,
+                                        only_state_estimation)},
+        .batch_rules = {make_update_rule(update::power_sigma, rules::is_greater_than_zero),
+                        make_update_rule(update::p_measured, rules::is_finite),
+                        make_update_rule(update::q_measured, rules::is_finite),
+                        make_update_rule(update::p_sigma, rules::is_greater_than_zero),
+                        make_update_rule(update::q_sigma, rules::is_greater_than_zero),
+                        make_update_rule(std::tuple{input::p_sigma, input::q_sigma}, rules::valid_pq_sigma,
+                                         only_state_estimation)}};
 }
 } // namespace detail
 

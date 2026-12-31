@@ -7,7 +7,6 @@
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data.hpp>
 #include <power_grid_model/common/common.hpp>
-#include <power_grid_model/common/three_phase_tensor.hpp>
 #include <power_grid_model/validation/rules.hpp>
 
 #include <array>
@@ -20,22 +19,20 @@ struct TestInput {
     static constexpr char const* id_name = "id";
     static constexpr char const* other_name = "other";
     static constexpr char const* value_name = "value";
-    static constexpr char const* asym_value_name = "asym_value";
 
     ID id{na_IntID};
     double other{nan}; // to test whether different layouts are handled correctly
     double value{nan};
-    RealValue<asymmetric_t> asym_value{nan};
 };
 
 struct TestUpdate {
     static constexpr char const* id_name = "id";
+    static constexpr char const* other_name = "other";
     static constexpr char const* value_name = "value";
-    static constexpr char const* asym_value_name = "asym_value";
 
     ID id{na_IntID};
+    double other{nan};
     double value{nan};
-    RealValue<asymmetric_t> asym_value{nan};
 };
 
 struct TestComponent {
@@ -67,15 +64,15 @@ inline constexpr std::array<meta_data::MetaAttribute, 3> test_input_attributes{
                              .offset = offsetof(TestInput, id),
                              .size = sizeof(ID),
                              .component_size = sizeof(TestInput)},
+    meta_data::MetaAttribute{.name = TestInput::other_name,
+                             .ctype = meta_data::ctype_v<double>,
+                             .offset = offsetof(TestInput, other),
+                             .size = sizeof(double),
+                             .component_size = sizeof(TestInput)},
     meta_data::MetaAttribute{.name = TestInput::value_name,
                              .ctype = meta_data::ctype_v<double>,
                              .offset = offsetof(TestInput, value),
                              .size = sizeof(double),
-                             .component_size = sizeof(TestInput)},
-    meta_data::MetaAttribute{.name = TestInput::asym_value_name,
-                             .ctype = meta_data::ctype_v<RealValue<asymmetric_t>>,
-                             .offset = offsetof(TestInput, asym_value),
-                             .size = sizeof(RealValue<asymmetric_t>),
                              .component_size = sizeof(TestInput)},
 };
 
@@ -85,15 +82,15 @@ inline constexpr std::array<meta_data::MetaAttribute, 3> test_update_attributes{
                              .offset = offsetof(TestUpdate, id),
                              .size = sizeof(ID),
                              .component_size = sizeof(TestUpdate)},
+    meta_data::MetaAttribute{.name = TestUpdate::other_name,
+                             .ctype = meta_data::ctype_v<double>,
+                             .offset = offsetof(TestUpdate, other),
+                             .size = sizeof(double),
+                             .component_size = sizeof(TestUpdate)},
     meta_data::MetaAttribute{.name = TestUpdate::value_name,
                              .ctype = meta_data::ctype_v<double>,
                              .offset = offsetof(TestUpdate, value),
                              .size = sizeof(double),
-                             .component_size = sizeof(TestUpdate)},
-    meta_data::MetaAttribute{.name = TestUpdate::asym_value_name,
-                             .ctype = meta_data::ctype_v<RealValue<asymmetric_t>>,
-                             .offset = offsetof(TestUpdate, asym_value),
-                             .size = sizeof(RealValue<asymmetric_t>),
                              .component_size = sizeof(TestUpdate)},
 };
 
@@ -169,7 +166,13 @@ inline constexpr MockIsNanRule mock_is_nan;
 struct MockIsNegativeRule {
     static constexpr RuleCode code{RuleCode::not_greater_than_zero};
 
-    template <class Value> bool operator()(Value const& value) const { return value < Value{0}; }
+    template <class Value> bool operator()(Value const& value) const {
+        if constexpr (std::same_as<Value, RealValue<asymmetric_t>>) {
+            return (value < Value{0}).any();
+        } else {
+            return value < Value{0};
+        }
+    }
 };
 inline constexpr MockIsNegativeRule mock_is_negative;
 
