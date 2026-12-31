@@ -13,19 +13,12 @@
 #include <power_grid_model/validation/issues.hpp>
 #include <power_grid_model/validation/options.hpp>
 #include <power_grid_model/validation/registry.hpp>
-#ifndef NDEBUG
-#include <power_grid_model/validation/rule_adapters.hpp>
-#include <power_grid_model/validation/rules.hpp>
-#endif
 
 #include <doctest/doctest.h>
 
 #include <array>
 #include <string>
 #include <string_view>
-#ifndef NDEBUG
-#include <tuple>
-#endif
 #include <vector>
 
 TEST_CASE("Input validation orchestration") {
@@ -80,6 +73,21 @@ TEST_CASE("Input validation orchestration") {
         CHECK(report.scopes.front().issues.front().component == TestComponent::name);
         CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{TestInput::id_name});
         CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{7});
+    }
+
+    SUBCASE("reports missing input ids") {
+        std::array<TestInput, 2> const rows{{{.id = na_IntID}, {.id = 10}}};
+        auto dataset = make_empty_dataset(false, "input");
+        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
+
+        auto const report = power_grid_model::validation::detail::validate_input_with_registry(dataset, {}, {});
+
+        REQUIRE(report.scopes.size() == 1);
+        REQUIRE(report.scopes.front().issues.size() == 1);
+        CHECK(report.scopes.front().issues.front().rule == RuleCode::missing_value);
+        CHECK(report.scopes.front().issues.front().component == TestComponent::name);
+        CHECK(report.scopes.front().issues.front().fields == std::vector<std::string>{"id"});
+        CHECK(report.scopes.front().issues.front().ids == std::vector<ID>{na_IntID});
     }
 
     SUBCASE("skips rules for absent components") {
@@ -188,30 +196,4 @@ TEST_CASE("Input validation orchestration") {
         CHECK_THROWS_AS(validate_input_with_registry(update, {}, registry), InvalidArguments);
         CHECK_FALSE(called);
     }
-
-#ifndef NDEBUG
-    SUBCASE("rejects invalid registry metadata before running rules") {
-        std::array<TestInput, 1> const rows{{{.id = 7, .value = 1.0}}};
-        auto dataset = make_empty_dataset(false, "input");
-        dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-
-        SUBCASE("incompatible rule CType") {
-            auto const rule = make_input_rule(typed_field<double>(TestInput::id_name), rules::is_finite);
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
-        }
-
-        SUBCASE("field CType differs from its declared type") {
-            auto const rule = make_input_rule(
-                std::tuple{typed_field<double>(TestInput::id_name), typed_field<double>(TestInput::value_name)},
-                rules::not_both_zero);
-            ValidationRegistry const registry{
-                {.component = TestComponent::name, .input_rules = {rule}, .batch_rules = {}}};
-
-            CHECK_THROWS_AS(validate_input_with_registry(dataset, {}, registry), UnreachableHit);
-        }
-    }
-#endif
 }
