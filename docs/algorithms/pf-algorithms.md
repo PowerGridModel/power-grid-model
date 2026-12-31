@@ -145,12 +145,46 @@ The start $x(0)$ is set by the `calculation_initialization` option
 In all cases, voltage regulated nodes then start at their reference magnitude `u_ref`, keeping the angle of the
 start.
 
+### User-provided initial voltage
+
+The node input attributes `u_pu` and `u_angle` can supply an initial voltage phasor for iterative power-flow
+calculations. Specify both attributes together; the magnitude must be greater than zero and the angle is in radians.
+They are optional and can also be updated per batch scenario (experimental; requires
+`experimental_features=ExperimentalFeatures.enabled`).
+
+```python
+# Assuming `node` is your node input array and `input_data` contains the rest of the grid:
+node[AttributeType.u_pu] = [1.06, 1.045, 1.01]
+node[AttributeType.u_angle] = [0.0, -0.08696, -0.22209]
+input_data[ComponentType.node] = node
+model = PowerGridModel(input_data)
+result = model.calculate_power_flow()
+```
+
+For nodes without a supplied initial voltage, the configured initialization is used. When every bus has an initial
+voltage, the configured initialization is skipped. If closed links merge multiple nodes into one bus, the supplied
+phasors are averaged for that bus. In Newton-Raphson calculations, voltage-regulated buses still start at their
+reference magnitude `u_ref`, as required by the voltage constraint.
+
 The linear guess is a good start where load and generation are close to the source.
 In a meshed transmission grid with much of the generation far from the source, it replaces that generation by
 negative conductances, and the guess can lie outside the region where Newton-Raphson converges.
 The calculation then diverges, or stops at a singular Jacobian, although the power flow has a solution that a flat
 start reaches.
 A flat start is also the common start of other power flow tools, which makes results and iteration counts comparable.
+
+### Warm start in batch calculations
+
+For time-series batches, `batch_initialization=BatchInitialization.previous_scenario` seeds each scenario from the
+previous successful scenario's converged node voltages. This can reduce iterations when consecutive scenarios are
+similar. The first scenario of a batch, the first scenario in each parallel chunk, and any scenario following a
+failed scenario use the configured `calculation_initialization` and available node `u_pu`/`u_angle` values.
+
+Precedence per bus is previous converged voltage, then node input/update, then `calculation_initialization`.
+The warm state is remapped by node across topology changes; buses without a previous value fall back to the remaining
+sources. In multi-threaded batches, scenarios are assigned to contiguous chunks, so each chunk starts cold and results
+may differ slightly from sequential execution within the configured error tolerance. Linear methods do not use
+initial voltages. This option is experimental and requires `experimental_features=ExperimentalFeatures.enabled`.
 
 ### PV nodes and reactive-power limits
 
@@ -177,7 +211,8 @@ Nevertheless, the iterative current algorithm will be faster most of the time.
 The algorithm is as follows:
 
 1. Build $Y_{bus}$ matrix
-2. Initialization of $U_N^0$ to $1$ plus the intrinsic phase shift of transformers
+2. Initialization of $U_N^0$ to $1$ plus the intrinsic phase shift of transformers, unless node initial voltages are
+   supplied as described above.
 3. Calculate injected currents: $I_N^i$ for $i^{th}$ iteration.
    The injected currents are calculated as per ZIP model of loads and generation using $U_N$:
    $I_N = \overline{S_{Z}} \cdot U_{N} + \overline{(\frac{S_{I}}{U_{N}})} \cdot |U_{N}| +\overline{(\frac{S_{P}}{U_N})}$
@@ -234,3 +269,37 @@ They are most accurate when the actual voltages are close to 1 p.u. and the erro
 level.
 When we approximate the load as impedance at 1 p.u., the voltage error has quadratic relation to the actual voltage.
 When it is approximated as a current at 1 p.u., the voltage error is only linearly dependent in comparison.
+
+## Retrieving calculation state
+
+`PowerGridModel.calculate_power_flow` can return solver state together with the usual result data. Set
+`get_model_state=True` to request the Y-bus, Jacobians, and nodal states:
+
+```python
+output_data, model_state = model.calculate_power_flow(get_model_state=True)
+
+group = model_state.groups[0]
+y_bus = group.y_bus
+jacobians = group.jacobians
+nodal_states = group.nodal_states
+```
+
+State is organized by solver group. The group mapping relates input node IDs to the solver's internal bus order. The
+Y-bus is stored in CSR form; its row pointers and column indices define the positions of its admittance values.
+`jacobian_structure` similarly provides the shared sparse pattern for the Jacobian blocks. Jacobians and nodal states
+are sequences indexed by iteration; nodal voltage arrays are bus-major, with three phase values per bus for asymmetric
+calculations.
+
+To request only selected state, pass a `StateOutputRequest` for each scenario instead of `True`:
+
+```python
+from power_grid_model import StateOutputRequest
+
+output_data, model_state = model.calculate_power_flow(get_model_state=[StateOutputRequest(nodal_state=True)])
+```
+
+The request flags select which data to capture, but not every method produces every kind of state. Newton-Raphson
+provides Jacobians and nodal states per iteration. Iterative Current provides nodal states but no Jacobians. The linear
+method has no iteration history, so Jacobians and nodal states are empty even when requested. For batch calculations,
+`model_state` contains one state (or `None` for a failed scenario) per flattened scenario, and the request sequence
+must have the same length.

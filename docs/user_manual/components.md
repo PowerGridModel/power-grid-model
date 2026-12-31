@@ -52,9 +52,16 @@ Physically a node can be a busbar, a joint, or other similar component.
 
 #### Input
 
-| name      | data type | unit     | description             | required |  update  | valid values |
-| --------- | --------- | -------- | ----------------------- | :------: | :------: | :----------: |
-| `u_rated` | `double`  | volt (V) | rated line-line voltage | &#10004; | &#10060; |    `> 0`     |
+| name      | data type | unit     | description                                         | required |  update  | valid values |
+| --------- | --------- | -------- | --------------------------------------------------- | :------: | :------: | :----------: |
+| `u_rated` | `double`  | volt (V) | rated line-line voltage                             | &#10004; | &#10060; |    `> 0`     |
+| `u_pu`    | `double`  | -        | initial voltage magnitude for Newton-Raphson and iterative-current power flow; ignored by linear methods | &#10060; | &#10004; |    `> 0`     |
+| `u_angle` | `double`  | rad      | initial voltage angle for Newton-Raphson and iterative-current power flow; ignored by linear methods     | &#10060; | &#10004; |   finite     |
+
+`u_pu` and `u_angle` must be supplied together. If omitted, the power-flow algorithm uses its configured
+initialization. Supplying them in batch updates is experimental and requires
+`experimental_features=ExperimentalFeatures.enabled`. See
+[Power Flow Initialization](../algorithms/pf-algorithms.md#initialization) for details.
 
 #### Steady state output
 

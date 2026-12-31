@@ -30,6 +30,7 @@ extern "C" {
  *   - threading: -1
  *   - short_circuit_voltage_scaling: PGM_short_circuit_voltage_scaling_maximum
  *   - calculation_initialization: PGM_calculation_initialization_default
+ *   - batch_initialization: PGM_batch_initialization_independent
  *   - experimental_features: PGM_experimental_features_disabled
  *
  * @param handle
@@ -125,6 +126,16 @@ PGM_API void PGM_set_short_circuit_voltage_scaling(PGM_Handle* handle, PGM_Optio
  */
 PGM_API void PGM_set_calculation_initialization(PGM_Handle* handle, PGM_Options* opt,
                                                 PGM_Idx calculation_initialization) PGM_NOEXCEPT;
+
+/**
+ * @brief Specify how batch power-flow scenarios are initialized.
+ *
+ * @param handle
+ * @param opt pointer to option instance
+ * @param batch_initialization See #PGM_BatchInitialization
+ */
+PGM_API void PGM_set_batch_initialization(PGM_Handle* handle, PGM_Options* opt,
+                                          PGM_Idx batch_initialization) PGM_NOEXCEPT;
 
 /**
  * @brief Specify the tap changing strategy for power flow calculations

@@ -144,11 +144,23 @@ class CalculationInitialization(IntEnum):
     """
 
 
-class _ExperimentalFeatures(IntEnum):
+class BatchInitialization(IntEnum):
+    """How consecutive batch power-flow scenarios are initialized."""
+
+    independent = 0
+    """Initialize each scenario independently."""
+    previous_scenario = 1
+    """Start each scenario from the previous successful scenario's converged voltages."""
+
+
+class ExperimentalFeatures(IntEnum):
     """Experimental features"""
 
     disabled = 0
     enabled = 1
+
+
+_ExperimentalFeatures = ExperimentalFeatures
 
 
 class ComponentAttributeFilterOptions(IntEnum):

@@ -273,6 +273,25 @@ TEST_CASE("Test job dispatch logic") {
                     calls, [n_scenarios](JobArguments const& call) { return call.n_scenarios == n_scenarios; }));
             }
         }
+
+        SUBCASE("Contiguous chunks for scenario-order-dependent calculations") {
+            Idx const n_scenarios = 10;
+            Idx const n_threads = 3;
+            calls.clear();
+            JobDispatch::job_dispatch(single_job, n_scenarios, n_threads, true);
+            std::ranges::sort(calls, {}, &JobArguments::start);
+
+            REQUIRE(calls.size() == n_threads);
+            CHECK(calls[0].start == 0);
+            CHECK(calls[0].stride == 1);
+            CHECK(calls[0].n_scenarios == 4);
+            CHECK(calls[1].start == 4);
+            CHECK(calls[1].stride == 1);
+            CHECK(calls[1].n_scenarios == 7);
+            CHECK(calls[2].start == 7);
+            CHECK(calls[2].stride == 1);
+            CHECK(calls[2].n_scenarios == 10);
+        }
     }
     SUBCASE("Test n_threads") {
         static_assert(std::is_unsigned_v<decltype(std::jthread::hardware_concurrency())>);

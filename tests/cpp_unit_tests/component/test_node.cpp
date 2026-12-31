@@ -2,12 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
+#include <power_grid_model/common/exception.hpp>
 #include <power_grid_model/component/node.hpp>
 
 #include <power_grid_model/auxiliary/update.hpp>
 #include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/component/component.hpp>
+
+#include <cmath>
+#include <complex>
 
 #include <doctest/doctest.h>
 
@@ -65,18 +69,47 @@ TEST_CASE("Test node") {
         CHECK(!node.energized(false));
     }
 
+    SUBCASE("Test initial voltage") {
+        CHECK(!node.initial_voltage().has_value());
+
+        Node const node_with_start{{.id = 2, .u_rated = 10.0e3, .u_pu = 1.05, .u_angle = -0.2}};
+        auto const initial_voltage = node_with_start.initial_voltage();
+        REQUIRE(initial_voltage.has_value());
+        CHECK(initial_voltage->real() == doctest::Approx(std::polar(1.05, -0.2).real()));
+        CHECK(initial_voltage->imag() == doctest::Approx(std::polar(1.05, -0.2).imag()));
+
+        Node const invalid_node{{.id = 3, .u_rated = 10.0e3, .u_pu = 1.0}};
+        CHECK_THROWS_AS(invalid_node.initial_voltage(), InvalidArguments);
+    }
+
     SUBCASE("Test node update") {
-        BaseUpdate const base_update{};
-        UpdateChange const update_change = Node::update(base_update);
+        Node updated_node{{.id = 4, .u_rated = 10.0e3, .u_pu = 1.02, .u_angle = 0.1}};
+        NodeUpdate const update_data{.id = 4, .u_pu = 1.1};
+        UpdateChange const update_change = updated_node.update(update_data);
         CHECK(update_change.topo == false);
         CHECK(update_change.param == false);
+        auto const initial_voltage = updated_node.initial_voltage();
+        REQUIRE(initial_voltage.has_value());
+        CHECK(std::abs(*initial_voltage - std::polar(1.1, 0.1)) < 1e-12);
+
+        Node invalid_node{{.id = 5, .u_rated = 10.0e3}};
+        invalid_node.update(NodeUpdate{.id = 5, .u_pu = 1.0});
+        CHECK_THROWS_AS(invalid_node.initial_voltage(), InvalidArguments);
     }
 
     SUBCASE("Test update inverse") {
-        BaseUpdate const base_update{1};
-        auto expected = base_update;
-        auto const inv = Node::inverse(base_update);
-        CHECK(inv.id == expected.id);
+        Node updated_node{{.id = 4, .u_rated = 10.0e3, .u_pu = 1.02, .u_angle = 0.1}};
+        NodeUpdate const update_data{.id = 4, .u_pu = 1.1, .u_angle = -0.2};
+        auto const inv = updated_node.inverse(update_data);
+        CHECK(inv.id == update_data.id);
+        CHECK(inv.u_pu == doctest::Approx(1.02));
+        CHECK(inv.u_angle == doctest::Approx(0.1));
+
+        updated_node.update(update_data);
+        updated_node.update(inv);
+        auto const initial_voltage = updated_node.initial_voltage();
+        REQUIRE(initial_voltage.has_value());
+        CHECK(std::abs(*initial_voltage - std::polar(1.02, 0.1)) < 1e-12);
     }
 }
 

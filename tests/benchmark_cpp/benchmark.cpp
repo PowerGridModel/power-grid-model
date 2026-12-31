@@ -28,6 +28,7 @@
 #include <print>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace power_grid_model::benchmark {
@@ -39,6 +40,7 @@ using power_grid_model_cpp::Logger;
 using power_grid_model_cpp::MetaData;
 using power_grid_model_cpp::Model;
 using power_grid_model_cpp::Options;
+using power_grid_model_cpp::PowerGridBatchError;
 
 // accumulated timings per log event, mirroring the layout of the benchmark logger output
 using Report = std::map<LogEvent, double>;
@@ -56,6 +58,9 @@ struct BenchmarkOptions {
     Idx threading{sequential};
 
     PGM_ShortCircuitVoltageScaling short_circuit_voltage_scaling{PGM_short_circuit_voltage_scaling_maximum};
+    PGM_BatchInitialization batch_initialization{PGM_batch_initialization_independent};
+    bool experimental_features_enabled{};
+    bool time_series_batch{};
 };
 
 constexpr double system_frequency = 50.0;
@@ -123,6 +128,8 @@ constexpr std::string to_string(LogEvent tag) {
         [[fallthrough]];
     case max_num_iter:
         return "Max number of iterations"s; // TODO(mgovers): different messages?
+    case iterative_pf_solver_num_iter:
+        return "Power-flow solver iterations"s;
     case unknown:
         [[fallthrough]];
     default:
@@ -156,9 +163,13 @@ void merge_logger_output(Report& report, std::string const& logger_output) {
     }
 }
 
-void print_report(Report const& report) {
+void print_report(Report const& report, Idx n_scenarios = 1) {
     for (auto const& [key, val] : report) {
         std::println("{}: {:g}", make_key(key), val);
+    }
+    if (auto const iter = report.find(LogEvent::iterative_pf_solver_num_iter); iter != report.end()) {
+        double const n_scenarios_double = static_cast<double>(std::max(n_scenarios, Idx{1}));
+        std::println("Mean power-flow iterations per scenario: {:g}", iter->second / n_scenarios_double);
     }
 }
 
@@ -268,6 +279,10 @@ Options to_api_options(BenchmarkOptions const& benchmark_options) {
     options.set_threading(benchmark_options.threading);
     options.set_short_circuit_voltage_scaling(benchmark_options.short_circuit_voltage_scaling);
     options.set_tap_changing_strategy(benchmark_options.tap_changing_strategy);
+    options.set_batch_initialization(benchmark_options.batch_initialization);
+    if (benchmark_options.experimental_features_enabled) {
+        options.set_experimental_features(PGM_experimental_features_enabled);
+    }
     return options;
 }
 
@@ -275,6 +290,9 @@ auto get_benchmark_run_title(Option const& option, BenchmarkOptions const& bench
     using namespace std::string_literals;
     auto const mv_ring_type = option.has_mv_ring ? "meshed grid"s : "radial grid"s;
     auto const sym_type = benchmark_options.calculation_symmetry == PGM_symmetric ? "symmetric"s : "asymmetric"s;
+    auto const batch_initialization =
+        benchmark_options.batch_initialization == PGM_batch_initialization_previous_scenario ? "previous scenario"s
+                                                                                             : "independent"s;
     auto const method = [calculation_method = benchmark_options.calculation_method] {
         switch (calculation_method) {
         case PGM_newton_raphson:
@@ -295,7 +313,8 @@ auto get_benchmark_run_title(Option const& option, BenchmarkOptions const& bench
         }
     }();
 
-    return std::format("============= Benchmark case: {}, {}, {} =============\n", mv_ring_type, sym_type, method);
+    return std::format("============= Benchmark case: {}, {}, {}, batch init: {} =============\n", mv_ring_type,
+                       sym_type, method, batch_initialization);
 }
 
 struct PowerGridBenchmark {
@@ -309,16 +328,23 @@ struct PowerGridBenchmark {
         }
 
         auto output = generator.generate_output_data<OutputDataType>(batch_size);
-        BatchData const batch_data = generator.generate_batch_input(batch_size, 0);
+        BatchData const batch_data = benchmark_options.time_series_batch
+                                         ? generator.generate_batch_input_time_series(batch_size, 0)
+                                         : generator.generate_batch_input(batch_size, 0);
         std::println("Number of nodes: {}", generator.input_data().node.size());
 
+        Idx failed_scenarios = 0;
         try {
             // calculate
             auto output_dataset = make_output_dataset(output);
             model->calculate(to_api_options(benchmark_options), output_dataset, make_update_dataset(batch_data));
+        } catch (PowerGridBatchError const& e) {
+            failed_scenarios = std::ssize(e.failed_scenarios());
+            std::println("\nAn exception was raised during execution: {}", e.what());
         } catch (std::exception const& e) {
             std::println("\nAn exception was raised during execution: {}", e.what());
         }
+        std::println("Failed scenarios (including non-convergence): {}", failed_scenarios);
     }
 
     void run_benchmark(Option const& option, BenchmarkOptions const& benchmark_options,
@@ -359,17 +385,17 @@ struct PowerGridBenchmark {
             std::println("*****Run with initialization*****");
             create_model(input);
             run(single_scenario);
-            print_report(collect_report());
+            print_report(collect_report(), 1);
         }
         {
             std::println("\n*****Run without initialization*****");
             run(single_scenario);
-            print_report(collect_report());
+            print_report(collect_report(), 1);
         }
         if (batch_size > 0) {
             std::println("\n*****Run with batch calculation*****");
             run(batch_size);
-            print_report(collect_report());
+            print_report(collect_report(), batch_size);
         }
 
         std::println("\n");
@@ -393,7 +419,7 @@ struct PowerGridBenchmark {
 } // namespace
 } // namespace power_grid_model::benchmark
 
-int main(int /* argc */, char** /* argv */) {
+int main(int argc, char** argv) {
     using enum power_grid_model::CalculationType;
     using enum power_grid_model::CalculationMethod;
     using enum power_grid_model::CalculationSymmetry;
@@ -401,6 +427,37 @@ int main(int /* argc */, char** /* argv */) {
 
     power_grid_model::benchmark::PowerGridBenchmark benchmarker{};
     power_grid_model::benchmark::Option option{};
+
+    if (argc > 1 && std::string_view{argv[1]} == "--time-series-warm-start") {
+        option.n_node_total_specified = 200;
+        option.n_mv_feeder = 3;
+        option.n_node_per_mv_feeder = 6;
+        option.n_lv_feeder = 2;
+        option.n_connection_per_lv_feeder = 4;
+        constexpr power_grid_model::Idx batch_size = 10;
+
+        for (power_grid_model::Idx const threading :
+             {power_grid_model::benchmark::BenchmarkOptions::sequential, power_grid_model::Idx{6}}) {
+            benchmarker.run_benchmark(option,
+                                      {.calculation_type = PGM_power_flow,
+                                       .calculation_symmetry = PGM_symmetric,
+                                       .calculation_method = PGM_newton_raphson,
+                                       .threading = threading,
+                                       .experimental_features_enabled = true,
+                                       .time_series_batch = true},
+                                      batch_size);
+            benchmarker.run_benchmark(option,
+                                      {.calculation_type = PGM_power_flow,
+                                       .calculation_symmetry = PGM_symmetric,
+                                       .calculation_method = PGM_newton_raphson,
+                                       .threading = threading,
+                                       .batch_initialization = PGM_batch_initialization_previous_scenario,
+                                       .experimental_features_enabled = true,
+                                       .time_series_batch = true},
+                                      batch_size);
+        }
+        return 0;
+    }
 
 #ifndef NDEBUG
     option.n_node_total_specified = 200;
@@ -436,6 +493,39 @@ int main(int /* argc */, char** /* argv */) {
                                .calculation_symmetry = PGM_symmetric,
                                .calculation_method = PGM_newton_raphson,
                                .threading = 6},
+                              batch_size);
+    std::println("\n\n##### TIME-SERIES POWER FLOW WARM-START COMPARISON #####\n");
+    benchmarker.run_benchmark(option,
+                              {.calculation_type = PGM_power_flow,
+                               .calculation_symmetry = PGM_symmetric,
+                               .calculation_method = PGM_newton_raphson,
+                               .experimental_features_enabled = true,
+                               .time_series_batch = true},
+                              batch_size);
+    benchmarker.run_benchmark(option,
+                              {.calculation_type = PGM_power_flow,
+                               .calculation_symmetry = PGM_symmetric,
+                               .calculation_method = PGM_newton_raphson,
+                               .threading = 6,
+                               .experimental_features_enabled = true,
+                               .time_series_batch = true},
+                              batch_size);
+    benchmarker.run_benchmark(option,
+                              {.calculation_type = PGM_power_flow,
+                               .calculation_symmetry = PGM_symmetric,
+                               .calculation_method = PGM_newton_raphson,
+                               .batch_initialization = PGM_batch_initialization_previous_scenario,
+                               .experimental_features_enabled = true,
+                               .time_series_batch = true},
+                              batch_size);
+    benchmarker.run_benchmark(option,
+                              {.calculation_type = PGM_power_flow,
+                               .calculation_symmetry = PGM_symmetric,
+                               .calculation_method = PGM_newton_raphson,
+                               .threading = 6,
+                               .batch_initialization = PGM_batch_initialization_previous_scenario,
+                               .experimental_features_enabled = true,
+                               .time_series_batch = true},
                               batch_size);
     benchmarker.run_benchmark(
         option,

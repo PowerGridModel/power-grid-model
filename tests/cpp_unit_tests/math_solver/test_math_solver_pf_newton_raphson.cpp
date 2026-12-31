@@ -92,7 +92,8 @@ TEST_CASE("Newton-Raphson PV - Q limit violation with switch to PQ") {
             .source = {1.0},
             .s_injection = {0.5},
             .voltage_regulator = {{.status = 1, .u_ref = 1.0, .q_min = q_min, .q_max = q_max, .generator_id = 42}},
-            .load_gen_status = {1}};
+            .load_gen_status = {1},
+            .initial_voltage = {}};
     };
 
     const YBus<symmetric_t> y_bus{topo, param};
@@ -187,6 +188,7 @@ TEST_CASE("Newton-Raphson flat start with a voltage regulator") {
             .s_injection = {0.5},
             .voltage_regulator = {{.status = 1, .u_ref = 1.05, .q_min = nan, .q_max = nan, .generator_id = 42}},
             .load_gen_status = {1},
+            .initial_voltage = {},
             .initialization = initialization};
     };
 

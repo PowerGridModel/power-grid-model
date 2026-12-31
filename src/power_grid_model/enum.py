@@ -11,12 +11,14 @@ Note: these enumeration match the C++ arithmetic core, so don't change the value
 
 from power_grid_model._core.enum import (
     AngleMeasurementType,
+    BatchInitialization,
     Branch3Side,
     BranchSide,
     CalculationInitialization,
     CalculationMethod,
     CalculationType,
     ComponentAttributeFilterOptions,
+    ExperimentalFeatures,
     FaultPhase,
     FaultType,
     LoadGenType,
@@ -30,12 +32,14 @@ from power_grid_model._core.enum import (
 
 __all__ = [
     "AngleMeasurementType",
+    "BatchInitialization",
     "Branch3Side",
     "BranchSide",
     "CalculationInitialization",
     "CalculationMethod",
     "CalculationType",
     "ComponentAttributeFilterOptions",
+    "ExperimentalFeatures",
     "FaultPhase",
     "FaultType",
     "LoadGenType",

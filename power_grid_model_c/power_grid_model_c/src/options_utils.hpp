@@ -118,6 +118,19 @@ constexpr auto get_calculation_initialization(PGM_Options const& options) {
     }
 }
 
+constexpr auto get_batch_initialization(PGM_Options const& options) {
+    switch (options.batch_initialization) {
+        using enum power_grid_model::BatchInitialization;
+    case PGM_batch_initialization_independent:
+        return independent;
+    case PGM_batch_initialization_previous_scenario:
+        return previous_scenario;
+    default:
+        throw power_grid_model::BadRequestEnumValueError{"get_batch_initialization", "PGM_BatchInitialization",
+                                                         options.batch_initialization};
+    }
+}
+
 constexpr auto get_calculation_symmetry(PGM_Options const& options) {
     switch (options.symmetric) {
     case PGM_asymmetric:

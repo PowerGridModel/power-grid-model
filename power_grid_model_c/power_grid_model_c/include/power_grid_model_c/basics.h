@@ -108,6 +108,9 @@ typedef struct PGM_ValidationReport PGM_ValidationReport;
  */
 typedef struct PGM_Options PGM_Options;
 
+/** @brief Opaque owner of native calculation-state output buffers. */
+typedef struct PGM_StateOutput PGM_StateOutput;
+
 /**
  * @brief Opaque struct for the attribute meta class.
  *
@@ -264,6 +267,14 @@ enum PGM_CalculationInitialization {
     PGM_calculation_initialization_linear = 2,
     /** every bus at the average reference voltage of all sources with its phase shift */
     PGM_calculation_initialization_average_source = 3,
+};
+
+/**
+ * @brief Initialization strategy for consecutive batch power-flow scenarios.
+ */
+enum PGM_BatchInitialization {
+    PGM_batch_initialization_independent = 0,       /**< initialize every scenario independently */
+    PGM_batch_initialization_previous_scenario = 1, /**< reuse the previous successful scenario's voltages */
 };
 
 /**

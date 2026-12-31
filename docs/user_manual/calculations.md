@@ -443,6 +443,27 @@ power-grid-model automatically makes efficient calculations whenever possible.
 See the [Performance Guide](performance-guide.md#topology-caching) for ways to optimally use the performance
 optimizations.
 
+### Warm-starting time-series power flow
+
+For consecutive power-flow scenarios with similar operating conditions, set
+`batch_initialization=BatchInitialization.previous_scenario` to start from the previous successful scenario's
+converged voltages. This experimental option is enabled with
+`experimental_features=ExperimentalFeatures.enabled`:
+
+```python
+result = model.calculate_power_flow(
+    update_data=time_series,
+    batch_initialization=BatchInitialization.previous_scenario,
+    experimental_features=ExperimentalFeatures.enabled,
+)
+```
+
+Previous voltages take precedence over node `u_pu`/`u_angle`; those node attributes remain available as per-scenario
+starts and are used when no previous value exists. The first scenario in each contiguous parallel chunk starts cold,
+so changing the thread count can change iteration counts and results slightly (within the error tolerance). Newton-Raphson
+and iterative-current power flow use these starts; linear methods ignore them. A failed scenario leaves the next
+scenario in its chunk to start cold.
+
 ### Batch data set
 
 The parameters of the individual scenarios within a batch can be done by providing deltas compared to the existing state

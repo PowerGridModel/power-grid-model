@@ -45,6 +45,7 @@ class Options:
     tap_changing_strategy = OptionSetter(get_pgc().set_tap_changing_strategy)
     short_circuit_voltage_scaling = OptionSetter(get_pgc().set_short_circuit_voltage_scaling)
     calculation_initialization = OptionSetter(get_pgc().set_calculation_initialization)
+    batch_initialization = OptionSetter(get_pgc().set_batch_initialization)
     experimental_features = OptionSetter(get_pgc().set_experimental_features)
 
     @property
