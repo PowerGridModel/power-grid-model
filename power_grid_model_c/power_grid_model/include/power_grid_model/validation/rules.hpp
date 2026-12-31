@@ -228,6 +228,12 @@ template <typename EnumType>
     requires(std::is_enum_v<EnumType>)
 inline constexpr Enum<EnumType> is_enum;
 
+struct Unique {
+    static constexpr RuleCode code{RuleCode::not_unique};
+
+    constexpr bool operator()(bool is_unique) const { return !is_unique; }
+};
+
 struct GreaterOrEqual {
     static constexpr RuleCode code{RuleCode::not_greater_or_equal};
 
