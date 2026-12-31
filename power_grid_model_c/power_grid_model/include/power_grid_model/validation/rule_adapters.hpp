@@ -258,7 +258,7 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
 }
 
 template <class... ValueTypes, class RuleOrFactory>
-inline auto get_input_rule(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
+inline auto get_rule_from_rule_or_factory(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
     if constexpr (input_rule_factory_c<RuleOrFactory, ValueTypes...>) {
         return std::invoke(rule_or_factory, context);
     } else {
@@ -286,7 +286,7 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 constexpr auto indices = std::make_index_sequence<field_count>{};
-                auto const rule = detail::get_input_rule<Values...>(rule_or_factory, context);
+                auto const rule = detail::get_rule_from_rule_or_factory<Values...>(rule_or_factory, context);
                 auto invalid_ids =
                     detail::find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
@@ -302,10 +302,11 @@ inline RuleDefinition make_input_rule(TypedField<Value> field, RuleOrFactory rul
     return make_input_rule(std::tuple{field}, std::move(rule_or_factory), condition);
 }
 
-template <class... Values, class RuleType>
-inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields, RuleType rule,
+template <class... Values, class RuleOrFactory>
+inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields, RuleOrFactory rule_or_factory,
                                        ConditionalValidationType condition = ConditionalValidationType::always) {
     using FieldsTuple = decltype(fields);
+    using RuleType = detail::InputRuleType<RuleOrFactory, Values...>::type;
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
@@ -315,8 +316,9 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
         .code = RuleType::code,
         .fields = detail::get_field_names(fields),
         .apply =
-            [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                           Idx scenario_idx) {
+            [fields, rule_or_factory](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                      Idx scenario_idx) {
+                auto const rule = detail::get_rule_from_rule_or_factory<Values...>(rule_or_factory, context);
                 auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
                           std::move(invalid_ids));
@@ -325,10 +327,10 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
     };
 }
 
-template <class Value, class RuleType>
-inline RuleDefinition make_update_rule(TypedField<Value> field, RuleType rule,
+template <class Value, class RuleOrFactory>
+inline RuleDefinition make_update_rule(TypedField<Value> field, RuleOrFactory rule_or_factory,
                                        ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_update_rule(std::tuple{field}, std::move(rule), condition);
+    return make_update_rule(std::tuple{field}, std::move(rule_or_factory), condition);
 }
 
 inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components) {
@@ -341,18 +343,13 @@ inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::st
 inline RuleDefinition
 make_update_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components,
                           ConditionalValidationType condition = ConditionalValidationType::always) {
-    return {.code = RuleCode::invalid_id,
-            .fields = {field.name},
-            .apply =
-                [field, ref_components](std::string_view component_name, ValidationContext const& context,
-                                        Issues& issues, Idx scenario_idx) {
-                    rules::ValidId const rule{.id_to_component_element_map = context.id_to_component_element_map,
-                                              .ref_components = ref_components};
-                    auto invalid_ids =
-                        detail::find_invalid_update_ids(context, component_name, std::tuple{field}, rule, scenario_idx);
-                    add_issue(issues, RuleCode::invalid_id, component_name, field.name, std::move(invalid_ids));
-                },
-            .condition = condition};
+    return make_update_rule(
+        field,
+        [ref_components](ValidationContext const& context) {
+            return rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
+                                  .ref_components = ref_components};
+        },
+        condition);
 }
 
 inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID> field) {
