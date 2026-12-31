@@ -42,7 +42,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
             std::array<TestInput, 2> const rows{{{.id = 41, .value = power_grid_model::nan}, {.id = 42, .value = 1.0}}};
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, rows.size(), rows.size(), nullptr, rows.data());
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
@@ -60,7 +60,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
             dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
             dataset.add_attribute_buffer(TestComponent::name, TestInput::value_name, values.data());
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
@@ -74,7 +74,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
             auto dataset = make_empty_dataset(false, "input");
             dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
             dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-            ValidationContext context{.input = dataset};
+            ValidationContext const context{.input = dataset};
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
@@ -121,7 +121,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
         for (auto const& [condition, options, applied] : cases) {
             CAPTURE(static_cast<int>(condition));
             auto const rule = make_unary_rule<&TestInput::value>("value", mock_is_nan, condition);
-            ValidationContext context{.input = dataset, .options = options};
+            ValidationContext const context{.input = dataset, .options = options};
             Issues issues;
 
             rule.apply(TestComponent::name, context, issues, na_Idx);
@@ -135,7 +135,7 @@ TEST_CASE("Unary rule adapter behavior for input data") {
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, ids.size(), ids.size(), nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
 
         SUBCASE("default passes") {
             int calls{};
@@ -538,32 +538,23 @@ TEST_CASE("Unary rule adapter behavior for update data") {
     SUBCASE("Unary update rule adapter with asymmetric attributes") {
         struct Case {
             RealValue<asymmetric_t> update_value;
-            bool fully_updated;
             int expected_calls;
         };
-        // phases `b` and `c` of a partial update are nan and keep their (possibly invalid) input value,
-        // so such an element must not be tracked as updated
+        // A partial asymmetric update is evaluated unless all phases are nan.
         std::array const cases{
-            Case{.update_value = {1.0, 2.0, 3.0}, .fully_updated = true, .expected_calls = 1},
+            Case{.update_value = {1.0, 2.0, 3.0}, .expected_calls = 1},
             Case{.update_value = {power_grid_model::nan, power_grid_model::nan, power_grid_model::nan},
-                 .fully_updated = false,
                  .expected_calls = 0},
-            Case{.update_value = {1.0, power_grid_model::nan, power_grid_model::nan},
-                 .fully_updated = false,
-                 .expected_calls = 1},
-            Case{.update_value = {power_grid_model::nan, 1.0, power_grid_model::nan},
-                 .fully_updated = false,
-                 .expected_calls = 1},
-            Case{.update_value = {power_grid_model::nan, power_grid_model::nan, 1.0},
-                 .fully_updated = false,
-                 .expected_calls = 1},
-            Case{.update_value = {1.0, 1.0, power_grid_model::nan}, .fully_updated = false, .expected_calls = 1},
-            Case{.update_value = {1.0, power_grid_model::nan, 1.0}, .fully_updated = false, .expected_calls = 1},
-            Case{.update_value = {power_grid_model::nan, 1.0, 1.0}, .fully_updated = false, .expected_calls = 1},
-            Case{.update_value = {1.0, 2.0, power_grid_model::nan}, .fully_updated = false, .expected_calls = 1},
+            Case{.update_value = {1.0, power_grid_model::nan, power_grid_model::nan}, .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, 1.0, power_grid_model::nan}, .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, power_grid_model::nan, 1.0}, .expected_calls = 1},
+            Case{.update_value = {1.0, 1.0, power_grid_model::nan}, .expected_calls = 1},
+            Case{.update_value = {1.0, power_grid_model::nan, 1.0}, .expected_calls = 1},
+            Case{.update_value = {power_grid_model::nan, 1.0, 1.0}, .expected_calls = 1},
+            Case{.update_value = {1.0, 2.0, power_grid_model::nan}, .expected_calls = 1},
         };
 
-        for (auto const& [update_value, fully_updated, expected_calls] : cases) {
+        for (auto const& [update_value, expected_calls] : cases) {
             CAPTURE(update_value.transpose());
             std::array<TestInput, 1> const input_rows{
                 {{.id = 1, .asym_value = RealValue<asymmetric_t>{-1.0, -1.0, -1.0}}}};
@@ -585,10 +576,7 @@ TEST_CASE("Unary rule adapter behavior for update data") {
             Issues issues;
             rule.apply(TestComponent::name, context, issues, 0);
 
-            auto const& tracker =
-                context.always_updated_indices.at(TestComponent::name).at(TestUpdate::asym_value_name);
             CHECK(calls == expected_calls);
-            CHECK(tracker.indices == (fully_updated ? std::unordered_set<Idx>{0} : std::unordered_set<Idx>{}));
         }
     }
 }
@@ -631,7 +619,7 @@ TEST_CASE("Unary rule factory behavior") {
         auto const size = rows.size();
         auto dataset = make_empty_dataset(false, "input");
         dataset.add_buffer(TestComponent::name, size, size, nullptr, rows.data());
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
 
         make_rule(is_rule_not_satisfied).apply(TestComponent::name, context, issues, na_Idx);
 
@@ -649,7 +637,7 @@ TEST_CASE("Unary rule factory behavior") {
         auto const size = ids.size();
         dataset.add_buffer(TestComponent::name, size, size, nullptr, nullptr);
         dataset.add_attribute_buffer(TestComponent::name, TestInput::id_name, ids.data());
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
 
         make_rule(!is_rule_not_satisfied).apply(TestComponent::name, context, issues, na_Idx);
 
@@ -660,7 +648,7 @@ TEST_CASE("Unary rule factory behavior") {
 
     SUBCASE("empty dataset") {
         auto const dataset = make_empty_dataset(false, "input");
-        ValidationContext context{.input = dataset};
+        ValidationContext const context{.input = dataset};
 
         make_rule(true).apply(TestComponent::name, context, issues, na_Idx);
 
