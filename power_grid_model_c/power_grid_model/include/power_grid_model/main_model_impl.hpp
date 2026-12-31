@@ -312,12 +312,15 @@ class MainModelImpl {
             auto& y_bus_vec = main_core::get_y_bus<sym>(solver_preparation_context_.math_state);
             std::vector<SolverOutputType> solver_output;
             solver_output.reserve(get_n_math_solvers<ModelType>(state_));
-            std::vector<ModelStateGroupMapping> const state_mappings;
-            if constexpr (steady_state_solver_output_type<SolverOutputType>) {
-                if (state_request.y_bus || state_request.jacobian || state_request.nodal_state) {
-                    state_mappings = create_model_state_mappings<sym>(y_bus_vec);
+            auto const state_mappings = [&]() -> std::vector<ModelStateGroupMapping> {
+                if constexpr (steady_state_solver_output_type<SolverOutputType>) {
+                    if (state_request.y_bus || state_request.jacobian || state_request.nodal_state) {
+                        return create_model_state_mappings<sym>(y_bus_vec);
+                    }
                 }
-            }
+                return {};
+            }();
+
             for (Idx i = 0; i != get_n_math_solvers<ModelType>(state_); ++i) {
                 SolverOutputType result =
                     solve_(solvers[i], y_bus_vec[i], input[i], state_request.jacobian, state_request.nodal_state);
