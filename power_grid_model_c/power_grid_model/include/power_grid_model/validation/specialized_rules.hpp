@@ -47,6 +47,7 @@ inline RuleDefinition make_component_rule(RuleCode code, FieldsTuple fields, Eva
     auto const field_names = validation::detail::get_field_names(fields);
     return {
         .code = code,
+        .fields = field_names,
         .apply =
             [code, field_names, evaluator](std::string_view component, ValidationContext const& context, Issues& issues,
                                            Idx scenario) {
@@ -375,6 +376,7 @@ inline RuleDefinition make_current_angle_measurement_rule() {
 
 inline RuleDefinition make_mixed_sensor_rule() {
     return {.code = RuleCode::mixed_power_current_sensor,
+            .fields = {"measured_object", "measured_terminal_type"},
             .apply =
                 [](std::string_view component, ValidationContext const& context, Issues& issues, Idx) {
                     for (std::string_view const current_component : {"sym_current_sensor", "asym_current_sensor"}) {
@@ -389,6 +391,7 @@ inline RuleDefinition make_mixed_sensor_rule() {
 inline RuleDefinition make_global_current_voltage_angle_rule() {
     return {
         .code = RuleCode::missing_voltage_angle_measurement,
+        .fields = {"angle_measurement_type"},
         .apply =
             [](std::string_view component, ValidationContext const& context, Issues& issues, Idx scenario) {
                 auto result = detail::find_missing_voltage_angle_objects(component, context, scenario);
