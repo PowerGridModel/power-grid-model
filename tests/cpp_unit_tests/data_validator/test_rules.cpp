@@ -77,7 +77,6 @@ static_assert(rule_c<InInclusiveRange<1, 2>, IntS>);
 static_assert(rule_c<Boolean, IntS>);
 static_assert(rule_c<Enum<TestEnum>, TestEnum>);
 static_assert(rule_c<Enum<TestEnumWithNan>, TestEnumWithNan>);
-static_assert(rule_c<Unique, bool>);
 static_assert(!rule_c<NotBothZero, double>);
 
 static_assert(filtered_rule_c<FilteredValidId<int>, ID, int>);
@@ -232,12 +231,6 @@ TEST_CASE("Unary value rules map values to issues") {
                                     IntS{na_IntS}};
         constexpr std::array ids{ID{10}, ID{11}, ID{12}, ID{13}, ID{14}, ID{15}};
         check_unary_rule(rules::is_enum<power_grid_model::TestEnumWithNan>, values, ids, {13, 14});
-    }
-
-    SUBCASE("unique maps a failed insertion to the not-unique issue") {
-        constexpr std::array values{true, false, true};
-        constexpr std::array ids{ID{1}, ID{2}, ID{3}};
-        check_unary_rule(rules::Unique{}, values, ids, {2});
     }
 }
 

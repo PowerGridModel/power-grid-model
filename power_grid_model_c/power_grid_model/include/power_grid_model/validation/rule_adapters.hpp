@@ -258,7 +258,7 @@ inline std::vector<ID> find_invalid_update_ids(ValidationContext const& context,
 }
 
 template <class... ValueTypes, class RuleOrFactory>
-inline auto get_input_rule(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
+inline auto get_rule_from_rule_or_factory(RuleOrFactory const& rule_or_factory, ValidationContext const& context) {
     if constexpr (input_rule_factory_c<RuleOrFactory, ValueTypes...>) {
         return std::invoke(rule_or_factory, context);
     } else {
@@ -278,6 +278,7 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
     return {
         .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
         .apply =
             [fields, rule_or_factory](std::string_view component_name, ValidationContext const& context, Issues& issues,
                                       Idx /*scenario_idx*/) {
@@ -285,7 +286,7 @@ inline RuleDefinition make_input_rule(std::tuple<TypedField<Values>...> fields, 
                 auto const attributes = detail::get_attribute_views(context.get_input(), component_name, fields,
                                                                     ConstDataset::invalid_index);
                 constexpr auto indices = std::make_index_sequence<field_count>{};
-                auto const rule = detail::get_input_rule<Values...>(rule_or_factory, context);
+                auto const rule = detail::get_rule_from_rule_or_factory<Values...>(rule_or_factory, context);
                 auto invalid_ids =
                     detail::find_invalid_ids<RuleType, FieldsTuple>(attributes, ids, fields, rule, indices);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
@@ -301,10 +302,11 @@ inline RuleDefinition make_input_rule(TypedField<Value> field, RuleOrFactory rul
     return make_input_rule(std::tuple{field}, std::move(rule_or_factory), condition);
 }
 
-template <class... Values, class RuleType>
-inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields, RuleType rule,
+template <class... Values, class RuleOrFactory>
+inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields, RuleOrFactory rule_or_factory,
                                        ConditionalValidationType condition = ConditionalValidationType::always) {
     using FieldsTuple = decltype(fields);
+    using RuleType = detail::InputRuleType<RuleOrFactory, Values...>::type;
     constexpr std::size_t field_count = std::tuple_size_v<FieldsTuple>;
     static_assert(field_count >= 1, "At least one field is required.");
     static_assert(rules::rule_c<RuleType, Values...>, "Validation rule must support the typed fields.");
@@ -312,9 +314,11 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
                   "Missing-value rules apply to input validation, not update validation.");
     return {
         .code = RuleType::code,
+        .fields = detail::get_field_names(fields),
         .apply =
-            [fields, rule](std::string_view component_name, ValidationContext const& context, Issues& issues,
-                           Idx scenario_idx) {
+            [fields, rule_or_factory](std::string_view component_name, ValidationContext const& context, Issues& issues,
+                                      Idx scenario_idx) {
+                auto const rule = detail::get_rule_from_rule_or_factory<Values...>(rule_or_factory, context);
                 auto invalid_ids = detail::find_invalid_update_ids(context, component_name, fields, rule, scenario_idx);
                 add_issue(issues, RuleType::code, component_name, detail::get_field_names(fields),
                           std::move(invalid_ids));
@@ -323,10 +327,10 @@ inline RuleDefinition make_update_rule(std::tuple<TypedField<Values>...> fields,
     };
 }
 
-template <class Value, class RuleType>
-inline RuleDefinition make_update_rule(TypedField<Value> field, RuleType rule,
+template <class Value, class RuleOrFactory>
+inline RuleDefinition make_update_rule(TypedField<Value> field, RuleOrFactory rule_or_factory,
                                        ConditionalValidationType condition = ConditionalValidationType::always) {
-    return make_update_rule(std::tuple{field}, std::move(rule), condition);
+    return make_update_rule(std::tuple{field}, std::move(rule_or_factory), condition);
 }
 
 inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components) {
@@ -334,6 +338,18 @@ inline RuleDefinition make_valid_id_rule(TypedField<ID> field, std::span<std::st
         return rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
                               .ref_components = ref_components};
     });
+}
+
+inline RuleDefinition
+make_update_valid_id_rule(TypedField<ID> field, std::span<std::string_view const> ref_components,
+                          ConditionalValidationType condition = ConditionalValidationType::always) {
+    return make_update_rule(
+        field,
+        [ref_components](ValidationContext const& context) {
+            return rules::ValidId{.id_to_component_element_map = context.id_to_component_element_map,
+                                  .ref_components = ref_components};
+        },
+        condition);
 }
 
 inline RuleDefinition make_voltage_regulator_target_const_pq_rule(TypedField<ID> field) {
@@ -363,6 +379,7 @@ make_filtered_valid_id_rule(TypedField<ID> field, TypedField<FilterType> filter_
 inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
     return {
         .code = RuleCode::not_unique,
+        .fields = {field.name},
         .apply =
             [field](std::string_view component_name, ValidationContext const& context, Issues& issues, Idx) {
                 auto const ids = meta_data::get_component_ids_view(context.get_input(), component_name);
@@ -389,13 +406,13 @@ inline RuleDefinition make_unique_field_rule(TypedField<ID> field) {
 }
 
 inline void check_input_ids(ValidationContext& context, Issues& issues) {
-    using RuleType = rules::Unique;
     using ComponentTypeToBadIDsMap = std::unordered_map<std::string_view, std::set<ID>>;
 
     auto const& dataset = context.get_input();
     Idx const total_elements = detail::get_total_input_elements(dataset);
     auto& id_to_component_element_map = context.id_to_component_element_map;
     id_to_component_element_map.reserve(narrow_cast<std::size_t>(total_elements));
+    ComponentTypeToBadIDsMap component_type_to_missing_ids_map;
     ComponentTypeToBadIDsMap component_type_to_bad_ids_map;
 
     auto const component_names =
@@ -408,9 +425,13 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
     for (std::string_view const component_name : component_names) {
         auto const ids = meta_data::get_component_ids_view(dataset, component_name);
         for (auto const [idx, id] : std::views::zip(IdxRange{std::ranges::ssize(ids)}, ids)) {
+            if (is_nan(id)) {
+                component_type_to_missing_ids_map[component_name].insert(id);
+                continue;
+            }
             auto const [it, inserted] = id_to_component_element_map.try_emplace(
                 id, detail::ComponentElement{.component_type = component_name, .element_idx = idx});
-            if (std::invoke(RuleType{}, inserted)) {
+            if (!inserted) {
                 component_type_to_bad_ids_map[it->second.component_type].insert(id);
                 component_type_to_bad_ids_map[component_name].insert(id);
             }
@@ -419,9 +440,14 @@ inline void check_input_ids(ValidationContext& context, Issues& issues) {
 
     // report issues for each component if there are any bad IDs
     for (std::string_view const component_name : component_names) {
+        if (auto const it = component_type_to_missing_ids_map.find(component_name);
+            it != component_type_to_missing_ids_map.end()) {
+            add_issue(issues, RuleCode::missing_value, component_name, "id",
+                      std::vector<ID>(it->second.begin(), it->second.end()));
+        }
         if (auto const it = component_type_to_bad_ids_map.find(component_name);
             it != component_type_to_bad_ids_map.end()) {
-            add_issue(issues, RuleType::code, component_name, "id",
+            add_issue(issues, RuleCode::not_unique, component_name, "id",
                       std::vector<ID>(it->second.begin(), it->second.end()));
         }
     }
