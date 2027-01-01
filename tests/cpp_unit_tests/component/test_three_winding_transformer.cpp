@@ -741,7 +741,6 @@ double expected_adjusted_tap_value(double tap_pos, double tap_min, double tap_ma
 
 struct ExpectedZeroSequence {
     std::array<BranchCalcParam<symmetric_t>, 3> arm;
-    DoubleComplex core;
 };
 
 ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransformerInput const& input,
@@ -816,7 +815,7 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
                       is_nan(input.x_grounding_3) ? 0.0 : input.x_grounding_3},
     };
 
-    ExpectedZeroSequence result{.arm = {}, .core = core};
+    ExpectedZeroSequence result{};
     for (size_t i = 0; i != result.arm.size(); ++i) {
         double const z_abs = cabs(uk[i]) * voltage[0] * voltage[0] / sn[i];
         double const z_real = pk[i] * voltage[0] * voltage[0] / sn[i] / sn[i];
@@ -862,6 +861,9 @@ ExpectedZeroSequence independently_expected_zero_sequence(ThreeWindingTransforme
                 DoubleComplex{0.0, -transformer_low_susceptance_ratio * sn[i] / base_power_3p / cabs(uk[i])};
         }
     }
+    for (auto& arm : result.arm) {
+        arm.ytt() += core / 3.0;
+    }
     return result;
 }
 
@@ -879,7 +881,6 @@ void check_zero_sequence(ThreeWindingTransformerInput const& input, std::array<d
                 CHECK((cabs(value) < numerical_tolerance).all());
             }
         }
-        CHECK((cabs(transformer.calc_core_param<asymmetric_t>()) < numerical_tolerance).all());
         return;
     }
     for (size_t arm = 0; arm != actual.size(); ++arm) {
@@ -892,10 +893,6 @@ void check_zero_sequence(ThreeWindingTransformerInput const& input, std::array<d
             CHECK(cabs(y012(2, 0)) < numerical_tolerance);
         }
     }
-    ComplexTensor<asymmetric_t> const core012 = dot(inverse, transformer.calc_core_param<asymmetric_t>(), matrix);
-    CHECK(cabs(core012(0, 0) - expected.core) < numerical_tolerance);
-    CHECK(cabs(core012(1, 1)) < numerical_tolerance);
-    CHECK(cabs(core012(2, 2)) < numerical_tolerance);
 }
 
 constexpr bool is_wye(WindingType winding) { return winding == WindingType::wye || winding == WindingType::wye_n; }
@@ -1064,8 +1061,6 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
         auto const reference_params = reference.calc_param<asymmetric_t>();
         ComplexTensor<asymmetric_t> const matrix = get_sym_matrix();
         ComplexTensor<asymmetric_t> const inverse = get_sym_matrix_inv();
-        DoubleComplex const reference_core = dot(inverse, reference.calc_core_param<asymmetric_t>(), matrix)(0, 0);
-
         std::array<std::array<size_t, 3>, 6> const permutations{{
             {0, 1, 2},
             {0, 2, 1},
@@ -1088,8 +1083,6 @@ TEST_CASE("Three winding transformer zero sequence winding model") {
                     CHECK(cabs(actual_zero - expected_zero) < numerical_tolerance);
                 }
             }
-            DoubleComplex const actual_core = dot(inverse, transformer.calc_core_param<asymmetric_t>(), matrix)(0, 0);
-            CHECK(cabs(actual_core - reference_core) < numerical_tolerance);
         }
     }
 

@@ -463,6 +463,10 @@ class ThreeWindingTransformer : public Branch3 {
                 result[i].yff() += DoubleComplex{0.0, low_susceptance};
             }
         }
+        DoubleComplex const core_admittance_per_arm = zero_sequence_core_admittance() / 3.0;
+        for (auto& arm_param : result) {
+            arm_param.ytt() += core_admittance_per_arm;
+        }
         return result;
     }
 
@@ -486,11 +490,6 @@ class ThreeWindingTransformer : public Branch3 {
             }
         }
         return result;
-    }
-    ComplexTensor<asymmetric_t> asym_calc_core_param() const final {
-        ComplexTensor<asymmetric_t> y012;
-        y012 << zero_sequence_core_admittance(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0;
-        return dot(get_sym_matrix(), y012, get_sym_matrix_inv());
     }
 };
 
