@@ -276,6 +276,8 @@ class CodeGenerator:
                 output_suffix = template_path.with_suffix("").suffix
                 output_dir = template_path.parent.relative_to(TEMPLATE_DIR)
                 for data_path in DATA_DIR.glob(f"{template_name}/*.json"):
+                    if output_dir.parts[-2:] == ("validation", "fields") and data_path.stem not in {"input", "update"}:
+                        continue
                     output_name = f"{output_prefix}{data_path.with_suffix(output_suffix).name}"
                     output_path = self.base_output_path / output_dir / output_name
                     output_path.parent.mkdir(parents=True, exist_ok=True)
