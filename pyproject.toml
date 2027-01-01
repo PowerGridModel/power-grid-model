@@ -71,6 +71,7 @@ doc = [
     "pandas; python_version >= '3.13'",
     "gitpython; python_version >= '3.13'",
     "pylint; python_version >= '3.13'",
+    "docutils>=0.23.1; python_version >= '3.13'",
 ]
 
 [project.urls]
