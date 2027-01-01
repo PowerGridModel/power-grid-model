@@ -505,4 +505,53 @@ TEST_CASE("Short circuit source admittance follows the voltage factor") {
     CHECK(cabs(maximum_output.fault[0].i_fault - high_voltage_minimum_output.fault[0].i_fault) < numerical_tolerance);
 }
 
+TEST_CASE("Solid ground faults at a source bus use the full sequence impedance") {
+    MathModelTopology topology;
+    topology.slack_bus = 0;
+    topology.phase_shift = {0.0};
+    topology.sources_per_bus = {from_sparse, {0, 1}};
+    topology.shunts_per_bus = {from_sparse, {0, 0}};
+    topology.load_gens_per_bus = {from_sparse, {0, 0}};
+    DenseGroupedIdxVector const fault_buses = {from_sparse, {0, 1}};
+
+    DoubleComplex const y1{10.0 - 50.0i};
+    DoubleComplex const z1{1.0 / y1};
+    double constexpr z01_ratio = 1.2;
+    DoubleComplex const z0{z01_ratio * z1};
+    MathModelParam<asymmetric_t> parameters;
+    parameters.source_param = {{.y1 = y1, .y0 = y1 / z01_ratio}};
+
+    YBus<asymmetric_t> const y_bus{topology, std::move(parameters)};
+    ShortCircuitSolver<asymmetric_t> solver{y_bus, topology};
+    DoubleComplex const solid_fault_admittance{std::numeric_limits<double>::infinity(),
+                                               std::numeric_limits<double>::infinity()};
+    double constexpr voltage_factor = 1.1;
+
+    auto const run_fault = [&](FaultType fault_type, FaultPhase fault_phase) {
+        ShortCircuitInput input;
+        input.source = {{voltage_factor, 0.0}};
+        input.fault_buses = fault_buses;
+        input.faults = {{.y_fault = solid_fault_admittance, .fault_type = fault_type, .fault_phase = fault_phase}};
+        return solver.run_short_circuit(y_bus, input);
+    };
+
+    SUBCASE("Single phase to ground") {
+        auto const output = run_fault(single_phase_to_ground, FaultPhase::a);
+        DoubleComplex const expected_phase_current = 3.0 / (2.0 * z1 + z0);
+        CHECK(cabs(output.fault[0].i_fault(0) - expected_phase_current) < numerical_tolerance);
+        CHECK(cabs(output.fault[0].i_fault(1)) < numerical_tolerance);
+        CHECK(cabs(output.fault[0].i_fault(2)) < numerical_tolerance);
+    }
+
+    SUBCASE("Two phase to ground") {
+        auto const output = run_fault(two_phase_to_ground, FaultPhase::bc);
+        DoubleComplex const i1 = 1.0 / (z1 + z1 * z0 / (z1 + z0));
+        DoubleComplex const i0 = -i1 * z1 / (z1 + z0);
+        DoubleComplex const i2 = -i1 * z0 / (z1 + z0);
+        ComplexValue<asymmetric_t> const expected_current{i0 + i1 + i2, i0 + i1 * a * a + i2 * a,
+                                                          i0 + i1 * a + i2 * a * a};
+        check_close<asymmetric_t>(output.fault[0].i_fault, expected_current);
+    }
+}
+
 } // namespace power_grid_model::math_solver
