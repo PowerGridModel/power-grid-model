@@ -51,7 +51,9 @@
 #include <ranges>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -157,6 +159,116 @@ class MainModelImpl {
         }
     }
 
+    template <class CompType> void record_cache_change(Idx2D const& idx, UpdateChange const& changed) {
+        constexpr auto comp_index = ModelType::template index_of_component<CompType>;
+        if (changed.param || changed.topo) {
+            std::get<comp_index>(solvers_cache_status_.changed_components_indices()).push_back(idx);
+        }
+        solvers_cache_status_.update(changed);
+    }
+
+    template <class CompType> void reconcile_missing_component_with_previous() {
+        constexpr auto comp_index = ModelType::template index_of_component<CompType>;
+        auto& prev_updates = std::get<comp_index>(previous_scenario_inverse_update_);
+        auto& prev_seq = std::get<comp_index>(previous_scenario_sequence_);
+
+        for (std::size_t i = 0; i < prev_updates.size(); ++i) {
+            auto const& idx = prev_seq[i];
+            auto const& base_comp = main_core::get_component<CompType>(state_.components, idx);
+            CompType prev_comp = base_comp;
+            (void)prev_comp.update(prev_updates[i]);
+            UpdateChange const diff = prev_comp.update(base_comp.inverse(prev_updates[i]));
+            record_cache_change<CompType>(idx, diff);
+        }
+
+        prev_updates.clear();
+        prev_seq.clear();
+    }
+
+    template <class CompType, non_owning_view_c Updates>
+    void update_component_with_previous(Updates updates, std::span<Idx2D const> sequence_idx) {
+        constexpr auto comp_index = ModelType::template index_of_component<CompType>;
+        assert(construction_complete_);
+        assert(std::ranges::ssize(sequence_idx) == std::ranges::ssize(updates));
+
+        auto& prev_updates = std::get<comp_index>(previous_scenario_inverse_update_);
+        auto& prev_seq = std::get<comp_index>(previous_scenario_sequence_);
+
+        if (prev_updates.empty()) {
+            update_component<CompType, cached_update_t>(updates, sequence_idx);
+            return;
+        }
+        if (sequence_idx.empty()) {
+            reconcile_missing_component_with_previous<CompType>();
+            return;
+        }
+
+        main_core::update::update_inverse<CompType>(
+            state_.components, updates, std::back_inserter(std::get<comp_index>(cached_inverse_update_)), sequence_idx);
+
+        if (std::ranges::equal(prev_seq, sequence_idx)) {
+            auto it = std::ranges::begin(updates);
+            for (std::size_t i = 0; i < prev_updates.size(); ++i, ++it) {
+                auto const& idx = sequence_idx[i];
+                typename CompType::UpdateType const update_data = *it;
+                auto& comp = main_core::get_component<CompType>(state_.components, idx);
+                assert(state_.components.get_id_by_idx(idx) == comp.id());
+
+                CompType prev_comp = comp;
+                (void)prev_comp.update(prev_updates[i]);
+
+                UpdateChange const base_changed = comp.update(update_data);
+                cached_state_changes_ = cached_state_changes_ || base_changed;
+
+                UpdateChange const diff_prev = prev_comp.update(comp.inverse(prev_updates[i]));
+                UpdateChange const diff_curr = prev_comp.update(comp.inverse(update_data));
+                record_cache_change<CompType>(idx, diff_prev || diff_curr);
+            }
+        } else {
+            std::unordered_map<Idx2D, std::size_t, Idx2DHash> prev_map;
+            prev_map.reserve(prev_seq.size());
+            std::vector<CompType> prev_comps;
+            prev_comps.reserve(prev_seq.size());
+            for (std::size_t i = 0; i < prev_seq.size(); ++i) {
+                auto const& idx = prev_seq[i];
+                CompType prev_comp = main_core::get_component<CompType>(state_.components, idx);
+                (void)prev_comp.update(prev_updates[i]);
+                prev_comps.push_back(prev_comp);
+                prev_map.emplace(idx, i);
+            }
+
+            auto it = std::ranges::begin(updates);
+            for (std::size_t i = 0; i < sequence_idx.size(); ++i, ++it) {
+                auto const& idx = sequence_idx[i];
+                typename CompType::UpdateType const update_data = *it;
+                auto& comp = main_core::get_component<CompType>(state_.components, idx);
+                assert(state_.components.get_id_by_idx(idx) == comp.id());
+
+                UpdateChange const base_changed = comp.update(update_data);
+                cached_state_changes_ = cached_state_changes_ || base_changed;
+
+                if (auto const found = prev_map.find(idx); found != prev_map.end()) {
+                    auto const prev_idx = found->second;
+                    UpdateChange const diff_prev = prev_comps[prev_idx].update(comp.inverse(prev_updates[prev_idx]));
+                    UpdateChange const diff_curr = prev_comps[prev_idx].update(comp.inverse(update_data));
+                    record_cache_change<CompType>(idx, diff_prev || diff_curr);
+                    prev_map.erase(found);
+                } else {
+                    record_cache_change<CompType>(idx, base_changed);
+                }
+            }
+
+            for (auto const& [idx, prev_idx] : prev_map) {
+                auto const& base_comp = main_core::get_component<CompType>(state_.components, idx);
+                UpdateChange const diff = prev_comps[prev_idx].update(base_comp.inverse(prev_updates[prev_idx]));
+                record_cache_change<CompType>(idx, diff);
+            }
+        }
+
+        prev_updates.clear();
+        prev_seq.clear();
+    }
+
     // entry point overload to update one row or column based component type
     template <class CompType, cache_type_c CacheType>
     void update_component_row_col(ConstDataset const& update_data, Idx pos, std::span<Idx2D const> sequence_idx) {
@@ -173,15 +285,46 @@ class MainModelImpl {
     template <cache_type_c CacheType, typename SequenceIdxMap>
         requires(std::same_as<SequenceIdxMap, SequenceIdx> || std::same_as<SequenceIdxMap, SequenceIdxView>)
     void update_components(ConstDataset const& update_data, Idx pos, SequenceIdxMap const& sequence_idx_map) {
-        ModelType::run_functor_with_all_component_types_return_void(
-            [this, pos, &update_data, &sequence_idx_map]<typename CT>() {
-                this->update_component_row_col<CT, CacheType>(
-                    update_data, pos, std::get<ModelType::template index_of_component<CT>>(sequence_idx_map));
-            });
+        if constexpr (!CacheType::value) {
+            flush_previous_scenario_cache();
+        }
+        try {
+            ModelType::run_functor_with_all_component_types_return_void(
+                [this, pos, &update_data, &sequence_idx_map]<typename CT>() {
+                    constexpr auto comp_index = ModelType::template index_of_component<CT>;
+                    auto const seq = std::span<Idx2D const>{std::get<comp_index>(sequence_idx_map)};
+                    if constexpr (CacheType::value) {
+                        bool updated = false;
+                        update_data.for_each_component<meta_data::update_getter_s, CT>(
+                            [this, seq, &updated](auto const& span) {
+                                updated = true;
+                                this->update_component_with_previous<CT>(span, seq);
+                            },
+                            pos);
+                        if (!updated) {
+                            this->reconcile_missing_component_with_previous<CT>();
+                        }
+                    } else {
+                        this->update_component_row_col<CT, CacheType>(update_data, pos, seq);
+                    }
+                });
+            if constexpr (CacheType::value) {
+                previous_scenario_state_changes_ = {};
+            }
+        } catch (...) {
+            if constexpr (CacheType::value) {
+                flush_previous_scenario_cache();
+                solvers_cache_status_.update(cached_state_changes_);
+            }
+            throw;
+        }
     }
 
     // overload to update all components in the first scenario (e.g. permanent update)
     template <cache_type_c CacheType> void update_components(ConstDataset const& update_data) {
+        if constexpr (!CacheType::value) {
+            flush_previous_scenario_cache();
+        }
         auto const components_to_update = get_components_to_update(update_data);
         auto const update_independence =
             main_core::update::independence::check_update_independence<ModelType>(state_.components, update_data);
@@ -242,10 +385,30 @@ class MainModelImpl {
         constexpr auto component_index = ModelType::template index_of_component<CompType>;
 
         auto& cached_inverse_update = std::get<component_index>(cached_inverse_update_);
+        auto& prev_update = std::get<component_index>(previous_scenario_inverse_update_);
+        auto& prev_seq = std::get<component_index>(previous_scenario_sequence_);
         auto const& component_sequence = std::get<component_index>(sequence_idx);
 
         if (!cached_inverse_update.empty()) {
-            update_component<CompType, permanent_update_t>(by_ref(cached_inverse_update), component_sequence);
+            bool const cache_valid = is_any_cache_valid();
+            if (cache_valid) {
+                prev_update.clear();
+                prev_update.reserve(cached_inverse_update.size());
+                main_core::update::update_inverse<CompType>(state_.components, by_ref(cached_inverse_update),
+                                                            std::back_inserter(prev_update), component_sequence);
+                prev_seq.assign(component_sequence.begin(), component_sequence.end());
+
+                // Restore component state back to base without touching solvers_cache_status_;
+                // the cache still reflects the previous scenario and will be reconciled against the next update.
+                std::vector<Idx2D> unused_changed;
+                (void)main_core::update::update_component<CompType>(state_.components, by_ref(cached_inverse_update),
+                                                                    std::back_inserter(unused_changed),
+                                                                    component_sequence);
+            } else {
+                prev_update.clear();
+                prev_seq.clear();
+                update_component<CompType, permanent_update_t>(by_ref(cached_inverse_update), component_sequence);
+            }
             cached_inverse_update.clear();
         }
     }
@@ -253,11 +416,22 @@ class MainModelImpl {
   public:
     // restore the initial values of all components
     void restore_components(SequenceIdxView const& sequence_idx) {
-        ModelType::run_functor_with_all_component_types_return_void(
-            [this, &sequence_idx]<typename CompType>() { this->restore_component<CompType>(sequence_idx); });
+        try {
+            ModelType::run_functor_with_all_component_types_return_void(
+                [this, &sequence_idx]<typename CompType>() { this->restore_component<CompType>(sequence_idx); });
+        } catch (...) {
+            clear_previous_scenario_cache();
+            solvers_cache_status_.update(cached_state_changes_);
+            cached_state_changes_ = {};
+            throw;
+        }
 
-        solvers_cache_status_.update(cached_state_changes_);
-        // we can probably reset topo, solvers and ybus here
+        if (is_any_cache_valid()) {
+            previous_scenario_state_changes_ = previous_scenario_state_changes_ || cached_state_changes_;
+        } else {
+            clear_previous_scenario_cache();
+            solvers_cache_status_.update(cached_state_changes_);
+        }
         cached_state_changes_ = {};
     }
 
@@ -351,31 +525,38 @@ class MainModelImpl {
     // Single calculation, propagating the results to result_data
     void calculate(Options options, bool cache_run, MutableDataset const& result_data, Logger& logger) {
         assert(construction_complete_);
+        flush_previous_scenario_cache();
 
-        if (options.calculation_type == CalculationType::short_circuit) {
-            auto const faults = state_.components.template citer<Fault>();
-            auto const is_three_phase = std::ranges::all_of(
-                faults, [](Fault const& fault) { return fault.get_fault_type() == FaultType::three_phase; });
-            options.calculation_symmetry =
-                is_three_phase ? CalculationSymmetry::symmetric : CalculationSymmetry::asymmetric;
+        try {
+            if (options.calculation_type == CalculationType::short_circuit) {
+                auto const faults = state_.components.template citer<Fault>();
+                auto const is_three_phase = std::ranges::all_of(
+                    faults, [](Fault const& fault) { return fault.get_fault_type() == FaultType::three_phase; });
+                options.calculation_symmetry =
+                    is_three_phase ? CalculationSymmetry::symmetric : CalculationSymmetry::asymmetric;
+            }
+
+            if (options.calculation_type == CalculationType::power_flow &&
+                options.calculation_method != CalculationMethod::newton_raphson &&
+                state_.components.template size<VoltageRegulator>() > 0) {
+                throw InvalidCalculationMethod{};
+            }
+
+            calculation_type_symmetry_func_selector(
+                options.calculation_type, options.calculation_symmetry,
+                [cache_run]<calculation_type_tag calculation_type, symmetry_tag sym>(
+                    MainModelImpl& main_model_, Options const& options_, MutableDataset const& result_data_,
+                    Logger& logger) {
+                    main_model_.output_result(
+                        main_model_.calculate_with_optimizer<calculation_type, sym>(options_, cache_run, logger),
+                        result_data_, logger);
+                },
+                *this, options, result_data, logger);
+        } catch (...) {
+            clear_previous_scenario_cache();
+            solvers_cache_status_.update(cached_state_changes_);
+            throw;
         }
-
-        if (options.calculation_type == CalculationType::power_flow &&
-            options.calculation_method != CalculationMethod::newton_raphson &&
-            state_.components.template size<VoltageRegulator>() > 0) {
-            throw InvalidCalculationMethod{};
-        }
-
-        calculation_type_symmetry_func_selector(
-            options.calculation_type, options.calculation_symmetry,
-            [cache_run]<calculation_type_tag calculation_type, symmetry_tag sym>(
-                MainModelImpl& main_model_, Options const& options_, MutableDataset const& result_data_,
-                Logger& logger) {
-                main_model_.output_result(
-                    main_model_.calculate_with_optimizer<calculation_type, sym>(options_, cache_run, logger),
-                    result_data_, logger);
-            },
-            *this, options, result_data, logger);
     }
 
   public:
@@ -466,6 +647,30 @@ class MainModelImpl {
         ModelType::run_functor_with_all_component_types_return_void(output_func);
     }
 
+    bool is_any_cache_valid() const {
+        return solvers_cache_status_.is_topology_valid() ||
+               solvers_cache_status_.template is_parameter_valid<symmetric_t>() ||
+               solvers_cache_status_.template is_parameter_valid<asymmetric_t>();
+    }
+
+    bool has_previous_scenario_cache() const {
+        return std::apply([](auto const&... updates) { return (!updates.empty() || ...); },
+                          previous_scenario_inverse_update_);
+    }
+
+    void clear_previous_scenario_cache() {
+        std::apply([](auto&... updates) { (updates.clear(), ...); }, previous_scenario_inverse_update_);
+        std::ranges::for_each(previous_scenario_sequence_, [](auto& seq) { seq.clear(); });
+        previous_scenario_state_changes_ = {};
+    }
+
+    void flush_previous_scenario_cache() {
+        if (has_previous_scenario_cache()) {
+            solvers_cache_status_.update(previous_scenario_state_changes_);
+            clear_previous_scenario_cache();
+        }
+    }
+
     double system_frequency_;
     MetaData const* meta_data_;
 
@@ -477,6 +682,11 @@ class MainModelImpl {
 
     OwnedUpdateDataset cached_inverse_update_{};
     UpdateChange cached_state_changes_{};
+    // Stores the inverse of the restore update (i.e. previous scenario's effective updates relative to base)
+    // alongside the corresponding sequence indices and state changes for reconciling consecutive scenarios.
+    OwnedUpdateDataset previous_scenario_inverse_update_{};
+    SequenceIdx previous_scenario_sequence_{};
+    UpdateChange previous_scenario_state_changes_{};
     bool has_node_injection_sensors_{false}; // TODO(jguo): cleanup v2 node single link registration path
 #ifndef NDEBUG
     // construction_complete is used for debug assertions only

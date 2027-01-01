@@ -865,4 +865,181 @@ TEST_CASE("API model - Incomplete scenario update followed by complete") {
     }
 }
 
+namespace {
+auto batch_cache_input_json() {
+    return R"json({
+  "version": "1.0",
+  "type": "input",
+  "is_batch": false,
+  "attributes": {},
+  "data": {
+    "node": [
+      {"id": 1, "u_rated": 10000},
+      {"id": 2, "u_rated": 10000},
+      {"id": 3, "u_rated": 400},
+      {"id": 4, "u_rated": 10000}
+    ],
+    "source": [
+      {"id": 10, "node": 1, "status": 1, "u_ref": 1.0, "sk": 1e12}
+    ],
+    "line": [
+      {"id": 20, "from_node": 1, "to_node": 2, "from_status": 1, "to_status": 1, "r1": 1.0, "x1": 0.5, "c1": 0.0, "tan1": 0.0, "r0": 1.0, "x0": 0.5, "c0": 0.0, "tan0": 0.0, "i_n": 1000},
+      {"id": 21, "from_node": 1, "to_node": 4, "from_status": 1, "to_status": 1, "r1": 2.0, "x1": 1.0, "c1": 0.0, "tan1": 0.0, "r0": 2.0, "x0": 1.0, "c0": 0.0, "tan0": 0.0, "i_n": 1000},
+      {"id": 22, "from_node": 4, "to_node": 2, "from_status": 1, "to_status": 1, "r1": 1.5, "x1": 0.8, "c1": 0.0, "tan1": 0.0, "r0": 1.5, "x0": 0.8, "c0": 0.0, "tan0": 0.0, "i_n": 1000}
+    ],
+    "transformer": [
+      {"id": 30, "from_node": 2, "to_node": 3, "from_status": 1, "to_status": 1, "u1": 10000, "u2": 400, "sn": 400000, "uk": 0.04, "pk": 4000, "i0": 0.0, "p0": 0.0, "winding_from": 2, "winding_to": 1, "clock": 11, "tap_side": 0, "tap_pos": 0, "tap_min": -2, "tap_max": 2, "tap_nom": 0, "tap_size": 250}
+    ],
+    "sym_load": [
+      {"id": 40, "node": 3, "status": 1, "type": 0, "p_specified": 100000, "q_specified": 20000},
+      {"id": 41, "node": 4, "status": 1, "type": 0, "p_specified": 50000, "q_specified": 10000}
+    ]
+  }
+})json";
+}
+
+auto run_and_get_node_u_pu(Model& model, Idx n_nodes, DatasetConst const* update_data = nullptr,
+                           Idx scenario_count = 1) {
+    std::vector<double> u_pu(static_cast<std::size_t>(scenario_count * n_nodes), nan);
+    DatasetMutable output{"sym_output", update_data != nullptr, scenario_count};
+    output.add_buffer("node", n_nodes, scenario_count * n_nodes, nullptr, nullptr);
+    output.add_attribute_buffer("node", "u_pu", u_pu.data());
+    auto const options = get_default_options(PGM_symmetric, PGM_newton_raphson);
+    if (update_data != nullptr) {
+        model.calculate(options, output, *update_data);
+    } else {
+        model.calculate(options, output);
+    }
+    return u_pu;
+}
+
+void check_batch_matches_single_references(std::string const& input_json,
+                                           std::vector<std::string> const& scenario_jsons, Idx n_nodes,
+                                           DatasetConst const& batch_update_data) {
+    auto const owning_input = load_dataset(input_json);
+    Model batch_model{50.0, owning_input.dataset};
+    auto const batch_u =
+        run_and_get_node_u_pu(batch_model, n_nodes, &batch_update_data, static_cast<Idx>(scenario_jsons.size()));
+
+    for (std::size_t s = 0; s < scenario_jsons.size(); ++s) {
+        CAPTURE(s);
+        Model ref_model{50.0, owning_input.dataset};
+        auto const owning_update = load_dataset(scenario_jsons[s]);
+        ref_model.update(owning_update.dataset);
+        auto const ref_u = run_and_get_node_u_pu(ref_model, n_nodes);
+        for (Idx i = 0; i < n_nodes; ++i) {
+            CAPTURE(i);
+            if (is_nan(ref_u[static_cast<std::size_t>(i)])) {
+                CHECK(is_nan(batch_u[s * static_cast<std::size_t>(n_nodes) + static_cast<std::size_t>(i)]));
+            } else {
+                CHECK(batch_u[s * static_cast<std::size_t>(n_nodes) + static_cast<std::size_t>(i)] ==
+                      doctest::Approx(ref_u[static_cast<std::size_t>(i)]));
+            }
+        }
+    }
+}
+} // namespace
+
+TEST_CASE("Test consecutive batch scenario caching") {
+    constexpr Idx n_nodes = 4;
+    auto const input_json = batch_cache_input_json();
+
+    SUBCASE("Consecutive identical non-base topology and varying transformer taps") {
+        auto const batch_json = R"json({
+  "version": "1.0",
+  "type": "update",
+  "is_batch": true,
+  "attributes": {},
+  "data": [
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 2}]},
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 2}]},
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": -1}]},
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": -1}]},
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 0}]}
+  ]
+})json";
+        auto const owning_batch = load_dataset(batch_json);
+        std::vector<std::string> const refs = {
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":2}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":2}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":-1}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":-1}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":0}]}})json",
+        };
+        check_batch_matches_single_references(input_json, refs, n_nodes, owning_batch.dataset);
+    }
+
+    SUBCASE("Missing component and differing ID subsets across scenarios") {
+        auto const batch_json = R"json({
+  "version": "1.0",
+  "type": "update",
+  "is_batch": true,
+  "attributes": {},
+  "data": [
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 2}]},
+    {"line": [{"id": 22, "from_status": 0}]},
+    {"sym_load": [{"id": 40, "p_specified": 150000}]},
+    {"line": [{"id": 20, "from_status": 0}, {"id": 22, "from_status": 0}]}
+  ]
+})json";
+        auto const owning_batch = load_dataset(batch_json);
+        std::vector<std::string> const refs = {
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}],"transformer":[{"id":30,"tap_pos":2}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":22,"from_status":0}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"sym_load":[{"id":40,"p_specified":150000}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0},{"id":22,"from_status":0}]}})json",
+        };
+        check_batch_matches_single_references(input_json, refs, n_nodes, owning_batch.dataset);
+    }
+
+    SUBCASE("Different attribute masks on the same line across consecutive scenarios") {
+        auto const batch_json = R"json({
+  "version": "1.0",
+  "type": "update",
+  "is_batch": true,
+  "attributes": {},
+  "data": [
+    {"line": [{"id": 20, "from_status": 0}]},
+    {"line": [{"id": 20, "to_status": 0}]},
+    {"line": [{"id": 20, "from_status": 0, "to_status": 0}]},
+    {"line": [{"id": 20, "from_status": 0, "to_status": 0}]}
+  ]
+})json";
+        auto const owning_batch = load_dataset(batch_json);
+        std::vector<std::string> const refs = {
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"to_status":0}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0,"to_status":0}]}})json",
+            R"json({"version":"1.0","type":"update","is_batch":false,"attributes":{},"data":{"line":[{"id":20,"from_status":0,"to_status":0}]}})json",
+        };
+        check_batch_matches_single_references(input_json, refs, n_nodes, owning_batch.dataset);
+    }
+
+    SUBCASE("Direct calculate after batch with non-base last scenario restores base state") {
+        auto const owning_input = load_dataset(input_json);
+        Model test_model{50.0, owning_input.dataset};
+        Model ref_model{50.0, owning_input.dataset};
+
+        auto const batch_json = R"json({
+  "version": "1.0",
+  "type": "update",
+  "is_batch": true,
+  "attributes": {},
+  "data": [
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 2}]},
+    {"line": [{"id": 20, "from_status": 0}], "transformer": [{"id": 30, "tap_pos": 2}]}
+  ]
+})json";
+        auto const owning_batch = load_dataset(batch_json);
+        DatasetConst const batch_const{owning_batch.dataset};
+        (void)run_and_get_node_u_pu(test_model, n_nodes, &batch_const, 2);
+
+        auto const after_test = run_and_get_node_u_pu(test_model, n_nodes);
+        auto const after_ref = run_and_get_node_u_pu(ref_model, n_nodes);
+        for (Idx i = 0; i < n_nodes; ++i) {
+            CHECK(after_test[static_cast<std::size_t>(i)] == doctest::Approx(after_ref[static_cast<std::size_t>(i)]));
+        }
+    }
+}
+
 } // namespace power_grid_model_cpp
