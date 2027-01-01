@@ -66,8 +66,8 @@ TEST_CASE("Test voltage regulator") {
         auto test_calc_param = []<symmetry_tag sym>(VoltageRegulator const& vr) {
             auto const param = vr.calc_param<sym>();
             CHECK(param.u_ref == 1.05);
-            CHECK(param.q_min == 1);
-            CHECK(param.q_max == 100.0);
+            CHECK(param.q_min == (is_symmetric_v<sym> ? 1.0 : 3.0));
+            CHECK(param.q_max == (is_symmetric_v<sym> ? 100.0 : 300.0));
             CHECK(param.status);
         };
         SUBCASE("symmetric") { test_calc_param.operator()<symmetric_t>(voltage_regulator); }
@@ -88,8 +88,8 @@ TEST_CASE("Test voltage regulator") {
             auto test_updated_values = []<symmetry_tag sym>(VoltageRegulator const& vr) {
                 auto const param = vr.calc_param<sym>();
                 CHECK(param.u_ref == 0.97);
-                CHECK(param.q_min == 10.0);
-                CHECK(param.q_max == 110.0);
+                CHECK(param.q_min == (is_symmetric_v<sym> ? 10.0 : 30.0));
+                CHECK(param.q_max == (is_symmetric_v<sym> ? 110.0 : 330.0));
                 CHECK_FALSE(param.status);
                 CHECK_FALSE(vr.is_energized(true));
                 CHECK_FALSE(vr.is_energized(false));

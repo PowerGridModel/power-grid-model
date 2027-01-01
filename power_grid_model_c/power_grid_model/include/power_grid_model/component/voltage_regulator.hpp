@@ -66,10 +66,12 @@ class VoltageRegulator : public Regulator {
     }
 
     template <symmetry_tag sym> VoltageRegulatorCalcParam<sym> calc_param() const {
+        // In asymmetric calculations each phase uses the single-phase base,
+        // so the sum of per-phase per-unit Q matches the scalar limit.
         return VoltageRegulatorCalcParam<sym>{.status = static_cast<IntS>(status()),
                                               .u_ref = {u_ref_, 0.0},
-                                              .q_min = q_min_ / base_power_3p,
-                                              .q_max = q_max_ / base_power_3p,
+                                              .q_min = q_min_ / base_power<sym>,
+                                              .q_max = q_max_ / base_power<sym>,
                                               .generator_id = this->regulated_object()};
     }
 
