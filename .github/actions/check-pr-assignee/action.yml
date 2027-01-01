@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+#
+# SPDX-License-Identifier: MPL-2.0
+
+name: 'Check PR assignee'
+description: 'Fails if the pull request has no assignee'
+
+inputs:
+  assignees:
+    description: 'Comma-separated logins of the assignees of the pull request'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check PR assignee
+      shell: bash
+      env:
+        ASSIGNEES: ${{ inputs.assignees }}
+      run: |
+        if [[ -z "${ASSIGNEES}" ]]; then
+          echo "This pull request has no assignee. Please assign at least one person."
+          echo "Contributors without write access: a maintainer will assign someone during review."
+          exit 1
+        fi

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Contributors to the Power Grid Model project <powergridmodel@lfenergy.org>
+#
+# SPDX-License-Identifier: MPL-2.0
+
+name: 'Check PR title'
+description: 'Fails if the pull request title does not have the form "Topic: description"'
+
+inputs:
+  title:
+    description: 'The title of the pull request'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check PR title
+      shell: bash
+      env:
+        TITLE: ${{ inputs.title }}
+      run: |
+        pattern='^[^:]+: .+$'
+        if [[ ! "${TITLE}" =~ ${pattern} ]]; then
+          echo "The pull request title must have the form 'Topic: description',"
+          echo "e.g., 'Step-up transformer tap changer support: updated ranking'."
+          echo "See https://power-grid-model.readthedocs.io/en/stable/contribution/CONTRIBUTING.html#pull-request-process"
+          exit 1
+        fi
