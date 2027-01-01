@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <complex>
 #include <functional>
 #include <limits>
@@ -126,7 +127,10 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
             output.u[bus] = exp(1.0i * (mean_angle_shift + topo.phase_shift[bus]));
         }
 
-        // loop to iterate
+        // loop to iterate (with safeguarded real Anderson acceleration over the fixed-point map)
+        bool const has_angle = measured_values.has_angle();
+        AndersonState aa_state;
+        ComplexValueVector<sym> f_next(n_bus_);
         Idx num_iter = 0;
         while (max_dev > err_tol || num_iter == 0) {
             if (num_iter++ == max_iter) {
@@ -138,7 +142,12 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
             sub_timer = Timer{log, LogEvent::solve_sparse_linear_equation_prefactorized};
             sparse_solver_.solve_with_prefactorized_matrix(data_gain_, perm_, x_rhs_, x_rhs_);
             sub_timer = Timer{log, LogEvent::iterate_unknown};
-            max_dev = iterate_unknown(output.u, measured_values.has_angle());
+            max_dev = compute_normalized_output(output.u, f_next, has_angle);
+            if (max_dev <= err_tol) {
+                output.u = f_next;
+                break;
+            }
+            accelerate_anderson(output.u, f_next, has_angle, aa_state);
         }
 
         // calculate math result
@@ -363,10 +372,173 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
         }
     }
 
-    double iterate_unknown(ComplexValueVector<sym>& u, bool has_angle) {
-        double max_dev = 0.0;
-        // phase shift anti offset of slack bus, phase a
-        // if no angle measurement is present
+    static constexpr std::size_t anderson_depth_ = 8;
+
+    struct AndersonState {
+        bool has_prev{false};
+        bool used_aa{false};
+        double prev_g_norm{0.0};
+        std::vector<double> prev_x;
+        std::vector<double> prev_g;
+        std::vector<std::vector<double>> dx_hist;
+        std::vector<std::vector<double>> dg_hist;
+
+        void reset_history() {
+            dx_hist.clear();
+            dg_hist.clear();
+            used_aa = false;
+        }
+    };
+
+    static void pack_real(ComplexValueVector<sym> const& v, std::vector<double>& out) {
+        std::size_t const dim = v.size() * (is_symmetric_v<sym> ? 2U : 6U);
+        out.resize(dim);
+        std::size_t pos = 0;
+        for (auto const& val : v) {
+            if constexpr (is_symmetric_v<sym>) {
+                out[pos++] = val.real();
+                out[pos++] = val.imag();
+            } else {
+                for (Idx p = 0; p < 3; ++p) {
+                    out[pos++] = val(p).real();
+                    out[pos++] = val(p).imag();
+                }
+            }
+        }
+    }
+
+    static void unpack_real(std::vector<double> const& in, ComplexValueVector<sym>& out) {
+        std::size_t pos = 0;
+        for (auto& val : out) {
+            if constexpr (is_symmetric_v<sym>) {
+                val = DoubleComplex{in[pos], in[pos + 1]};
+                pos += 2;
+            } else {
+                for (Idx p = 0; p < 3; ++p) {
+                    val(p) = DoubleComplex{in[pos], in[pos + 1]};
+                    pos += 2;
+                }
+            }
+        }
+    }
+
+    static double vec_norm2(std::vector<double> const& v) {
+        double s = 0.0;
+        for (double x : v) {
+            s += x * x;
+        }
+        return std::sqrt(s);
+    }
+
+    static double vec_dot(std::vector<double> const& a, std::vector<double> const& b) {
+        double s = 0.0;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            s += a[i] * b[i];
+        }
+        return s;
+    }
+
+    static bool solve_anderson_ls(std::vector<std::vector<double>> const& dg_hist, std::vector<double> const& g,
+                                  std::vector<double>& gamma) {
+        std::size_t const m = dg_hist.size();
+        std::size_t const d = g.size();
+        gamma.assign(m, 0.0);
+        if (m == 0) {
+            return false;
+        }
+
+        // Column-normalized two-pass Modified Gram-Schmidt QR with rank-deficiency column drop.
+        std::vector<std::size_t> active_cols;
+        std::vector<double> active_scales;
+        std::vector<std::vector<double>> q_cols;
+        std::vector<std::vector<double>> r_mat(m, std::vector<double>(m, 0.0));
+        active_cols.reserve(m);
+        active_scales.reserve(m);
+        q_cols.reserve(m);
+
+        std::vector<double> w(d);
+        for (std::size_t j = 0; j < m; ++j) {
+            double const col_norm = vec_norm2(dg_hist[j]);
+            if (!std::isfinite(col_norm) || col_norm <= 1e-15) {
+                continue;
+            }
+            for (std::size_t i = 0; i < d; ++i) {
+                w[i] = dg_hist[j][i] / col_norm;
+            }
+            std::size_t const k = q_cols.size();
+            for (std::size_t pass = 0; pass < 2; ++pass) {
+                for (std::size_t c = 0; c < k; ++c) {
+                    double const proj = vec_dot(q_cols[c], w);
+                    r_mat[c][k] += proj;
+                    for (std::size_t i = 0; i < d; ++i) {
+                        w[i] -= proj * q_cols[c][i];
+                    }
+                }
+            }
+            double const r_kk = vec_norm2(w);
+            if (!std::isfinite(r_kk) || r_kk < 1e-12) {
+                continue;
+            }
+            for (std::size_t i = 0; i < d; ++i) {
+                w[i] /= r_kk;
+            }
+            r_mat[k][k] = r_kk;
+            q_cols.push_back(w);
+            active_cols.push_back(j);
+            active_scales.push_back(col_norm);
+        }
+
+        std::size_t const r = q_cols.size();
+        if (r == 0) {
+            return false;
+        }
+        std::vector<double> rhs(r, 0.0);
+        for (std::size_t c = 0; c < r; ++c) {
+            rhs[c] = vec_dot(q_cols[c], g);
+        }
+        std::vector<double> y(r, 0.0);
+        for (std::size_t ii = r; ii-- > 0;) {
+            double sum = rhs[ii];
+            for (std::size_t c = ii + 1; c < r; ++c) {
+                sum -= r_mat[ii][c] * y[c];
+            }
+            double const val = sum / r_mat[ii][ii];
+            if (!std::isfinite(val)) {
+                return false;
+            }
+            y[ii] = val;
+        }
+        for (std::size_t c = 0; c < r; ++c) {
+            double const gval = y[c] / active_scales[c];
+            if (!std::isfinite(gval)) {
+                return false;
+            }
+            gamma[active_cols[c]] = gval;
+        }
+        return true;
+    }
+
+    static DoubleComplex slack_phase_offset(ComplexValueVector<sym> const& v, Idx slack_bus, bool has_angle) {
+        if (has_angle) {
+            return 1.0;
+        }
+        auto const& voltage = v[slack_bus];
+        auto const& voltage_a = [&voltage]() -> auto const& {
+            if constexpr (is_symmetric_v<sym>) {
+                return voltage;
+            } else {
+                return voltage(0);
+            }
+        }();
+        double const mag = cabs(voltage_a);
+        if (!std::isfinite(mag) || mag <= 1e-12) {
+            return 1.0;
+        }
+        return mag / voltage_a;
+    }
+
+    double compute_normalized_output(ComplexValueVector<sym> const& u, ComplexValueVector<sym>& f_out,
+                                     bool has_angle) {
         DoubleComplex const angle_offset = [&]() -> DoubleComplex {
             if (has_angle) {
                 return 1.0;
@@ -382,16 +554,121 @@ template <symmetry_tag sym_type> class IterativeLinearSESolver {
             return cabs(voltage_a) / voltage_a;
         }();
 
+        double max_dev = 0.0;
         for (Idx bus = 0; bus != n_bus_; ++bus) {
-            // phase offset to calculated voltage as normalized
             ComplexValue<sym> const u_normalized = x_rhs_[bus].u() * angle_offset;
-            // get dev of last iteration, get max
             double const dev = max_val(cabs(u_normalized - u[bus]));
             max_dev = std::max(dev, max_dev);
-            // assign
-            u[bus] = u_normalized;
+            f_out[bus] = u_normalized;
         }
         return max_dev;
+    }
+
+    void accelerate_anderson(ComplexValueVector<sym>& u, ComplexValueVector<sym> const& f_next, bool has_angle,
+                             AndersonState& state) const {
+        std::vector<double> x_cur;
+        std::vector<double> g_cur;
+        pack_real(u, x_cur);
+        pack_real(f_next, g_cur);
+        for (std::size_t i = 0; i < x_cur.size(); ++i) {
+            g_cur[i] -= x_cur[i];
+        }
+        double const g_norm = vec_norm2(g_cur);
+
+        if (!std::isfinite(g_norm)) {
+            state.reset_history();
+            state.has_prev = false;
+            u = f_next;
+            return;
+        }
+
+        if (state.used_aa && state.prev_g_norm > 0.0 && g_norm > 10.0 * state.prev_g_norm) {
+            state.reset_history();
+            state.prev_x = std::move(x_cur);
+            state.prev_g = std::move(g_cur);
+            state.prev_g_norm = g_norm;
+            state.has_prev = true;
+            u = f_next;
+            return;
+        }
+
+        if (state.has_prev) {
+            std::vector<double> dx(x_cur.size());
+            std::vector<double> dg(g_cur.size());
+            for (std::size_t i = 0; i < x_cur.size(); ++i) {
+                dx[i] = x_cur[i] - state.prev_x[i];
+                dg[i] = g_cur[i] - state.prev_g[i];
+            }
+            if (state.dx_hist.size() == anderson_depth_) {
+                state.dx_hist.erase(state.dx_hist.begin());
+                state.dg_hist.erase(state.dg_hist.begin());
+            }
+            state.dx_hist.push_back(std::move(dx));
+            state.dg_hist.push_back(std::move(dg));
+        }
+
+        std::vector<double> gamma;
+        bool accepted = false;
+        ComplexValueVector<sym> u_cand(n_bus_);
+        if (solve_anderson_ls(state.dg_hist, g_cur, gamma)) {
+            std::vector<double> x_cand(x_cur.size());
+            for (std::size_t i = 0; i < x_cur.size(); ++i) {
+                x_cand[i] = x_cur[i] + g_cur[i];
+            }
+            for (std::size_t j = 0; j < gamma.size(); ++j) {
+                double const gj = gamma[j];
+                if (gj == 0.0) {
+                    continue;
+                }
+                auto const& dxj = state.dx_hist[j];
+                auto const& dgj = state.dg_hist[j];
+                for (std::size_t i = 0; i < x_cand.size(); ++i) {
+                    x_cand[i] -= gj * (dxj[i] + dgj[i]);
+                }
+            }
+            unpack_real(x_cand, u_cand);
+
+            accepted = true;
+            for (Idx bus = 0; bus != n_bus_ && accepted; ++bus) {
+                if constexpr (is_symmetric_v<sym>) {
+                    double const rc = cabs(u_cand[bus]);
+                    double const rf = cabs(f_next[bus]);
+                    if (!std::isfinite(rc) || cabs(u_cand[bus] - f_next[bus]) > 2.0 ||
+                        (rf > 1e-3 && (rc < 0.1 * rf || rc > 5.0 * rf))) {
+                        accepted = false;
+                    }
+                } else {
+                    for (Idx p = 0; p < 3; ++p) {
+                        double const rc = cabs(u_cand[bus](p));
+                        double const rf = cabs(f_next[bus](p));
+                        if (!std::isfinite(rc) || cabs(u_cand[bus](p) - f_next[bus](p)) > 2.0 ||
+                            (rf > 1e-3 && (rc < 0.1 * rf || rc > 5.0 * rf))) {
+                            accepted = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (accepted && !has_angle) {
+                DoubleComplex const offset = slack_phase_offset(u_cand, math_topo_.get().slack_bus, false);
+                for (Idx bus = 0; bus != n_bus_; ++bus) {
+                    u_cand[bus] *= offset;
+                }
+            }
+        }
+
+        state.prev_x = std::move(x_cur);
+        state.prev_g = std::move(g_cur);
+        state.prev_g_norm = g_norm;
+        state.has_prev = true;
+
+        if (accepted) {
+            state.used_aa = true;
+            u = std::move(u_cand);
+        } else {
+            state.reset_history();
+            u = f_next;
+        }
     }
 
     auto linearize_measurements(ComplexValueVector<sym> const& current_u,
