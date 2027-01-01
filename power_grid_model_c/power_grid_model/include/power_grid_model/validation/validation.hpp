@@ -10,7 +10,7 @@
 #include "options.hpp"
 #include "registration.hpp"
 
-#include <power_grid_model/auxiliary/dataset.hpp>
+#include "../auxiliary/dataset.hpp"
 
 namespace power_grid_model::validation {
 

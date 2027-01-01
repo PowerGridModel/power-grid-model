@@ -7,6 +7,7 @@
 
 #include <power_grid_model/auxiliary/dataset.hpp>
 #include <power_grid_model/auxiliary/meta_data_gen.hpp>
+#include <power_grid_model/common/common.hpp>
 #include <power_grid_model/common/enum.hpp>
 #include <power_grid_model/validation/context.hpp>
 #include <power_grid_model/validation/issues.hpp>
@@ -42,12 +43,13 @@ TEST_CASE("Default validation registry") {
 
     SUBCASE("Full registry checks") {
         auto const& input_meta = meta_data.get_dataset("input");
+        auto const& update_meta = meta_data.get_dataset("update");
         auto const& registry = default_registry();
         std::set<std::tuple<std::string_view, bool, RuleCode, std::vector<std::string_view>>> registered_rules;
 
         for (auto const& component_rules : registry) {
-            auto const& component = input_meta.get_component(component_rules.component);
-            auto check_rules = [&component, &component_rules, &registered_rules](auto const& rules, bool is_batch) {
+            auto check_rules = [&component_rules, &registered_rules](auto const& component, auto const& rules,
+                                                                     bool is_batch) {
                 for (auto const& rule : rules) {
                     CHECK(static_cast<bool>(rule.apply));
                     REQUIRE_FALSE(rule.fields.empty());
@@ -59,27 +61,32 @@ TEST_CASE("Default validation registry") {
                     CHECK(registered_rules.emplace(component_rules.component, is_batch, rule.code, rule.fields).second);
                 }
             };
-            check_rules(component_rules.input_rules, false);
-            check_rules(component_rules.batch_rules, true);
+            check_rules(input_meta.get_component(component_rules.component), component_rules.input_rules, false);
+            check_rules(update_meta.get_component(component_rules.component), component_rules.batch_rules, true);
         }
     }
 
     SUBCASE("rule adapters accept empty component buffers") {
         ConstDataset input{false, 1, "input", meta_data};
-        input.add_buffer("node", 0, 0, nullptr, nullptr);
-        input.add_buffer("line", 0, 0, nullptr, nullptr);
-        ValidationContext const context{.input = input,
-                                        .options = {.calculation_type = CalculationType::power_flow,
-                                                    .calculation_symmetry = CalculationSymmetry::asymmetric}};
+        ConstDataset update{true, 1, "update", meta_data};
+        for (auto const& component_rules : default_registry()) {
+            input.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
+            update.add_buffer(component_rules.component, 0, 0, nullptr, nullptr);
+        }
+
+        ValidationContext context{.input = input,
+                                  .update = update,
+                                  .options = {.calculation_type = CalculationType::power_flow,
+                                              .calculation_symmetry = CalculationSymmetry::asymmetric}};
         Issues issues;
 
         for (auto const& component_rules : default_registry()) {
             std::string_view const component_name = component_rules.component;
             for (auto const& rule : component_rules.input_rules) {
-                rule.apply(component_name, context, issues);
+                rule.apply(component_name, context, issues, na_Idx);
             }
             for (auto const& rule : component_rules.batch_rules) {
-                rule.apply(component_name, context, issues);
+                rule.apply(component_name, context, issues, Idx{0});
             }
         }
 
