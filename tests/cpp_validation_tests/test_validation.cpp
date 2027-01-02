@@ -524,6 +524,8 @@ std::optional<CaseParam> construct_case(std::filesystem::path const& case_dir, j
     param.calculation_initialization = calculation_initialization_mapping().at(initialization_str);
     std::string const experimental_features_str = calculation_method_params.value("experimental_features", "disabled");
     param.experimental_features = experimental_features_mapping().at(experimental_features_str);
+    param.err_tol = calculation_method_params.value("error_tolerance", param.err_tol);
+    param.max_iter = calculation_method_params.value("max_iterations", param.max_iter);
     param.case_name += sym ? "-sym"s : "-asym"s;
     param.case_name += "-"s + calculation_method_str;
     param.case_name += is_batch ? "_batch"s : ""s;
